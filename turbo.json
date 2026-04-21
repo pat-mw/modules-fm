@@ -2,6 +2,16 @@
   "$schema": "https://turbo.build/schema.json",
   "ui": "tui",
   "globalDependencies": [".env", ".env.local"],
+  "globalPassThroughEnv": [
+    "NODE_ENV",
+    "NEXT_PUBLIC_*",
+    "DATABASE_URL",
+    "SUPABASE_SECRET_KEY",
+    "VERCEL_TOKEN",
+    "VERCEL_TEAM_ID",
+    "VERCEL_PROJECT_ID",
+    "DEV_STUB_VERCEL"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
