@@ -1,0 +1,17 @@
+import type { NextConfig } from 'next';
+
+const config: NextConfig = {
+  // Next refuses to pull TS/TSX directly from workspace packages by default.
+  // `transpilePackages` tells it to include them in the compile pipeline,
+  // which matches how ui-smoke wires up workspace deps.
+  transpilePackages: [
+    '@modules-fm/auth',
+    '@modules-fm/db',
+    '@modules-fm/env',
+    '@modules-fm/orpc',
+    '@modules-fm/tenant',
+    '@modules-fm/ui',
+  ],
+};
+
+export default config;

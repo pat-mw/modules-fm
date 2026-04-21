@@ -6,6 +6,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@modules-fm/ui-smoke", "dev"],
       "port": 5199
+    },
+    {
+      "name": "web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@modules-fm/web", "dev"],
+      "port": 3000
     }
   ]
 }
