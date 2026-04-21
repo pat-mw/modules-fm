@@ -73,6 +73,25 @@ When you learn something important that is likely to save time in future session
 
 Use this rule of thumb: if future-you would probably re-discover the same thing, write it down now.
 
+## Step 5 — Hand off to the next session
+
+When the user signals they're stopping (e.g. "let's stop here," "pick this up later," "new session," or a push/commit-and-done cue), do not just stop. Before ending, do this sequence:
+
+1. **Confirm the session is finished.** Ask the user directly: "Is this session finished?" Wait for a yes/no. If no, keep working — they may have one more thing in mind. If yes, proceed to steps 2 and 3.
+
+2. **Make sure the session's state is persisted.** The scratchpad update for the current chunk should be written with `State: complete` (or a clear "blocked on: …" / "in progress — next: …"), all changes committed with small, well-named commits, and the docs updated for anything learned. If the user hasn't asked for a push, don't push — just make sure everything is committed locally.
+
+3. **Generate a handoff prompt for the next session.** Emit a fenced code block the user can copy and paste into the next `/warm` invocation. It should:
+
+   - Start with `/warm` on its own line.
+   - Name the scratchpad directory the next session is picking up (e.g. `scratchpads/bootstrap/`), and tell the agent to read *every* update file in that directory in order before doing anything.
+   - State the next concrete update number and what it's about, with a pointer to the update where the plan lives (usually `update_01.md`).
+   - List 3–6 "ground rules from this session that should carry forward" — the non-obvious decisions or gotchas future-you would otherwise re-discover (env var names, tool version pins, config quirks, doc corrections). Keep these short, one line each.
+   - Include any pre-flight checks the next session needs to run (e.g. "verify the Supabase stack is running; `supabase start` if not") so the agent doesn't start work with a broken environment.
+   - Do NOT dump the whole plan — scratchpads already hold it. The handoff prompt is a pointer, not a re-derivation.
+
+The handoff prompt exists because scratchpad context only helps if the next session actually reads it. A tight, prescriptive opening prompt makes sure it does.
+
 ## Ownership and maintenance
 
 The agent owns `docs/` and `scratchpads/`.
