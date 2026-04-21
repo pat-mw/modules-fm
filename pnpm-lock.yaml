@@ -160,6 +160,28 @@ importers:
         specifier: ^5.6.0
         version: 5.9.3
 
+  packages/tenant:
+    dependencies:
+      '@modules-fm/db':
+        specifier: workspace:*
+        version: link:../db
+      '@modules-fm/env':
+        specifier: workspace:*
+        version: link:../env
+    devDependencies:
+      '@modules-fm/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.19.17
+      next:
+        specifier: ^15.1.0
+        version: 15.5.15(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+
   packages/ui:
     dependencies:
       '@hookform/resolvers':
