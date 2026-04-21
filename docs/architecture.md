@@ -268,9 +268,13 @@ export const customDomains = pgTable('custom_domains', {
 }));
 
 // Catalog row per module. One row = one module in the platform.
+// NB: `slug` is a UNIQUE CONSTRAINT, not just a unique index, so that
+// `tenant_modules.module_slug` and `page_blocks.module_slug` can FK to it.
+// Postgres foreign keys require a PK or UNIQUE constraint as their target;
+// a plain unique index does not qualify.
 export const modules = pgTable('modules', {
   id: uuid('id').defaultRandom().primaryKey(),
-  slug: text('slug').notNull(),
+  slug: text('slug').notNull().unique('modules_slug_key'),
   name: text('name').notNull(),
   description: text('description'),
   category: text('category').notNull(),
@@ -282,7 +286,7 @@ export const modules = pgTable('modules', {
   settingsSchema: jsonb('settings_schema').$type<unknown>(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-}, (t) => ({ slugIdx: uniqueIndex('modules_slug_idx').on(t.slug) }));
+});
 
 // Which modules a tenant has enabled, and their per-tenant settings.
 export const tenantModules = pgTable('tenant_modules', {

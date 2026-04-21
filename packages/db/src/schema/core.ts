@@ -1,0 +1,263 @@
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/* ─── enums ───────────────────────────────────────────────────────── */
+
+export const tenantStatus = pgEnum('tenant_status', [
+  'active',
+  'suspended',
+  'deleted',
+]);
+
+export const domainStatus = pgEnum('domain_status', [
+  'pending',
+  'verifying',
+  'active',
+  'misconfigured',
+  'removed',
+]);
+
+export const pageStatus = pgEnum('page_status', ['draft', 'published']);
+
+export const memberRole = pgEnum('member_role', ['owner', 'editor', 'viewer']);
+
+export const moduleStatus = pgEnum('module_status', [
+  'active',
+  'deprecated',
+  'hidden',
+]);
+
+/* ─── jsonb types ─────────────────────────────────────────────────── */
+
+export type ModuleCapabilities = {
+  blocks?: string[];
+  routes?: { mountPath: string };
+  server?: {
+    orpc?: boolean;
+    webhooks?: string[];
+    cron?: { slug: string; schedule: string }[];
+  };
+  schema?: { prefix: string };
+  settings?: boolean;
+};
+
+export type TenantTheme = {
+  colors?: { bg?: string; fg?: string; accent?: string };
+  font?: string;
+  logoAssetId?: string;
+  favicon?: string;
+};
+
+/* ─── profiles (extends Supabase auth.users) ──────────────────────── */
+
+export const profiles = pgTable('profiles', {
+  // Matches auth.users.id 1:1. We don't create an FK to the auth schema
+  // from Drizzle because auth.users lives outside the application schema
+  // and Drizzle's migrations shouldn't touch it; integrity is enforced
+  // by the Supabase Auth trigger that inserts the profile row.
+  id: uuid('id').primaryKey(),
+  email: text('email').notNull(),
+  displayName: text('display_name'),
+  isPlatformAdmin: boolean('is_platform_admin').default(false).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+/* ─── tenants ─────────────────────────────────────────────────────── */
+
+export const tenants = pgTable(
+  'tenants',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    status: tenantStatus('status').default('active').notNull(),
+    primaryDomain: text('primary_domain'),
+    theme: jsonb('theme')
+      .$type<TenantTheme>()
+      .default({} as TenantTheme)
+      .notNull(),
+    ownerId: uuid('owner_id')
+      .notNull()
+      .references(() => profiles.id),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [uniqueIndex('tenants_slug_idx').on(t.slug)],
+);
+
+export const tenantMembers = pgTable(
+  'tenant_members',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    role: memberRole('role').default('editor').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    index('tenant_members_user_idx').on(t.userId),
+  ],
+);
+
+/* ─── custom domains ──────────────────────────────────────────────── */
+
+export const customDomains = pgTable(
+  'custom_domains',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    domain: text('domain').notNull(),
+    status: domainStatus('status').default('pending').notNull(),
+    isApex: boolean('is_apex').notNull(),
+    redirectTo: text('redirect_to'),
+    vercelConfig: jsonb('vercel_config'),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    uniqueIndex('custom_domains_domain_idx').on(t.domain),
+    index('custom_domains_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/* ─── module catalog ──────────────────────────────────────────────── */
+
+export const modules = pgTable('modules', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  // UNIQUE constraint (not just a unique index) so `tenant_modules` and
+  // `page_blocks` can FK to `modules.slug`. Postgres FK targets must be
+  // a PK or an explicit UNIQUE constraint; a plain unique index is not
+  // sufficient. The constraint creates its own backing index.
+  slug: text('slug').notNull().unique('modules_slug_key'),
+  name: text('name').notNull(),
+  description: text('description'),
+  category: text('category').notNull(),
+  iconUrl: text('icon_url'),
+  version: integer('version').default(1).notNull(),
+  status: moduleStatus('status').default('active').notNull(),
+  capabilities: jsonb('capabilities').$type<ModuleCapabilities>().notNull(),
+  blockSchemas: jsonb('block_schemas')
+    .$type<Record<string, unknown>>()
+    .notNull(),
+  settingsSchema: jsonb('settings_schema').$type<unknown>(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const tenantModules = pgTable(
+  'tenant_modules',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    moduleSlug: text('module_slug')
+      .notNull()
+      .references(() => modules.slug),
+    enabledAt: timestamp('enabled_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    settings: jsonb('settings').default({}).notNull(),
+    pinnedVersion: integer('pinned_version'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.moduleSlug] })],
+);
+
+/* ─── pages & blocks ──────────────────────────────────────────────── */
+
+export const pages = pgTable(
+  'pages',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    slug: text('slug').notNull(),
+    title: text('title').notNull(),
+    status: pageStatus('status').default('draft').notNull(),
+    seo: jsonb('seo'),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [uniqueIndex('pages_tenant_slug_idx').on(t.tenantId, t.slug)],
+);
+
+export const pageBlocks = pgTable(
+  'page_blocks',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    pageId: uuid('page_id')
+      .notNull()
+      .references(() => pages.id, { onDelete: 'cascade' }),
+    moduleSlug: text('module_slug')
+      .notNull()
+      .references(() => modules.slug),
+    blockSlug: text('block_slug').notNull(),
+    moduleVersion: integer('module_version').notNull(),
+    position: integer('position').notNull(),
+    config: jsonb('config').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index('page_blocks_page_position_idx').on(t.pageId, t.position)],
+);
+
+/* ─── assets ──────────────────────────────────────────────────────── */
+
+export const assets = pgTable(
+  'assets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    storageKey: text('storage_key').notNull(),
+    mimeType: text('mime_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    width: integer('width'),
+    height: integer('height'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index('assets_tenant_idx').on(t.tenantId)],
+);
