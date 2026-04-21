@@ -20,17 +20,19 @@
  * decoupled exactly as the monorepo dep graph requires.
  */
 
-import { authRouter } from './routers/auth.js';
-import { tenantsRouter } from './routers/tenants.js';
-import { membersRouter } from './routers/members.js';
-import { pagesRouter } from './routers/pages.js';
-import { pageBlocksRouter } from './routers/pageBlocks.js';
-import { tenantModulesRouter } from './routers/tenantModules.js';
-import { domainsRouter } from './routers/domains.js';
-import { assetsRouter } from './routers/assets.js';
-import { adminRouter } from './routers/admin.js';
+import { adminRouter } from './routers/admin';
+import { assetsRouter } from './routers/assets';
+import { authRouter } from './routers/auth';
+import { domainsRouter } from './routers/domains';
+import { healthRouter } from './routers/health';
+import { membersRouter } from './routers/members';
+import { pageBlocksRouter } from './routers/pageBlocks';
+import { pagesRouter } from './routers/pages';
+import { tenantModulesRouter } from './routers/tenantModules';
+import { tenantsRouter } from './routers/tenants';
 
 export const coreRouter = {
+  health: healthRouter,
   auth: authRouter,
   tenants: tenantsRouter,
   members: membersRouter,

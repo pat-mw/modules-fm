@@ -15,7 +15,7 @@
  * procedure factories for apps that just want the whole surface.
  */
 
-export { buildContext } from './context.js';
+export { buildContext } from './context';
 export type {
   BaseContext,
   TenantContextExtras,
@@ -24,7 +24,7 @@ export type {
   TenantModuleLoader,
   AuthUser,
   ResolvedTenant,
-} from './context.js';
+} from './context';
 
 export {
   publicProcedure,
@@ -33,9 +33,9 @@ export {
   platformAdminProcedure,
   moduleProcedure,
   publicTenantProcedure,
-} from './procedures.js';
+} from './procedures';
 
-export { coreRouter, type CoreRouter } from './router-core.js';
+export { coreRouter, type CoreRouter } from './router-core';
 
 export {
   ORPCError,
@@ -47,4 +47,4 @@ export {
   notFound,
   badRequest,
   conflict,
-} from './errors.js';
+} from './errors';

@@ -28,8 +28,8 @@
 
 import { createRouterClient } from '@orpc/server';
 
-import { buildContext } from '../context.js';
-import { coreRouter, type CoreRouter } from '../router-core.js';
+import { buildContext } from '../context';
+import { coreRouter, type CoreRouter } from '../router-core';
 
 /**
  * Build a direct in-process caller bound to the current request's

@@ -36,13 +36,13 @@ import type {
   PlatformAdminContextExtras,
   TenantContextExtras,
   TenantModuleLoader,
-} from './context.js';
+} from './context';
 import {
   badRequest,
   forbidden,
   notFound,
   unauthorized,
-} from './errors.js';
+} from './errors';
 
 /**
  * The root builder, typed with our base context.

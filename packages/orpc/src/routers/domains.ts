@@ -11,8 +11,8 @@ import { z } from 'zod';
 import { eq } from 'drizzle-orm';
 import { customDomains, tenants } from '@modules-fm/db/schema/core';
 
-import { tenantProcedure } from '../procedures.js';
-import { notImplemented } from '../errors.js';
+import { tenantProcedure } from '../procedures';
+import { notImplemented } from '../errors';
 
 export const domainsRouter = {
   /** All custom domains for the current tenant, with status. */
