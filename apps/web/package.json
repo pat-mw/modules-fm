@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "predev": "test -e .env.local || ln -sf ../../.env.local .env.local",
-    "prebuild": "test -e .env.local || ln -sf ../../.env.local .env.local 2>/dev/null || true",
     "dev": "next dev --turbopack --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
