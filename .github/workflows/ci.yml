@@ -41,4 +41,17 @@ jobs:
         run: pnpm lint
 
       - name: Build
+        # Next's "collect page data" phase in the ui-smoke build imports the
+        # oRPC handler, which transitively imports @modules-fm/env's Zod
+        # validators. CI has no .env.local, so we supply the minimum-needed
+        # values here — they're only parsed for schema compliance, never hit
+        # at runtime during build.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
         run: pnpm build
