@@ -61,6 +61,16 @@ export function parseHost(hostname: string, rootDomain: string): ParsedHost {
     return classifySubdomain(sub, rootDomain);
   }
 
+  // ── Loopback addresses ───────────────────────────────────────────────
+  // `127.0.0.1` and `::1` are dev-only loopback hosts — they can never be
+  // tenant identifiers, so treat them as the root domain. Without this,
+  // `curl 127.0.0.1:3000` (or any tool that bypasses /etc/hosts) would
+  // get rewritten to `/s/127.0.0.1/...`, which 404s and looks like the
+  // platform is broken.
+  if (host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+    return { kind: 'root' };
+  }
+
   // ── Vercel preview — `<slug>---<branch>.vercel.app` ──────────────────
   // We only peel `<slug>` off; the `---<branch>` suffix varies per deploy
   // and is discarded because the canonical host is the production one.

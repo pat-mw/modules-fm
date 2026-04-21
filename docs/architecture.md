@@ -125,15 +125,22 @@ export function middleware(req: NextRequest) {
 
   if (parsed.kind === 'root') return NextResponse.next();
 
-  // On tenant hosts, bounce platform paths back to the root domain
+  // On tenant hosts, redirect platform paths to `/` on the same host.
+  // The user lands on the tenant home rather than being yanked to the
+  // platform — matches the Vercel platforms reference. We deliberately
+  // do NOT redirect to `NEXT_PUBLIC_APP_URL` here: in dev the platform
+  // and tenant share a port, so Next strips the absolute Location to a
+  // relative path and creates an infinite redirect loop. See
+  // apps/web/middleware.ts for the full rationale.
   if (
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/admin') ||
     pathname.startsWith('/login') ||
-    pathname.startsWith('/signup')
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/reset-password') ||
+    pathname.startsWith('/auth')
   ) {
-    const rootUrl = process.env.NEXT_PUBLIC_APP_URL!;
-    return NextResponse.redirect(new URL(pathname + search, rootUrl));
+    return NextResponse.redirect(new URL('/', req.url));
   }
 
   // Rewrite: /shows/abc → /s/artist1.modules.fm/shows/abc
