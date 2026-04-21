@@ -1,0 +1,7 @@
+@import "@modules-fm/ui/styles/globals.css";
+
+/*
+ * Tailwind v4 only scans files it sees — our shared component source lives
+ * outside this app's root, so we explicitly point the scanner at it.
+ */
+@source "../../../packages/ui/src";
