@@ -25,13 +25,13 @@ import {
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
 
-import { utils } from '../api';
+import { orpc } from '../orpc';
 
 export function ReactClientProbe() {
-  const ping = useQuery(utils.health.ping.queryOptions());
+  const ping = useQuery(orpc.health.ping.queryOptions());
 
   const [echoInput, setEchoInput] = useState('hello from client');
-  const echo = useMutation(utils.health.echo.mutationOptions());
+  const echo = useMutation(orpc.health.echo.mutationOptions());
 
   return (
     <Card data-testid="react-client-probe">
