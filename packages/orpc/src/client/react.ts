@@ -1,34 +1,45 @@
 /**
- * React (TanStack Query) client.
+ * React (TanStack Query) client factory.
  *
- * Returns the pair `(client, utils)` that components use:
+ * Returns `(client, utils, link)`:
  *
- *   - `client.foo.bar({ ... })` — plain call (returns a Promise).
+ *   - `client.foo.bar({ ... })` — plain call (Promise).
  *   - `utils.foo.bar.queryOptions({ input })` — TanStack Query options
  *     object, used as `useQuery(utils.foo.bar.queryOptions({ input }))`.
- *   - `utils.foo.bar.mutationOptions()` — same for `useMutation`.
+ *   - `utils.foo.bar.mutationOptions()` — TanStack Query mutation options.
+ *   - `link` — the underlying RPCLink, for anyone who needs to attach
+ *     interceptors.
  *
  * The caller owns the `QueryClient`; this module deliberately doesn't
  * create one, so React state stays in the app.
  *
- * Usage in `apps/web`:
+ * Usage in `apps/web` (or any app consuming the core router):
  *
  * ```tsx
  * 'use client';
  * import { createORPCReactClient } from '@modules-fm/orpc/client/react';
+ * import type { CoreRouter } from '@modules-fm/orpc';
  *
- * export const { client: api, utils } = createORPCReactClient({
- *   url: '/api/orpc',
- *   headers: () => ({ 'x-tenant-id': useCurrentTenantId() }),
- * });
+ * export const { client: api, utils } =
+ *   createORPCReactClient<CoreRouter>({
+ *     url: '/api/orpc',
+ *     headers: () => ({ 'x-tenant-id': useCurrentTenantId() }),
+ *   });
  * ```
+ *
+ * Apps that extend the core router with module routers should pass
+ * their own combined `AppRouter` type as the generic so inference
+ * picks up the module procedures.
  */
 
-import { createORPCClient, type ClientContext } from '@orpc/client';
+import type { ClientContext } from '@orpc/client';
+import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
+import type { AnyRouter, RouterClient } from '@orpc/server';
+import type { RouterUtils } from '@orpc/tanstack-query';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
-import type { CoreRouter } from '../router-core.js';
+import type { CoreRouter } from '../router-core';
 
 export type ReactClientOptions = {
   /** Fully-qualified or relative URL to the oRPC route. Defaults to `/api/orpc`. */
@@ -38,24 +49,28 @@ export type ReactClientOptions = {
    * re-compute on each call (e.g. to read the currently-selected tenant
    * from client state).
    */
-  headers?: Record<string, string> | (() => Record<string, string> | Promise<Record<string, string>>);
+  headers?:
+    | Record<string, string>
+    | (() => Record<string, string> | Promise<Record<string, string>>);
   /**
-   * Override the `fetch` implementation. Useful for tests or server-side
-   * rendering environments where you need to redirect calls.
+   * Override the `fetch` implementation. Useful for tests or SSR where
+   * calls need to be redirected.
    */
   fetch?: typeof fetch;
 };
 
-type InferRouterClient<T> = T extends Record<string, unknown>
-  ? { [K in keyof T]: InferRouterClient<T[K]> }
-  : never;
-
-// The `CoreRouter` type is the server-side router shape. `createORPCClient`
-// needs the inferred client type — oRPC derives this automatically when
-// the router type flows through; we just re-export whatever the client
-// actually is rather than spelling it out. The `utils` variant from
-// `createTanstackQueryUtils` wraps the same client.
-export function createORPCReactClient(options: ReactClientOptions = {}) {
+/**
+ * Build the React-side client for a given router type. `TRouter`
+ * defaults to `CoreRouter`; pass your app-specific router type when
+ * modules are merged in.
+ */
+export function createORPCReactClient<TRouter extends AnyRouter = CoreRouter>(
+  options: ReactClientOptions = {},
+): {
+  client: RouterClient<TRouter>;
+  utils: RouterUtils<RouterClient<TRouter>>;
+  link: RPCLink<ClientContext>;
+} {
   const { url = '/api/orpc', headers, fetch: fetchImpl } = options;
 
   const link = new RPCLink<ClientContext>({
@@ -68,13 +83,17 @@ export function createORPCReactClient(options: ReactClientOptions = {}) {
     fetch: fetchImpl,
   });
 
-  // The client's type is derived from the router type at the call site
-  // (apps/web wires it up with `InferRouterClient<CoreRouter>` or similar).
-  // Here we expose the link + raw client; `createTanstackQueryUtils` takes
-  // the client and produces the `.queryOptions` / `.mutationOptions` tree.
-  const client = createORPCClient(link) as unknown;
-  const utils = createTanstackQueryUtils(
-    client as Parameters<typeof createTanstackQueryUtils>[0],
+  // Annotation (not `as`) so contextual typing flows into
+  // `createORPCClient`'s return-type inference. A post-hoc `as` cast
+  // leaves `TRouter` unresolved at the subsequent
+  // `createTanstackQueryUtils(client)` call, which erases the
+  // procedure inference (e.g. mutation input is typed `void` and
+  // query data as `unknown`). With this annotation, types flow
+  // end-to-end: `utils.health.echo.mutationOptions()` correctly
+  // types its input as `{ message: string }`.
+  const client: RouterClient<TRouter> = createORPCClient(link);
+  const utils: RouterUtils<RouterClient<TRouter>> = createTanstackQueryUtils(
+    client,
   );
 
   return { client, utils, link };

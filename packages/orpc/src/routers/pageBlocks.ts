@@ -9,8 +9,8 @@ import { z } from 'zod';
 import { and, asc, eq } from 'drizzle-orm';
 import { pageBlocks, pages } from '@modules-fm/db/schema/core';
 
-import { tenantProcedure } from '../procedures.js';
-import { notFound, notImplemented } from '../errors.js';
+import { tenantProcedure } from '../procedures';
+import { notFound, notImplemented } from '../errors';
 
 export const pageBlocksRouter = {
   /** All blocks on a given page, in render order. */

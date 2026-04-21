@@ -7,7 +7,7 @@
  * "what session am I carrying?" read.
  */
 
-import { authedProcedure, publicProcedure } from '../procedures.js';
+import { authedProcedure, publicProcedure } from '../procedures';
 
 export const authRouter = {
   /** Returns the authenticated user, or `null` for anonymous callers. */

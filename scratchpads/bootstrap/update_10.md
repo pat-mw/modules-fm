@@ -208,6 +208,120 @@ fillable as each consumer lands.
   the handler is `NOT_IMPLEMENTED`. When the implementation lands,
   the input contract doesn't have to change.
 
+## Follow-up: `health` router + end-to-end smoke in apps/ui-smoke
+
+After the initial land, added a `health` router and used `apps/ui-smoke`
+to exercise both clients end-to-end. This caught real issues only a
+runtime smoke can catch.
+
+### What changed
+
+- `packages/orpc/src/routers/health.ts` — new router with three public
+  procedures: `ping` (no input, returns `{ ok: true }`), `echo`
+  (takes `{ message }`, returns message + server timestamp), `now`
+  (no input, returns `{ now, uptimeSeconds, nodeVersion }`). Gated
+  on `publicProcedure` — no DB, no auth, no tenant resolution, so
+  the probe stays useful when any of those are misconfigured.
+- `packages/orpc/src/router-core.ts` — `health` added first in the
+  `coreRouter` object.
+- `packages/orpc/src/client/react.ts` — refactored factory so type
+  inference actually flows to consumers. Changed `client` and
+  `utils` from `as`-casts to annotated declarations and pinned the
+  return type explicitly. Without this, `utils.health.echo.mutationOptions()`
+  typed its `mutate` input as `void` and `ping.data` as `unknown`
+  — the IDE surfaced these errors even though `pnpm typecheck`
+  passed (generic defaults + `as`-casts combined with TS's
+  contextual-type resolution).
+- `apps/ui-smoke/` — full end-to-end wiring:
+  - `app/api/orpc/[[...orpc]]/route.ts` — re-exports
+    `handleRequest` from `@modules-fm/orpc/server` as `GET`/`POST`/`HEAD`.
+  - `app/api.ts` — module-level `createORPCReactClient<CoreRouter>`.
+    URL is computed from `window.location.origin` because oRPC's
+    `RPCLink` does `new URL(url)` under the hood, and WHATWG URL
+    rejects bare paths.
+  - `app/providers.tsx` — TanStack `QueryClientProvider` in a
+    `useState` lazy init so cache is per-browser-tab.
+  - `app/layout.tsx` — wraps `children` with `<Providers>`.
+  - `app/orpc-smoke/ServerCallerProbe.tsx` — RSC calling
+    `createServerCaller(headers()).health.now()` + `.echo()`. Proves
+    in-process caller works.
+  - `app/orpc-smoke/ReactClientProbe.tsx` — `'use client'` component
+    using `useQuery(utils.health.ping.queryOptions())` +
+    `useMutation(utils.health.echo.mutationOptions())`. Proves the
+    HTTP round-trip + TanStack wiring work.
+  - `app/UiPrimitivesDemo.tsx` — extracted from the old client-only
+    `page.tsx` so the new `page.tsx` can be an RSC (required for
+    the server caller probe).
+  - `app/page.tsx` — RSC that renders both probes + the UI demo.
+  - `next.config.ts` — added workspace packages to
+    `transpilePackages`: `@modules-fm/auth`, `@modules-fm/db`,
+    `@modules-fm/env`, `@modules-fm/orpc`, `@modules-fm/tenant`.
+    Without this, Turbopack doesn't pre-compile them and chokes
+    on TS source.
+  - `package.json` — added deps (`@modules-fm/orpc`,
+    `@tanstack/react-query`) and a `predev` script that symlinks
+    `apps/ui-smoke/.env.local` → `../../.env.local` if missing,
+    so fresh clones pick up the root env file without manual setup.
+
+### Verification
+
+- **`createServerCaller` (in-process RSC):** `health.now` rendered
+  with a real timestamp + `uptimeSeconds` + `nodeVersion`.
+  `health.echo` round-tripped `"hello from RSC"` with a
+  server-generated `receivedAt`.
+- **`createORPCReactClient` (HTTP):** `useQuery` on `health.ping`
+  rendered `{"ok":true}` after first mount. `useMutation` on
+  `health.echo` round-tripped the input with server timestamp.
+  Observed in the browser console: `POST /api/orpc/health/ping 200`,
+  `POST /api/orpc/health/echo 200`.
+- **Type flow:** `ping.data` is typed `{ ok: true }`;
+  `echo.mutate({ message })` accepts `{ message: string }`;
+  `echo.data.receivedAt` is `string`. IDE errors previously showing
+  `'unknown' is not assignable to ReactNode` are gone after the
+  factory-inference fix.
+- **Full turbo:** `pnpm typecheck` 7/7 pass, `pnpm build` green.
+
+### Decisions made (follow-up)
+
+- **Health probe uses `publicProcedure`, not a new dedicated tier.**
+  Tempting to add `pingProcedure` with its own no-op middleware,
+  but the simplicity of reusing `publicProcedure` matches the
+  stated goal — anything above basic fetch/routing on the probe
+  path is a liability, not a feature.
+- **Fixed inference via annotation, not `as`-cast.** `const client
+  = createORPCClient(link) as RouterClient<TRouter>` leaves
+  `createTanstackQueryUtils(client)`'s inference loosely bound
+  (TS doesn't propagate the assertion into subsequent generic
+  inferences predictably). Annotated form `const client:
+  RouterClient<TRouter> = ...` gives TS a contextual hint during
+  `createORPCClient`'s own inference, which then propagates
+  cleanly. Committed with an inline comment in `react.ts`
+  explaining why — this is the kind of footgun next time we upgrade
+  oRPC the comment will save an hour.
+- **`app/api.ts` computes the URL dynamically.** `url: '/api/orpc'`
+  fails because oRPC's `RPCLink` does `new URL(url)` and WHATWG
+  URL rejects bare paths. Computing from `window.location.origin`
+  on the client side keeps the wiring origin-agnostic (works on
+  any host + port).
+- **Transpile workspace packages.** `transpilePackages` is the Next
+  way to say "these are TypeScript workspace deps, compile them
+  into my bundle". Without this, Turbopack sees TS source in
+  `node_modules` (via pnpm's virtual-store symlinks) and doesn't
+  know to compile it.
+- **Symlink `.env.local` via `predev`.** Next doesn't traverse up for
+  `.env.local`; `@next/env`'s `loadEnvConfig` in `next.config.ts`
+  works for the config process but not for Turbopack workers that
+  compile RSC. A per-app symlink is the simplest, portable thing
+  that matches Next's default env loader. macOS/Linux-only for
+  now; when the team includes Windows devs, swap for a
+  `dotenv-cli` wrapper.
+
+### State
+
+complete — 7/7 typecheck pass, build green, both clients verified
+end-to-end in `apps/ui-smoke`. Ready for update_11 (`apps/web`) to
+mount the fetch handler and wire the same clients.
+
 ## State
 
 complete — 7/7 typecheck pass, build green. Ready for update_11

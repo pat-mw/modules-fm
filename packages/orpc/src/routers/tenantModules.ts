@@ -10,8 +10,8 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { tenantModules, modules } from '@modules-fm/db/schema/core';
 
-import { tenantProcedure } from '../procedures.js';
-import { notImplemented } from '../errors.js';
+import { tenantProcedure } from '../procedures';
+import { notImplemented } from '../errors';
 
 export const tenantModulesRouter = {
   /** All modules currently enabled for this tenant + their catalog info. */

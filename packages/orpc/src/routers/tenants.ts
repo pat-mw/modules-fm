@@ -12,8 +12,8 @@ import { and, eq } from 'drizzle-orm';
 import { tenantMembers, tenants } from '@modules-fm/db/schema/core';
 import { isValidTenantSlug } from '@modules-fm/tenant';
 
-import { authedProcedure, tenantProcedure } from '../procedures.js';
-import { conflict, notImplemented } from '../errors.js';
+import { authedProcedure, tenantProcedure } from '../procedures';
+import { conflict, notImplemented } from '../errors';
 
 const tenantIdInput = z.object({ tenantId: z.string().uuid() });
 

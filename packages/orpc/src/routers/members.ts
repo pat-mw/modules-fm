@@ -11,8 +11,8 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { tenantMembers, profiles, memberRole } from '@modules-fm/db/schema/core';
 
-import { tenantProcedure } from '../procedures.js';
-import { notImplemented } from '../errors.js';
+import { tenantProcedure } from '../procedures';
+import { notImplemented } from '../errors';
 
 const roleValues = memberRole.enumValues;
 

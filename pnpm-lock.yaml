@@ -20,9 +20,15 @@ importers:
       '@hookform/resolvers':
         specifier: ^3.9.1
         version: 3.10.0(react-hook-form@7.73.1(react@19.2.5))
+      '@modules-fm/orpc':
+        specifier: workspace:*
+        version: link:../../packages/orpc
       '@modules-fm/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@tanstack/react-query':
+        specifier: ^5.60.0
+        version: 5.99.2(react@19.2.5)
       next:
         specifier: ^15.1.0
         version: 15.5.15(react-dom@19.2.5(react@19.2.5))(react@19.2.5)

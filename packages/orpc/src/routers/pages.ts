@@ -11,8 +11,8 @@ import { and, eq } from 'drizzle-orm';
 import { pages, pageStatus } from '@modules-fm/db/schema/core';
 import { getPageWithBlocks } from '@modules-fm/db/queries';
 
-import { tenantProcedure } from '../procedures.js';
-import { notFound, notImplemented } from '../errors.js';
+import { tenantProcedure } from '../procedures';
+import { notFound, notImplemented } from '../errors';
 
 const pageStatusValues = pageStatus.enumValues;
 

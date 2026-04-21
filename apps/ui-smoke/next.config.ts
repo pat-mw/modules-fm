@@ -1,8 +1,16 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
-  // Allow Next to transpile our workspace packages' source TS/TSX directly.
-  transpilePackages: ["@modules-fm/ui"],
+  // Let Next transpile our workspace packages' TS source directly, rather
+  // than requiring them to publish a build artifact.
+  transpilePackages: [
+    "@modules-fm/auth",
+    "@modules-fm/db",
+    "@modules-fm/env",
+    "@modules-fm/orpc",
+    "@modules-fm/tenant",
+    "@modules-fm/ui",
+  ],
   experimental: {
     // Tailwind v4 picks up @source lines in CSS; no special config needed here.
   },

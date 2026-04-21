@@ -16,8 +16,8 @@
 
 import { RPCHandler } from '@orpc/server/fetch';
 
-import { buildContext } from '../context.js';
-import { coreRouter } from '../router-core.js';
+import { buildContext } from '../context';
+import { coreRouter } from '../router-core';
 
 const handler = new RPCHandler(coreRouter);
 
@@ -37,4 +37,4 @@ export async function handleRequest(request: Request): Promise<Response> {
 }
 
 export { coreRouter };
-export type { CoreRouter } from '../router-core.js';
+export type { CoreRouter } from '../router-core';

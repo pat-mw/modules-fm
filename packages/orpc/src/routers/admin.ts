@@ -10,8 +10,8 @@
 import { z } from 'zod';
 import { modules, moduleStatus, tenants, tenantStatus } from '@modules-fm/db/schema/core';
 
-import { platformAdminProcedure } from '../procedures.js';
-import { notImplemented } from '../errors.js';
+import { platformAdminProcedure } from '../procedures';
+import { notImplemented } from '../errors';
 
 const moduleStatusValues = moduleStatus.enumValues;
 const tenantStatusValues = tenantStatus.enumValues;
