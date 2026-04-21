@@ -101,6 +101,11 @@ plus empty `brand/`, `blocks/`, `hooks/` directories.
 complete — 7 shadcn primitives installed, `pnpm --filter @modules-fm/ui
 typecheck` passes, brand + blocks + hooks scaffolded for future work.
 
+**Post-CI rebase (Apr 2026):** After PR #3 landed GitHub Actions on `main`,
+this branch was rebased onto the updated `main` so CI runs against the new
+code. The rebase was clean (no conflicts) and `pnpm typecheck` still passes
+(3 tasks: env, db, ui).
+
 ## For the next session
 
 `packages/ui` is now the canonical design-system package. Import shadcn
