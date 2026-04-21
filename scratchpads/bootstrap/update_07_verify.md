@@ -97,6 +97,11 @@ hook-form + zodResolver validates and submits.
 complete — smoke app builds, boots, and every verified surface works
 as expected. PR #2 stacked on PR #1.
 
+**Post-CI rebase (Apr 2026):** After PR #3 landed GitHub Actions on `main`,
+PR #1 was rebased onto the new `main` and this branch was rebased onto the
+rebased PR #1. `pnpm typecheck` (4 tasks) and `pnpm build` (1 task —
+`@modules-fm/ui-smoke` Next production build) both pass locally post-rebase.
+
 ## For the next session
 
 `apps/ui-smoke` is a live gallery of every primitive in `packages/ui`.
