@@ -1,67 +1,87 @@
-# modules.fm — Starter Kit
+# modules.fm
 
-This is a documentation-only starter for **modules.fm**, a multi-tenant white-label service for artists to host their own microsites. It contains everything a Claude Code session needs to start sketching the real implementation from an empty directory.
+Multi-tenant white-label platform for artists to run microsites on `{slug}.modules.fm` and custom domains, powered by a modular feature system.
 
-## What's here
+## What This Project Builds
 
-```
-.
-├── README.md                 ← you are here
-├── .claude/
-│   └── commands/
-│       └── warm.md           # /warm — loads project context into the session
-├── docs/
-│   ├── architecture.md       # the full system spec
-│   ├── monorepo.md           # turborepo structure, packages, shadcn setup
-│   ├── getting-started.md    # local dev setup (Docker + Supabase CLI)
-│   └── modules.md            # the three real modules we're building first
-└── scratchpads/
-    └── README.md             # cross-session progress convention
-```
+One Next.js deployment serves:
 
-**No code has been written yet.** That's the point — the repo will be built by Claude Code, guided by these docs.
+- Marketing site (`modules.fm`)
+- Artist dashboard (`/dashboard`)
+- Platform admin (`/admin`)
+- Artist microsites on subdomains and custom domains
 
-## How to use this with Claude Code
+Every feature ships as a **module**. Modules can contribute any combination of:
 
-1. Copy this folder into your new repo location:
+- Builder blocks
+- Dedicated routes (for example, `/shows`)
+- Server procedures (oRPC)
+- Module-owned database tables (`m_<slug>_*`)
+- Per-tenant settings
 
-   ```bash
-   cp -r modules-fm-starter/. ~/code/modules-fm/
-   cd ~/code/modules-fm
-   ```
+## Current Stack
 
-2. Open the directory in Claude Code and run:
+- Next.js 15 (App Router)
+- Turborepo + pnpm workspaces
+- oRPC
+- Supabase local stack (Postgres, Auth, Storage, Mailpit)
+- Drizzle ORM
+- shadcn/ui
+- Vercel (production target, stubbed in local dev)
 
-   ```
-   /warm
-   ```
+## Monorepo Overview
 
-   The agent will read every doc and confirm its understanding before writing a single line.
+Planned structure (see `docs/monorepo.md` for full details):
 
-3. Tell it what to work on. A good first prompt is:
+- `apps/web` - platform app (marketing, dashboard, admin, tenant sites)
+- `apps/docs` - docs site
+- `packages/db` - Drizzle schema, client, migrations
+- `packages/env` - typed env validation
+- `packages/auth` - Supabase auth helpers and forms
+- `packages/ui` - shadcn primitives and shared UI
+- `packages/tenant` - host parsing and tenant resolution
+- `packages/orpc` - procedures, core routers, clients
+- `packages/module-kit` - SDK/types for module authors
+- `packages/modules` - module catalog and registry
+- `packages/domains` - Vercel domain client + dev stub
+- `packages/email` - email templates/sender
 
-   > Follow the instructions in `docs/getting-started.md` to scaffold the monorepo. Work through section by section. Record progress in `scratchpads/bootstrap/update_01.md` as you go.
+## First Modules
 
-4. For later sessions on the same work, use:
+Defined in `docs/modules.md`:
 
-   > Continue the bootstrap work. Read all files under `scratchpads/bootstrap/` first to pick up where we left off.
+1. `hero` - minimal block-only module
+2. `links` - block-only module with richer editor UX
+3. `shows` - full-feature module (blocks + routes + server + schema + dashboard + settings)
 
-## What modules.fm is, in one paragraph
+These three validate the full architecture from simple to complex.
 
-Artists sign up at **modules.fm**, get their own microsite at `{their-slug}.modules.fm`, and can optionally connect their own domain (`artist1.com`). Each microsite is built from **modules** — feature packs authored by the platform (you). Some modules are simple in-page **blocks** (a hero, a link tree). Others are **full-feature modules** that ship blocks *plus* their own dedicated routes, database tables, server endpoints, and dashboard UI (e.g. a Shows module with event listings and individual show pages). Artists compose their site from the modules they enable. One Next.js deployment, one Postgres database, any number of artists.
+## Local-First Development
 
-## Local-first, always
+Everything is designed to run locally first:
 
-Everything works offline before anything deploys. The docs assume you have **Docker** and will use the Supabase CLI's local stack for Postgres, Auth, and Storage. Vercel is only a target for eventual production; local dev runs on `localhost` subdomains with the real Next.js middleware doing real hostname routing.
+- Tenant routing works on `*.localhost` (for example, `demo.localhost:3000`)
+- Supabase runs in Docker via CLI
+- Custom domain operations are stubbed in dev with `DEV_STUB_VERCEL=true`
+- No cloud accounts are required for initial development
 
-You do **not** need a Supabase cloud account, a Vercel account, a domain, or Stripe to get to a working dev environment. Those come later.
+Read `docs/getting-started.md` for the full bootstrap flow.
 
-## The philosophy, in three bullets
+## Tenant & Security Model
 
-- **Modules are the central abstraction.** Every feature you ship is a module. Blocks, routes, server actions, DB tables, emails, cron jobs — all bundled in a module folder. Modules are feature flags with code attached.
-- **Tenant scoping is enforced at every boundary.** The web middleware resolves tenant from hostname. oRPC procedures enforce tenant membership. Every module-owned table has `tenant_id`. No exceptions.
-- **Local dev is first-class.** If something can't be exercised on `localhost` with Docker, it's stubbed. Production-only integrations (Vercel domain API, real email delivery) have dev shims.
+- Tenant is resolved from hostname in middleware
+- Platform routes are blocked on tenant hosts
+- Module routes are guarded by enabled-module checks
+- Tenant-scoped data is enforced in oRPC and backed by DB-level RLS
+- Module-owned tables always include `tenant_id`
 
-## When you're ready to start
+## Recommended Reading Order
 
-Read `docs/architecture.md` first if you want to understand the system. Read `docs/getting-started.md` first if you want to start building. Both are fine entry points.
+1. `docs/architecture.md` - end-to-end system design
+2. `docs/monorepo.md` - packages, boundaries, conventions
+3. `docs/getting-started.md` - local setup and bootstrap sequence
+4. `docs/modules.md` - implementation targets for the first modules
+
+## Notes
+
+This repository currently documents the implementation plan and target architecture. Build work should follow the docs and record incremental progress in `scratchpads/`.
