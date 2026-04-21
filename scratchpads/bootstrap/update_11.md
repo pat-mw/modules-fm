@@ -206,6 +206,28 @@ platform admin, and every tenant microsite from a single process.
 - **Middleware logs are noisy on first compile** (Turbopack
   recompiles middleware on host.ts change). Cosmetic.
 
+## Post-PR fix: CI build (5d5d102)
+
+Initial PR #7 had a `prebuild` script in `apps/web/package.json` that
+attempted to symlink `../../.env.local` → `apps/web/.env.local` so
+`next build` would pick up env even when `predev` hadn't run. Locally
+this was harmless (the source exists). In CI the source doesn't exist
+and `ln -sf` silently creates a *dangling* symlink; Next 15's env
+loader then tries `stat .env.local`, gets ENOENT, and bails out before
+falling back to `process.env`.
+
+Fix: dropped the `prebuild` entirely. CI gets its env from the
+workflow's Build step env block (already set in update_10's CI work);
+no symlink needed. `predev` (the local-dev convenience) is unchanged.
+Verified locally by removing `apps/web/.env.local` and running
+`pnpm --filter @modules-fm/web build` with env exported via shell —
+full route table builds cleanly. CI green at 2m24s.
+
+Lesson for future per-app `.env.local` symlink scripts: gate on the
+*source* file's existence (`test -e ../../.env.local && ln -sf …`),
+not the *destination*. Better yet, rely on the workflow env block in
+CI and reserve the symlink for local dev only.
+
 ## State
 
 complete — `pnpm typecheck` 8/8, `pnpm build` 2/2, dev server boots,
