@@ -322,11 +322,131 @@ complete — 7/7 typecheck pass, build green, both clients verified
 end-to-end in `apps/ui-smoke`. Ready for update_11 (`apps/web`) to
 mount the fetch handler and wire the same clients.
 
+## Follow-up 2: adopt the canonical oRPC Next.js pattern + CI env wiring
+
+After landing the first smoke test, two issues surfaced: CI build
+failed on env validation, and the user's IDE showed type errors on
+`orpc.health.ping.queryOptions()` even though `tsc --noEmit` passed
+and runtime worked. Resolved both by going directly to the oRPC team's
+own Next.js reference implementation
+(`unnoq/orpc/playgrounds/next/src/lib/orpc.ts`) and copying its
+structure verbatim.
+
+### What changed (second follow-up)
+
+- **`apps/ui-smoke/app/orpc.ts` (new)** — mirrors the playground file
+  verbatim, adapted only for our `/api/orpc` route prefix and our
+  router type source (`CoreRouter` from `@modules-fm/orpc` instead of
+  local `@/routers`). Replaces the earlier `app/api.ts` — the
+  canonical pattern has the client instance live in the app, not a
+  shared package, because URL + SSR optimization are per-app
+  concerns.
+- **`apps/ui-smoke/package.json`** — re-adds `@orpc/client`,
+  `@orpc/server`, `@orpc/tanstack-query` as direct deps so types
+  resolve in the app's own node_modules tree (which is what tsserver
+  walks for IDE inference).
+- **`packages/orpc/src/client/react.ts`** — collapsed from ~130 lines
+  of factory helpers down to a type-only re-export of `CoreRouter`
+  plus a docstring showing the canonical pattern apps should copy.
+  The factory helpers were what confused tsserver's generic
+  unwinding; removing them eliminated the ambiguity.
+- **`.github/workflows/ci.yml`** — supplies CI-only placeholder env
+  values on the Build step (Next's "Collect page data" phase imports
+  the oRPC handler, which transitively imports `@modules-fm/env`'s
+  Zod validators, which require the env present even at build time
+  since the runner has no `.env.local`).
+- **`turbo.json`** — adds `globalPassThroughEnv` for `NEXT_PUBLIC_*`,
+  `DATABASE_URL`, `SUPABASE_SECRET_KEY`, `VERCEL_*`, `DEV_STUB_VERCEL`.
+  Without this, turbo's default env allowlist (`NODE_ENV` only)
+  stripped the env vars the CI workflow set before they reached
+  `next build`.
+
+### IDE investigation (the long one)
+
+Three rounds of attempts didn't resolve the IDE errors:
+
+1. **Strengthen inference in the factory** (`as RouterClient<TRouter>`
+   → annotation form, explicit return type) — CLI passed, IDE still
+   broken.
+2. **Wire client inline in `app/api.ts`** — CLI passed, IDE still
+   broken.
+3. **Move factory back into `@modules-fm/orpc/client/react`** as
+   `createRPCLink` / `createApi` / `createApiUtils` with explicit
+   return types — CLI passed, IDE still broken.
+
+Each iteration the CLI reported 0 errors and the runtime worked in
+the browser, but the IDE showed `ping.data: unknown`, `echo.mutate`
+input typed `void`, etc.
+
+**The pivot:** a diagnostic type-probe file in the smoke app showed
+`orpc.health.ping` typed correctly as
+`ProcedureUtils<Record<never, never>, unknown, { ok: true }, Error>`
+in a hover tooltip — while the same file's error output said the
+types were wrong. Hover and error output disagreed in the same
+file, which is only possible if VS Code is using two different
+TypeScript processes (e.g. workspace TS 5.9.3 for hover, bundled
+TS <5.4 for checking). `NoInfer<T>` in oRPC's `queryOptions` return
+type is a TS 5.4+ feature — older TS misresolves it to the
+method-level generic names (`U`, `TOutput`, etc.), breaking
+downstream inference.
+
+**Resolution:** in VS Code, `TypeScript: Select TypeScript Version`
+→ Use Workspace Version (plus a `Developer: Reload Window` to
+fully restart tsserver). After that, hover on `ping.data` in
+`ReactClientProbe.tsx` returns `{ ok: true } | undefined` as
+expected. Documented this in the open questions below for the
+next session — if the same pattern appears when apps/web lands in
+update_11, first thing to check is TS version.
+
+### Decisions made (second follow-up)
+
+- **Canonical pattern lives in the app, not the shared package.**
+  The oRPC team puts `lib/orpc.ts` in each app because URL + SSR
+  optimization (`declare global { var $client }`) are per-app
+  concerns. Matching that structure means apps that read the oRPC
+  docs can copy-paste the code and have it work unmodified. The
+  shared `@modules-fm/orpc` package owns the router type
+  (`CoreRouter`), the procedure factories, and the fetch handler;
+  each app owns its own client *instance*.
+- **CI env placeholders instead of `skipValidation`.** Adding a
+  `skipValidation: process.env.SKIP_ENV_VALIDATION === 'true'`
+  escape hatch to `@modules-fm/env` would work, but weakens the
+  validator's guarantees in the long run (anything that sets that
+  flag bypasses validation entirely). Supplying shape-valid
+  placeholder values at the CI boundary exercises the exact same
+  validation path production uses, catching schema regressions.
+- **`globalPassThroughEnv` with an explicit allowlist.** Listing
+  each variable makes what CI and dev share explicit; the
+  alternative (`passThroughEnv: ["*"]`) would work but hides which
+  vars matter to the build.
+- **Don't commit `.vscode/settings.json`.** The IDE fix is per-user
+  (pick the workspace TS version once), and `.vscode/` is already in
+  `.gitignore` as a team convention. Documenting the fix in this
+  scratchpad is enough.
+
+### Open questions / blockers (second follow-up)
+
+- **VS Code TS version needs to be workspace-pinned** for IDE
+  inference to match CLI on deeply-generic oRPC types. Anyone
+  opening this repo fresh in VS Code should run
+  `TypeScript: Select TypeScript Version` → Use Workspace Version
+  once. Consider revisiting whether we should commit
+  `.vscode/settings.json` when more contributors join.
+- **The `.env.local` symlink in apps/ui-smoke is fragile on Windows.**
+  `predev` creates a symlink, which needs admin rights on Windows.
+  Non-blocking until we have a Windows contributor.
+
+### State
+
+complete — 7/7 typecheck pass, build green, CI passing, IDE
+inference verified (`ping.data: { ok: true } | undefined`), both
+clients round-trip confirmed in the browser.
+
 ## State
 
-complete — 7/7 typecheck pass, build green. Ready for update_11
-(`apps/web`) to mount the fetch handler and wire the server/react
-clients.
+complete — 7/7 typecheck pass, build green, CI pass. Ready for
+update_11 (`apps/web`) to mount the fetch handler and wire the
+server/react clients.
 
 ## For the next session
 
