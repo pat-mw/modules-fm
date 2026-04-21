@@ -447,7 +447,7 @@ tooling/eslint-config/
 └── package.json
 
 tooling/tailwind-config/
-├── preset.ts                         # shared Tailwind preset
+├── preset.css                        # shared design tokens (Tailwind v4 is CSS-first)
 └── package.json
 ```
 

@@ -1,0 +1,25 @@
+/*
+ * @modules-fm/tailwind-config — shared design tokens.
+ *
+ * Consumers (e.g. packages/ui/src/styles/globals.css) import this file and
+ * then `@import "tailwindcss";` so these tokens land inside the same
+ * @theme context. Tailwind v4 is CSS-first — we ship a CSS file instead of
+ * a TS preset.
+ *
+ * Usage:
+ *   @import "tailwindcss";
+ *   @import "@modules-fm/tailwind-config/preset.css";
+ *
+ * Actual brand tokens will land when packages/ui is built out (update_07).
+ * For now this is a minimal scaffold that proves the wiring.
+ */
+
+@theme {
+  /* Placeholder — packages/ui will extend this with the real brand palette. */
+  --color-brand-50:  oklch(0.98 0.01 270);
+  --color-brand-500: oklch(0.55 0.20 270);
+  --color-brand-900: oklch(0.20 0.08 270);
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@modules-fm/tailwind-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./preset.css": "./preset.css"
+  },
+  "files": [
+    "preset.css"
+  ]
+}
