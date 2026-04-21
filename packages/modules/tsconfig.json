@@ -1,0 +1,20 @@
+{
+  "extends": "@modules-fm/typescript-config/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    // Source-only package — consumers transpile. Declaration off for the
+    // same reason `@modules-fm/module-kit` and `@modules-fm/orpc` disable it:
+    // modules' `index.ts` runs through `defineModule`, which captures oRPC's
+    // deeply-generic procedure factory types via re-exports. Declaration
+    // emit trips TS2742 on those inferred types even when runtime inference
+    // is correct.
+    "declaration": false,
+    "composite": false
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "scripts/**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@modules-fm/modules",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./registry": "./src/registry.ts",
+    "./routers": "./src/routers.ts",
+    "./schemas": "./src/schemas.ts",
+    "./mount-paths": "./src/mount-paths.ts",
+    "./hero": "./src/hero/index.ts"
+  },
+  "scripts": {
+    "modules:sync": "tsx --env-file-if-exists=../../.env.local scripts/sync.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modules-fm/db": "workspace:*",
+    "@modules-fm/env": "workspace:*",
+    "@modules-fm/module-kit": "workspace:*",
+    "@modules-fm/orpc": "workspace:*",
+    "@modules-fm/ui": "workspace:*",
+    "drizzle-orm": "^0.38.0",
+    "zod": "^3.23.8",
+    "zod-to-json-schema": "^3.23.5"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@modules-fm/typescript-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
