@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ui-smoke",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@modules-fm/ui-smoke", "dev"],
+      "port": 5199
+    }
+  ]
+}
