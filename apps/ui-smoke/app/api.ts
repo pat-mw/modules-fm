@@ -19,9 +19,13 @@
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { RouterClient } from '@orpc/server';
+import type { RouterUtils } from '@orpc/tanstack-query';
 import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
 import type { CoreRouter } from '@modules-fm/orpc';
+
+export type Api = RouterClient<CoreRouter>;
+export type ApiUtils = RouterUtils<Api>;
 
 const apiUrl =
   typeof window === 'undefined'
@@ -30,5 +34,5 @@ const apiUrl =
 
 const link = new RPCLink({ url: apiUrl });
 
-export const api: RouterClient<CoreRouter> = createORPCClient(link);
-export const utils = createTanstackQueryUtils(api);
+export const api: Api = createORPCClient(link);
+export const utils: ApiUtils = createTanstackQueryUtils(api);
