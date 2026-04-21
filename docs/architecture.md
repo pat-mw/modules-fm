@@ -708,12 +708,12 @@ Auth cookies are set on `modules.fm` only (on `localhost` in dev). Tenant micros
 
 All details are in `docs/getting-started.md`. In summary:
 
-- **Docker** hosts the Supabase local stack (Postgres, Auth, Storage, Studio, Inbucket).
-- `DATABASE_URL`, `SUPABASE_URL`, anon + service role keys come from `supabase status` — they're publicly documented constants, identical on every developer's machine.
+- **Docker** hosts the Supabase local stack (Postgres, Auth, Storage, Studio, Mailpit).
+- `DATABASE_URL`, `SUPABASE_URL`, publishable + secret keys come from `supabase status` — local-dev-only values, gitignored, regenerated per machine.
 - Subdomains work via `*.localhost` (browsers resolve these to 127.0.0.1 automatically). `http://demo.localhost:3000` is a valid tenant URL with zero config.
 - Custom-domain testing uses `/etc/hosts` entries.
 - Vercel SDK is stubbed via `DEV_STUB_VERCEL=true`.
-- Real email delivery is replaced by Inbucket on `localhost:54324`.
+- Real email delivery is replaced by Mailpit on `localhost:54324`.
 
 ---
 
@@ -727,8 +727,8 @@ Production:
 | `NEXT_PUBLIC_APP_URL`                | Canonical platform URL                          |
 | `DATABASE_URL`                       | Postgres connection string                      |
 | `NEXT_PUBLIC_SUPABASE_URL`           | Supabase API URL                                |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`      | Client-side Supabase                            |
-| `SUPABASE_SERVICE_ROLE_KEY`          | Server-only; bypasses RLS                       |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Client-side Supabase (new-style "publishable"; replaces `ANON_KEY`) |
+| `SUPABASE_SECRET_KEY`                | Server-only; bypasses RLS (new-style "secret"; replaces `SERVICE_ROLE_KEY`) |
 | `VERCEL_TOKEN`                       | Scoped PAT for domain ops                       |
 | `VERCEL_TEAM_ID`                     | Vercel team                                     |
 | `VERCEL_PROJECT_ID`                  | For all domain SDK calls                        |

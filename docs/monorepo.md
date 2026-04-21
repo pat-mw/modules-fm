@@ -141,8 +141,8 @@ One place to declare and validate every env var, using `@t3-oss/env-core` or a t
 export const serverEnv = createEnv({
   server: {
     DATABASE_URL: z.string().url(),
-    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-    VERCEL_TOKEN: z.string().optional(),      // optional — stubbed in dev
+    SUPABASE_SECRET_KEY: z.string().min(1),    // new-style "secret" (was SERVICE_ROLE_KEY)
+    VERCEL_TOKEN: z.string().optional(),       // optional — stubbed in dev
     VERCEL_TEAM_ID: z.string().optional(),
     VERCEL_PROJECT_ID: z.string().optional(),
     DEV_STUB_VERCEL: z.coerce.boolean().optional().default(false),
@@ -420,12 +420,12 @@ packages/email/
 │   ├── components/
 │   │   ├── Layout.tsx                # branded base layout
 │   │   └── Button.tsx
-│   ├── send.ts                       # sendEmail() — Resend in prod, Inbucket in dev
+│   ├── send.ts                       # sendEmail() — Resend in prod, Mailpit in dev
 │   └── index.ts
 └── package.json
 ```
 
-In dev, Supabase local's Inbucket (port 54324) catches all mail — auth confirmations and module emails alike.
+In dev, Supabase local's Mailpit (port 54324) catches all mail — auth confirmations and module emails alike. (Older Supabase CLI versions shipped Inbucket in the same slot; Mailpit replaced it in CLI 2.x.)
 
 ---
 

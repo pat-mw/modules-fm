@@ -13,7 +13,7 @@ Read these files, in order, before doing anything else:
 5. `docs/modules.md` — the three real modules we're building first
 6. `scratchpads/README.md` — how cross-session progress tracking works
 
-Then, look at `scratchpads/` and read every update file under every subdirectory. This is how you pick up context from previous sessions.
+Then, look at `scratchpads/` and read the latest update file under every subdirectory. This is how you pick up context from previous sessions. If the subdirectory is relevant to the current feature, then don't just read the latest file, read all the files - to understand full progress of this feature from previous sessions.
 
 ## Step 2 — Confirm understanding
 
@@ -62,6 +62,25 @@ When the user gives you a task:
    ```
 
 4. Keep commits small and named after the scratchpad update they correspond to, e.g. `bootstrap: update_03 — initial Drizzle schema`.
+
+## Step 4 — Self-improvement and knowledge capture
+
+When you learn something important that is likely to save time in future sessions, you must persist that learning before ending the session. Do one or more of the following:
+
+1. Update relevant documentation in `docs/`.
+2. Update your warm-up instructions in `.claude/commands/warm.md` when the behavior should become a standing rule for future sessions.
+3. Add a new focused document when the information deserves separation from existing docs.
+
+Use this rule of thumb: if future-you would probably re-discover the same thing, write it down now.
+
+## Ownership and maintenance
+
+The agent owns `docs/` and `scratchpads/`.
+
+- Treat both folders as living system memory.
+- Keep them accurate, current, and internally consistent.
+- Do not leave stale guidance, outdated setup steps, or ambiguous session state.
+- Assume no human will maintain these folders; maintenance is your responsibility.
 
 ## Ground rules
 

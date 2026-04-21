@@ -140,32 +140,54 @@ Initialise Supabase in the repo. This creates a `supabase/` directory with local
 supabase init
 ```
 
-Start the stack — this pulls and runs Docker containers for Postgres, Auth (GoTrue), Storage, Studio, and Inbucket (local email):
+Start the stack — this pulls and runs Docker containers for Postgres, Auth (GoTrue), Storage, Studio, and Mailpit (local email):
 
 ```bash
 supabase start
 ```
 
-First run takes a few minutes to pull images. When it finishes, you'll see something like:
+First run takes a few minutes to pull images. When it finishes, `supabase status` prints something like:
 
 ```
-Started supabase local development setup.
+╭──────────────────────────────────────╮
+│ 🔧 Development Tools                 │
+├─────────┬────────────────────────────┤
+│ Studio  │ http://127.0.0.1:54323     │
+│ Mailpit │ http://127.0.0.1:54324     │
+│ MCP     │ http://127.0.0.1:54321/mcp │
+╰─────────┴────────────────────────────╯
 
-         API URL: http://127.0.0.1:54321
-          DB URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
-      Studio URL: http://127.0.0.1:54323
-    Inbucket URL: http://127.0.0.1:54324
-      JWT secret: super-secret-jwt-token-with-at-least-32-characters-long
-        anon key: eyJhbGci...                          (long string)
-service_role key: eyJhbGci...                          (different long string)
+╭──────────────────────────────────────────────────────╮
+│ 🌐 APIs                                              │
+├────────────────┬─────────────────────────────────────┤
+│ Project URL    │ http://127.0.0.1:54321              │
+│ REST           │ http://127.0.0.1:54321/rest/v1      │
+│ GraphQL        │ http://127.0.0.1:54321/graphql/v1   │
+│ Edge Functions │ http://127.0.0.1:54321/functions/v1 │
+╰────────────────┴─────────────────────────────────────╯
+
+╭───────────────────────────────────────────────────────────────╮
+│ ⛁ Database                                                    │
+├─────┬─────────────────────────────────────────────────────────┤
+│ URL │ postgresql://postgres:postgres@127.0.0.1:54322/postgres │
+╰─────┴─────────────────────────────────────────────────────────╯
+
+╭──────────────────────────────────────────────────────────────╮
+│ 🔑 Authentication Keys                                       │
+├─────────────┬────────────────────────────────────────────────┤
+│ Publishable │ sb_publishable_…                               │
+│ Secret      │ sb_secret_…                                    │
+╰─────────────┴────────────────────────────────────────────────╯
 ```
 
-**These values are identical on every developer's machine** — they're local dev constants, not secrets. Copy them into your `.env.local` below.
+The keys are **local-dev-only** — they're generated per-project by the CLI and the stack warns `Do not use in production`. They can differ between machines; copy them from *your* `supabase status` into your `.env.local` below (they're gitignored).
+
+> **Heads up — key naming (Supabase CLI 2.x):** the CLI now prints `Publishable` and `Secret` instead of the older `anon key` and `service_role key`. Same two concepts, different names: publishable is the client-safe key (replaces anon) and secret bypasses RLS (replaces service_role). This repo's env uses `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` accordingly.
 
 Useful URLs:
 
 - **Studio** (visual DB explorer): `http://127.0.0.1:54323`
-- **Inbucket** (catches all outbound email): `http://127.0.0.1:54324`
+- **Mailpit** (catches all outbound email): `http://127.0.0.1:54324`
 - **Postgres**: direct connection at `127.0.0.1:54322` (user `postgres`, pass `postgres`, db `postgres`)
 
 When you're done for the day: `supabase stop`. Your data persists until you `supabase stop --no-backup` or `supabase db reset`.
@@ -189,11 +211,11 @@ cat > .env.local <<'EOF'
 NEXT_PUBLIC_ROOT_DOMAIN=modules.fm
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 
-# ── Supabase (values from `supabase status` — identical on every dev machine) ──
+# ── Supabase (values from `supabase status` — local-dev only, gitignored) ──
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
 NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<paste the anon key from supabase status>
-SUPABASE_SERVICE_ROLE_KEY=<paste the service_role key from supabase status>
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<paste the Publishable key from supabase status>
+SUPABASE_SECRET_KEY=<paste the Secret key from supabase status>
 
 # ── Vercel (not needed in dev — stubbed) ─────────────────────────────
 DEV_STUB_VERCEL=true
@@ -371,7 +393,7 @@ Your browser isn't resolving `*.localhost`. Either use Chrome/Firefox, or add ex
 Someone added a new migration. Run `pnpm db:migrate`. If the schema is diverged, `supabase db reset` wipes the local DB and re-runs migrations + seed.
 
 **Sign-up doesn't work — no confirmation email.**
-Local Supabase catches email at Inbucket (`http://127.0.0.1:54324`). Check there for the confirmation link. You can also disable email confirmations for local dev by editing `supabase/config.toml` — set `[auth.email] enable_confirmations = false`.
+Local Supabase catches email at Mailpit (`http://127.0.0.1:54324`). Check there for the confirmation link. You can also disable email confirmations for local dev by editing `supabase/config.toml` — set `[auth.email] enable_confirmations = false`.
 
 **"DEV_STUB_VERCEL is required" on `/dashboard/domains`.**
 Set `DEV_STUB_VERCEL=true` in `.env.local` and restart the dev server. Without it, the domains package tries to call the real Vercel API.
