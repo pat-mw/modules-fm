@@ -1,0 +1,19 @@
+{
+  "extends": "@modules-fm/typescript-config/base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM"],
+    "noEmit": true,
+    // Source-only package — consumers transpile. Declaration off for the
+    // same reason `@modules-fm/orpc` disables it: the kit re-exports oRPC
+    // procedure factories, and oRPC's deeply-generic builder types trigger
+    // TS2742 ("inferred type cannot be named without a reference to…")
+    // on declaration emit, even though runtime inference works correctly.
+    "declaration": false,
+    "composite": false
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["node_modules", "dist"]
+}
