@@ -26,6 +26,15 @@ importers:
       '@modules-fm/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@orpc/client':
+        specifier: ^1.13.14
+        version: 1.13.14
+      '@orpc/server':
+        specifier: ^1.13.14
+        version: 1.13.14(ws@8.20.0)
+      '@orpc/tanstack-query':
+        specifier: ^1.13.14
+        version: 1.13.14(@orpc/client@1.13.14)(@tanstack/query-core@5.99.2)
       '@tanstack/react-query':
         specifier: ^5.60.0
         version: 5.99.2(react@19.2.5)

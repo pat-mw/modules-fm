@@ -3,16 +3,24 @@
 /**
  * Shared React-side oRPC client for the smoke app.
  *
- * Single module-level instance so every client component that imports
- * `api` / `utils` hits the same RPCLink + the same generated query
- * keys. The actual QueryClient lives in `providers.tsx`.
+ * Wired by hand rather than going through
+ * `@modules-fm/orpc/client/react`'s factory so type inference lives
+ * directly on the exports — some TS language-server configurations
+ * refuse to unwind a generic factory's return type past the
+ * `createORPCClient` call, which leaves mutation inputs typed as
+ * `void` and query data as `unknown`. Annotating `api` explicitly
+ * with `RouterClient<CoreRouter>` right here sidesteps that.
  *
- * `url` is computed from `window.location.origin` so the underlying
- * `RPCLink` (which does `new URL(url)`) gets an absolute URL. Bare
- * paths like `/api/orpc` work for fetch but fail WHATWG URL parsing.
+ * `url` resolves through `window.location.origin` because oRPC's
+ * `RPCLink` does `new URL(url)` under the hood, and bare paths
+ * (`/api/orpc`) fail WHATWG URL parsing.
  */
 
-import { createORPCReactClient } from '@modules-fm/orpc/client/react';
+import { createORPCClient } from '@orpc/client';
+import { RPCLink } from '@orpc/client/fetch';
+import type { RouterClient } from '@orpc/server';
+import { createTanstackQueryUtils } from '@orpc/tanstack-query';
+
 import type { CoreRouter } from '@modules-fm/orpc';
 
 const apiUrl =
@@ -20,6 +28,7 @@ const apiUrl =
     ? 'http://localhost:5199/api/orpc'
     : `${window.location.origin}/api/orpc`;
 
-export const { client: api, utils } = createORPCReactClient<CoreRouter>({
-  url: apiUrl,
-});
+const link = new RPCLink({ url: apiUrl });
+
+export const api: RouterClient<CoreRouter> = createORPCClient(link);
+export const utils = createTanstackQueryUtils(api);
