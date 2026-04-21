@@ -5,7 +5,18 @@
     "moduleResolution": "Bundler",
     "jsx": "preserve",
     "lib": ["ES2022", "DOM"],
-    "noEmit": true
+    "noEmit": true,
+    // oRPC's procedure builders infer types that transitively reference
+    // `@orpc/contract`'s internal shared modules (files like
+    // `contract.<hash>.mjs`). With `declaration: true` inherited from base,
+    // TypeScript fires TS2742 ("inferred type cannot be named without a
+    // reference to <internal>") on every exported router — `pnpm typecheck`
+    // skips declaration-emit diagnostics with `--noEmit`, but IDEs (which
+    // validate declarations for portability) surface them. We ship TS source
+    // (consumers transpile), so no `.d.ts` files are ever needed — turning
+    // declaration off removes the check entirely.
+    "declaration": false,
+    "composite": false
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "exclude": ["node_modules", "dist"]
