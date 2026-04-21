@@ -8,6 +8,8 @@ const config: NextConfig = {
     '@modules-fm/auth',
     '@modules-fm/db',
     '@modules-fm/env',
+    '@modules-fm/module-kit',
+    '@modules-fm/modules',
     '@modules-fm/orpc',
     '@modules-fm/tenant',
     '@modules-fm/ui',

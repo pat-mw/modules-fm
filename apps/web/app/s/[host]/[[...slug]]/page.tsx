@@ -1,16 +1,32 @@
 import { notFound } from 'next/navigation';
 
+import { getPageWithBlocks } from '@modules-fm/db/queries';
+import { runMigrations } from '@modules-fm/module-kit';
+import { getModule } from '@modules-fm/modules/registry';
 import { resolveTenant } from '@modules-fm/tenant';
 
 /**
- * Tenant catch-all page. The full builder rendering pipeline (load page +
- * blocks, fan out to module Render components) lands with the page-builder
- * work; for now we resolve the tenant from the rewritten host segment and
- * either render a placeholder or 404.
+ * Tenant microsite catch-all. Given a rewritten host + optional slug (from
+ * the middleware's `/s/<host>/<slug>` rewrite), this:
  *
- * Why 404 on missing tenant: production hosts that don't match a row in
- * `tenants` or `custom_domains` are someone else's domain pointing at us
- * by mistake — there's nothing meaningful we could render.
+ *   1. Resolves the tenant (host → DB, cached per `host:<host>`),
+ *   2. Loads the page by `(tenantId, slug || 'home')` with its blocks
+ *      (positional, tenant-scoped via the page join),
+ *   3. Walks each block through its module's block renderer:
+ *      - pick the module out of `MODULE_REGISTRY`,
+ *      - pick the block off the module by `block_slug`,
+ *      - if stored `module_version < manifest.version`, walk the
+ *        migration chain via `runMigrations` (hero has no migrations
+ *        today; the wiring lives here so future schema bumps are
+ *        transparent to the renderer),
+ *      - `schema.parse()` to enforce the contract at render time too
+ *        (writes already validated on insert; re-validating catches
+ *        migrations that drop to an invalid intermediate shape).
+ *
+ * Any block whose module is missing from the registry (e.g. a disabled
+ * feature-flagged module, a module removed between deploys) is skipped
+ * with a console warning — losing the block is preferable to 500ing the
+ * whole microsite.
  */
 export default async function TenantSitePage({
   params,
@@ -19,23 +35,64 @@ export default async function TenantSitePage({
 }) {
   const { host, slug } = await params;
   const tenant = await resolveTenant(decodeURIComponent(host));
-
   if (!tenant) {
     notFound();
   }
 
   const pageSlug = slug?.[0] ?? 'home';
+  const page = await getPageWithBlocks(tenant.id, pageSlug);
+  if (!page || page.status !== 'published') {
+    notFound();
+  }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
-      <h1 className="text-4xl font-bold tracking-tight">{tenant.name}</h1>
-      <p className="text-muted-foreground mt-2">
-        Tenant microsite placeholder — page <span className="font-mono">{pageSlug}</span>.
-      </p>
-      <p className="text-muted-foreground mt-6 text-sm">
-        Real builder rendering arrives with the hero module
-        (<span className="font-mono">scratchpads/hero-module/</span>).
-      </p>
+    <main>
+      {page.blocks.map((block) => {
+        const mod = getModule(block.moduleSlug);
+        if (!mod) {
+          console.warn(
+            `[s/[host]] unknown module on page_blocks.id=${block.id}: ${block.moduleSlug}`,
+          );
+          return null;
+        }
+        const blockDef = mod.blocks[block.blockSlug];
+        if (!blockDef) {
+          console.warn(
+            `[s/[host]] unknown block on page_blocks.id=${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
+          );
+          return null;
+        }
+
+        // Walk migrations if the stored version is older than the
+        // module's current version. `migrations` is an array on the
+        // module's blocks entry in future versions; today every
+        // block is v1 and the array is absent, so this short-circuits.
+        const migratedConfig = runMigrations(
+          block.moduleVersion,
+          mod.manifest.version,
+          block.config,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ((blockDef as any).migrations ?? []) as [],
+        );
+
+        const parsed = blockDef.schema.safeParse(migratedConfig);
+        if (!parsed.success) {
+          console.warn(
+            `[s/[host]] invalid config for page_blocks.id=${block.id}:`,
+            parsed.error.flatten(),
+          );
+          return null;
+        }
+
+        const Render = blockDef.Render;
+        return (
+          <Render
+            key={block.id}
+            config={parsed.data}
+            tenant={tenant}
+          />
+        );
+      })}
     </main>
   );
 }
