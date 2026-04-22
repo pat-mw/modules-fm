@@ -1,32 +1,44 @@
 #!/usr/bin/env tsx
 /**
  * `pnpm db:seed` — populate local Postgres with a minimum-viable demo
- * tenant so `http://demo.localhost:3000` renders the hero block end-to-end.
+ * tenant so `http://demo.localhost:3000` renders the hero block AND
+ * logging in as `TEST_USER_EMAIL` at `/login` drops into a populated
+ * `/dashboard` (not the empty "no tenants" shell).
  *
- * This is the **update_13** forcing seed — deliberately narrow, idempotent,
- * and direct-DB (bypasses Supabase Auth). The scratchpad calls out that
- * the `handle_new_user` trigger is wired but not yet exercised by a real
- * signup; this seed writes into `profiles` directly and leaves the trigger
- * exercise for a later update (signup happy-path from the UI, or update_16
- * if the full seed grows to use the Admin API).
+ * This is the **update_15** forcing seed. Unlike update_13, which wrote
+ * `profiles` directly and left the `handle_new_user` trigger unexercised
+ * from the seed path, this version drives the Supabase Admin API to
+ * create a real `auth.users` row — which fires the trigger, populating
+ * `profiles` before the seed's own `onConflictDoUpdate` runs. The
+ * dev test user is then attached as an `owner` of the demo tenant.
  *
- * What it creates:
- *   - a demo profile row (fixed UUID for repeatable runs)
- *   - a tenant with slug `demo`, owned by that profile
- *   - a `tenant_members` row making the profile an owner
+ * What it creates / maintains:
+ *   - `auth.users` row for `TEST_USER_EMAIL` (find-or-create, Admin API)
+ *   - `public.profiles` row populated by the `handle_new_user` trigger
+ *     (seed upserts `display_name` on top, idempotent)
+ *   - a tenant with slug `demo`, owned by the test user
+ *   - a `tenant_members` row making the test user an owner
  *   - enables the `hero` module for the tenant (no settings)
  *   - a published home page (slug `home`)
- *   - one hero `page_block` with the block's default config
+ *   - one hero `page_block` with a fixed config
  *
- * Idempotent via `ON CONFLICT DO NOTHING` / `DO UPDATE` — run twice,
- * state is identical. Relies on `pnpm modules:sync` having already
- * populated the `modules` catalog row for `hero` (that's the FK target
- * for both `tenant_modules.module_slug` and `page_blocks.module_slug`).
+ * Idempotency: find-or-create for the auth user (by email), upserts
+ * everywhere else. Re-run after a `supabase db reset` or a repeat
+ * `pnpm db:seed` produces identical state.
  *
- * Env: reads `DATABASE_URL` via the shared db client — no direct
- * `process.env` reads, per repo convention.
+ * Env (all via `@modules-fm/env/server`):
+ *   - `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SECRET_KEY` — Admin API
+ *   - `TEST_USER_EMAIL`, `TEST_USER_PASSWORD` — optional; if unset the
+ *     seed skips auth-user creation and falls back to the legacy
+ *     fixed-UUID demo profile (keeps CI / no-env-file runs working).
+ *
+ * Relies on `pnpm modules:sync` having already populated the `modules`
+ * catalog row for `hero` (FK target for both `tenant_modules.module_slug`
+ * and `page_blocks.module_slug`).
  */
 
+import { serverEnv } from '@modules-fm/env/server';
+import { createClient } from '@supabase/supabase-js';
 import { sql } from 'drizzle-orm';
 
 import { db } from './client';
@@ -40,13 +52,69 @@ import {
   tenants,
 } from './schema/core';
 
-// Fixed UUIDs so the seed is idempotent and referenceable. In dev we
-// never have real auth.users rows for these; a follow-up may replace
-// them with Supabase Admin-API-created users and let the
-// `handle_new_user` trigger populate profiles.
-const DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
+// Fixed IDs for everything except the owning user — the user UUID is
+// resolved at runtime from `auth.users` via the Admin API (or falls
+// back to the legacy DEMO_PROFILE_ID when no TEST_USER_EMAIL is set).
 const DEMO_TENANT_ID = '00000000-0000-0000-0000-0000000000a1';
 const DEMO_PAGE_ID = '00000000-0000-0000-0000-0000000000b1';
+const LEGACY_DEMO_PROFILE_ID = '00000000-0000-0000-0000-000000000001';
+
+async function resolveOwnerUserId(): Promise<string> {
+  const email = serverEnv.TEST_USER_EMAIL;
+  const password = serverEnv.TEST_USER_PASSWORD;
+
+  if (!email || !password) {
+    console.log(
+      '› TEST_USER_EMAIL / TEST_USER_PASSWORD not set — falling back to legacy demo profile',
+    );
+    // Ensure the legacy profile row exists so the demo tenant FK lands.
+    await db
+      .insert(profiles)
+      .values({
+        id: LEGACY_DEMO_PROFILE_ID,
+        email: 'demo@modules.fm',
+        displayName: 'Demo Artist',
+        isPlatformAdmin: false,
+      })
+      .onConflictDoUpdate({
+        target: profiles.id,
+        set: { email: 'demo@modules.fm', displayName: 'Demo Artist' },
+      });
+    return LEGACY_DEMO_PROFILE_ID;
+  }
+
+  console.log(`› resolving auth user for ${email}`);
+  const admin = createClient(
+    serverEnv.NEXT_PUBLIC_SUPABASE_URL,
+    serverEnv.SUPABASE_SECRET_KEY,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+
+  // Find-or-create keyed on email. `listUsers` paginates (default 50/page) —
+  // fine for dev-seed volumes. If the local `auth.users` ever exceeds 50
+  // users, pagination + per-page filtering becomes the cheap fix; for now
+  // the first page is enough.
+  const { data: list, error: listErr } = await admin.auth.admin.listUsers();
+  if (listErr) throw listErr;
+
+  const existing = list.users.find((u) => u.email?.toLowerCase() === email.toLowerCase());
+  if (existing) {
+    console.log(`  ✓ found existing auth user (${existing.id})`);
+    return existing.id;
+  }
+
+  console.log('  › creating auth user via Admin API');
+  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true, // skip the confirmation round-trip — local dev
+    user_metadata: { display_name: email.split('@')[0] ?? 'dev user' },
+  });
+  if (createErr) throw createErr;
+  if (!created.user) throw new Error('Admin API returned no user');
+  console.log(`  ✓ created auth user (${created.user.id}) — handle_new_user trigger fired`);
+  return created.user.id;
+}
 
 async function main() {
   console.log('› checking hero catalog row');
@@ -60,18 +128,22 @@ async function main() {
     );
   }
 
-  console.log('› upserting demo profile');
+  const ownerUserId = await resolveOwnerUserId();
+
+  console.log('› upserting profile display_name (trigger-populated rows get a friendly name)');
+  const displayName =
+    ownerUserId === LEGACY_DEMO_PROFILE_ID ? 'Demo Artist' : 'Pat (dev)';
   await db
     .insert(profiles)
     .values({
-      id: DEMO_PROFILE_ID,
-      email: 'demo@modules.fm',
-      displayName: 'Demo Artist',
+      id: ownerUserId,
+      email: serverEnv.TEST_USER_EMAIL ?? 'demo@modules.fm',
+      displayName,
       isPlatformAdmin: false,
     })
     .onConflictDoUpdate({
       target: profiles.id,
-      set: { email: 'demo@modules.fm', displayName: 'Demo Artist' },
+      set: { displayName },
     });
 
   console.log('› upserting demo tenant');
@@ -82,12 +154,17 @@ async function main() {
       slug: 'demo',
       name: 'Demo Artist',
       status: 'active',
-      ownerId: DEMO_PROFILE_ID,
+      ownerId: ownerUserId,
       theme: {},
     })
     .onConflictDoUpdate({
       target: tenants.id,
-      set: { slug: 'demo', name: 'Demo Artist', status: 'active' },
+      set: {
+        slug: 'demo',
+        name: 'Demo Artist',
+        status: 'active',
+        ownerId: ownerUserId,
+      },
     });
 
   console.log('› upserting tenant owner membership');
@@ -95,7 +172,7 @@ async function main() {
     .insert(tenantMembers)
     .values({
       tenantId: DEMO_TENANT_ID,
-      userId: DEMO_PROFILE_ID,
+      userId: ownerUserId,
       role: 'owner',
     })
     .onConflictDoNothing();
@@ -144,7 +221,8 @@ async function main() {
     },
   });
 
-  console.log('✓ seeded — http://demo.localhost:3000 should render');
+  console.log('✓ seeded — http://demo.localhost:3000 should render,');
+  console.log(`  and logging in as ${serverEnv.TEST_USER_EMAIL ?? '(no test user)'} at /login should populate /dashboard`);
   process.exit(0);
 }
 

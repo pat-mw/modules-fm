@@ -31,6 +31,13 @@ export const serverEnv = createEnv({
 
     // ── Node env ────────────────────────────────────────────────────
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+
+    // ── Dev test user (consumed by `pnpm db:seed` — see update_15) ──
+    //   Not wired to any production path; seed-only. Empty values are
+    //   treated as "unset" so CI / ephemeral runs that don't need a
+    //   seeded dev user don't fall over.
+    TEST_USER_EMAIL: z.string().email().optional(),
+    TEST_USER_PASSWORD: z.string().min(6).optional(),
   },
   runtimeEnv: process.env,
   // Treat an empty string the same as missing.
