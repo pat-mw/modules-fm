@@ -1,0 +1,63 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Blocks,
+  FileText,
+  Globe,
+  LayoutDashboard,
+  Palette,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
+
+import { cn } from '@modules-fm/ui/lib/utils';
+
+type NavItem = { label: string; href: string; icon: LucideIcon };
+
+const ITEMS: NavItem[] = [
+  { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Pages', href: '/dashboard/pages', icon: FileText },
+  { label: 'Modules', href: '/dashboard/modules', icon: Blocks },
+  { label: 'Domains', href: '/dashboard/domains', icon: Globe },
+  { label: 'Theme', href: '/dashboard/theme', icon: Palette },
+  { label: 'Settings', href: '/dashboard/settings', icon: Settings },
+];
+
+/**
+ * Active match: exact for `/dashboard` (otherwise Overview would light
+ * up on every child route), prefix for everything else.
+ */
+function isActive(pathname: string, href: string) {
+  if (href === '/dashboard') return pathname === '/dashboard';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+export function SidebarNav() {
+  const pathname = usePathname();
+  return (
+    <nav className="flex flex-col gap-0.5">
+      {ITEMS.map((item) => {
+        const active = isActive(pathname, item.href);
+        const Icon = item.icon;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
+              active
+                ? 'bg-accent text-accent-foreground font-medium'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+            )}
+          >
+            <Icon className="size-4" />
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
