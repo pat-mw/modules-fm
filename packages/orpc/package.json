@@ -18,6 +18,7 @@
   "dependencies": {
     "@modules-fm/auth": "workspace:*",
     "@modules-fm/db": "workspace:*",
+    "@modules-fm/domains": "workspace:*",
     "@modules-fm/env": "workspace:*",
     "@modules-fm/tenant": "workspace:*",
     "@orpc/client": "^1.13.14",

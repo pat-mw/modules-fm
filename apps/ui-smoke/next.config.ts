@@ -6,6 +6,7 @@ const config: NextConfig = {
   transpilePackages: [
     "@modules-fm/auth",
     "@modules-fm/db",
+    "@modules-fm/domains",
     "@modules-fm/env",
     "@modules-fm/orpc",
     "@modules-fm/tenant",

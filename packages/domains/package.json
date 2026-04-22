@@ -1,0 +1,28 @@
+{
+  "name": "@modules-fm/domains",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./operations": "./src/operations.ts",
+    "./reconciler": "./src/reconciler.ts",
+    "./client": "./src/client/factory.ts",
+    "./view": "./src/view.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modules-fm/db": "workspace:*",
+    "@modules-fm/env": "workspace:*",
+    "@modules-fm/tenant": "workspace:*",
+    "@vercel/sdk": "^1.19.0",
+    "drizzle-orm": "^0.38.0"
+  },
+  "devDependencies": {
+    "@modules-fm/typescript-config": "workspace:*",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -246,7 +246,7 @@ The Claude Code agent (or you) now builds out each package in the order listed i
 11. `packages/module-kit` — types + `defineModule`
 12. `packages/modules` — the `hero` module first (it's the simplest)
 13. `packages/domains` — real + stub clients
-14. `packages/email` — layout + `sendEmail` sender
+14. `packages/email` — layout + `sendEmail` sender (for **application-level** emails only; Supabase Auth handles signup/reset/invite emails itself via `[auth.email.smtp]` — see `docs/monorepo.md#modules-fmemail`)
 15. `apps/docs` — fumadocs app
 
 Work in small scratchpad updates at each step. Each package gets a section in `scratchpads/bootstrap/update_NN.md`.
@@ -392,8 +392,8 @@ Your browser isn't resolving `*.localhost`. Either use Chrome/Firefox, or add ex
 **"Relation does not exist" from Drizzle after pulling main.**
 Someone added a new migration. Run `pnpm db:migrate`. If the schema is diverged, `supabase db reset` wipes the local DB and re-runs migrations + seed.
 
-**Sign-up doesn't work — no confirmation email.**
-Local Supabase catches email at Mailpit (`http://127.0.0.1:54324`). Check there for the confirmation link. You can also disable email confirmations for local dev by editing `supabase/config.toml` — set `[auth.email] enable_confirmations = false`.
+**Sign-up doesn't produce a confirmation email.**
+In local dev, `supabase/config.toml` defaults to `[auth.email] enable_confirmations = false`, so Supabase Auth sends no confirmation email on signup — the user is signed in immediately. If you want to exercise the confirmation flow, flip that to `true` and restart Supabase. When confirmations are enabled (or you're testing password reset / magic link), emails land at Mailpit (`http://127.0.0.1:54324`) — that's Supabase Auth talking directly to the local inbucket, not anything the application code routes through.
 
 **"DEV_STUB_VERCEL is required" on `/dashboard/domains`.**
 Set `DEV_STUB_VERCEL=true` in `.env.local` and restart the dev server. Without it, the domains package tries to call the real Vercel API.
