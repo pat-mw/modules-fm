@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { requireUser } from '@modules-fm/auth/server';
 import { db, profiles } from '@modules-fm/db';
 
+import { AdminNav } from './_components/admin-nav';
+
 /**
  * Auth + platform-admin gate for `/admin/*`. Two checks:
  *
@@ -13,8 +15,9 @@ import { db, profiles } from '@modules-fm/db';
  *      Anyone signed in but without the flag gets redirected to
  *      `/dashboard` instead of `/login`, since they're already authed.
  *
- * Real admin chrome (tenants list, modules catalog) lands later; this
- * layout is the security seam.
+ * The nav is a horizontal top bar (three routes, not enough surface to
+ * justify a full-height sidebar). Routes gate individually via
+ * `platformAdminProcedure`; this layout is the top-level security seam.
  */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   const user = await requireUser();
@@ -29,5 +32,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     redirect('/dashboard');
   }
 
-  return <div className="min-h-screen">{children}</div>;
+  return (
+    <div className="bg-background min-h-screen">
+      <AdminNav />
+      <main>{children}</main>
+    </div>
+  );
 }

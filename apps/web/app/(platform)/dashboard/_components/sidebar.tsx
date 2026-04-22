@@ -10,6 +10,7 @@ import { SidebarNav } from './sidebar-nav';
 type SidebarProps = {
   tenant: { slug: string; name: string; primaryDomain: string | null } | null;
   userEmail: string | null;
+  isPlatformAdmin: boolean;
 };
 
 /**
@@ -29,7 +30,7 @@ function viewSiteUrl(tenant: { slug: string; primaryDomain: string | null }) {
   return `https://${tenant.slug}.${clientEnv.NEXT_PUBLIC_ROOT_DOMAIN}`;
 }
 
-export function Sidebar({ tenant, userEmail }: SidebarProps) {
+export function Sidebar({ tenant, userEmail, isPlatformAdmin }: SidebarProps) {
   return (
     <aside className="bg-card flex h-screen w-60 shrink-0 flex-col border-r">
       <div className="border-b px-5 py-4">
@@ -55,7 +56,7 @@ export function Sidebar({ tenant, userEmail }: SidebarProps) {
       </div>
 
       <div className="flex-1 overflow-y-auto p-3">
-        <SidebarNav />
+        <SidebarNav isPlatformAdmin={isPlatformAdmin} />
       </div>
 
       <div className="border-t px-3 py-3">

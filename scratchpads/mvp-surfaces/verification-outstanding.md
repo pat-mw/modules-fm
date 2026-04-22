@@ -1,0 +1,197 @@
+# Verification outstanding — open PRs
+
+What still needs to be run on a local environment (Supabase Docker +
+`pnpm dev`) before merging each open PR. The file-level checks
+(typecheck, drift checks, CI build) have already run in-session;
+everything below needs a human at a machine.
+
+This sheet is maintained per session — when a slice's PR merges, its
+section moves to "recently landed (archive)" at the bottom, or gets
+deleted once the follow-on slice supersedes it. When a new slice is
+pushed, add its section up top.
+
+**How to use**: open the PR, run its checklist end-to-end, tick items
+off in a comment on the PR (or just locally) before approving /
+merging. If an item fails, post it back into the PR as a change
+request — don't silently drop verification.
+
+**Shared pre-flight** for every section below:
+
+```bash
+# from repo root
+supabase status || supabase start            # Docker must be running
+pnpm install --frozen-lockfile               # idempotent
+pnpm typecheck                               # expect 11/11 green
+pnpm db:seed                                 # dev user + demo tenant + hero
+pnpm dev                                     # apps/web on :3000, apps/docs on :3001
+```
+
+The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
+`TEST_USER_PASSWORD`; sign in at `http://localhost:3000/login`.
+
+---
+
+## PR #18 — slice B: `/dashboard/modules` UI + tenantModules mutations
+
+Branch: `mvp-surfaces/update-03-modules-ui` → `main`.
+Scratchpad: `scratchpads/mvp-surfaces/update_03.md`.
+
+File-level checks run in-session: `pnpm typecheck` 11/11 green.
+
+Outstanding (needs local env):
+
+- [ ] `/dashboard/modules` — loads and shows one row for `hero`
+      (Enabled, seed pre-enables it) with Disable button and Manage
+      link. Capability badge "Blocks" shown.
+- [ ] `curl -sS http://demo.localhost:3000/` returns
+      `<h1>Hello from the demo artist</h1>` (hero block rendering
+      confirms pre-disable baseline).
+- [ ] Click **Disable** on the hero row → row flips to Enable,
+      Manage link hides. Re-run the `curl` — the `<h1>` should no
+      longer render. This verifies slice B's added
+      `tenant.enabledModules.includes(...)` guard in the tenant
+      renderer (`apps/web/app/s/[host]/[[...slug]]/page.tsx`).
+- [ ] Click **Enable** → row flips back. `curl` returns the `<h1>`
+      again.
+- [ ] `/dashboard/modules/hero` (while enabled) — renders header
+      with name + version + category + Blocks badge, "No manager
+      UI" card, "Disable this module" card. Modules nav entry in
+      the sidebar shows active state.
+- [ ] On the detail page, click Disable → card flips to "This
+      module isn't enabled for your tenant yet." with an Enable
+      button. Click Enable → returns to the enabled view.
+- [ ] `/dashboard/modules/does-not-exist` → 404.
+- [ ] Regression: `/dashboard/domains` still loads the custom-domain
+      add block + existing rows list (slice B didn't touch it but
+      the sidebar layout did get refactored earlier).
+
+Known limitations (not bugs):
+
+- `tenantModules.updateSettings` still throws `notImplemented`; no
+  module in the registry ships `settingsSchema`, so nothing in the
+  UI exercises it. Slice G (`shows`) will force the architectural
+  call on the `orpc → modules` dep-boundary question.
+
+---
+
+## PR #19 — slice C: `pnpm modules:sync` vercel.json drift check
+
+Branch: `mvp-surfaces/update-04-modules-sync` →
+`mvp-surfaces/update-03-modules-ui`. Stacked on #18; merge #18 first.
+
+Scratchpad: `scratchpads/mvp-surfaces/update_04.md`.
+
+File-level checks run in-session:
+
+- [x] `pnpm typecheck` 11/11 green.
+- [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`.
+- [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`.
+- [x] Forced-drift: appending content to `apps/web/vercel.json` and
+      rerunning the check produces non-zero exit + unified diff + fix
+      instructions.
+
+Outstanding (needs local env, DB + Supabase):
+
+- [ ] `supabase start` → `pnpm modules:sync` runs successfully end
+      to end: logs `✓ N reserved paths` (0 for MVP), `✓ 0 cron jobs`,
+      `✓ N modules` (1 for MVP — just hero), exits 0.
+- [ ] After the run, `git status` shows no changes to
+      `packages/modules/src/mount-paths.ts` or `apps/web/vercel.json`
+      (the committed files are byte-identical to codegen output).
+- [ ] `psql $DATABASE_URL -c "select slug, status, version from modules"`
+      shows the `hero` catalog row with `status='active'` and
+      `version=1`. Slice C regenerated the catalog upsert code as part
+      of the mount-paths leg but didn't change the upsert semantics —
+      this confirms the seed-dependent state is still produced.
+- [ ] CI: the new `Check vercel.json drift` step passes on the PR,
+      alongside the existing `Check mount-paths drift`.
+
+Known limitations:
+
+- Sandbox where slice C was authored has no `supabase` CLI, so the
+  catalog-upsert leg of `modules:sync` couldn't be exercised this
+  session. The file-only legs are covered by their respective drift
+  checks, which did run green.
+- `apps/web/vercel.json` is fully code-owned from this slice on — any
+  hand edit will fail CI. There's no in-repo documentation of that
+  constraint beyond the codegen's header comment; if it trips someone
+  up during review, add a mention to `apps/docs/content/docs/architecture.mdx`
+  §7 and link it in the PR response.
+
+---
+
+## PR #20 — slice D: `/admin/modules` + `/admin/tenants`
+
+Branch: `mvp-surfaces/update-05-admin-pages` →
+`mvp-surfaces/update-04-modules-sync`. Stacked on #19; merge #18 and
+#19 first.
+
+Scratchpad: `scratchpads/mvp-surfaces/update_05.md`.
+
+File-level checks run in-session:
+
+- [x] `pnpm typecheck` 11/11 green.
+- [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`
+      (regression).
+- [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`
+      (regression).
+- [x] `pnpm build` (apps/web, CI placeholder env) — all three
+      `/admin/*` routes compile (`/admin`, `/admin/modules`,
+      `/admin/tenants`), `/dashboard/*` unchanged.
+
+Outstanding (needs local env):
+
+- [ ] `pnpm db:seed` — expect a log line about granting
+      `isPlatformAdmin` to the dev user; in Supabase Studio the
+      `profiles` row for the seeded user now has
+      `is_platform_admin = true`.
+- [ ] Sign in at `http://localhost:3000/login`; the `/dashboard`
+      sidebar shows a divider + "Admin" entry (with Shield icon) at
+      the bottom of the nav. Non-admins don't see it.
+- [ ] Navigate to `/admin` — loads the Overview page with two
+      summary cards (Modules: 1 total, 1 active; Tenants: 1 total,
+      1 active). The top nav shows Overview / Modules / Tenants + a
+      "Back to dashboard" link; active-link highlighting works.
+- [ ] `/admin/modules` — one row for `hero` with status badge
+      `Active`. Change the dropdown to `Deprecated`, click Update →
+      badge flips to Deprecated. Switch back to `Active`. Then try
+      `Hidden` → badge flips. While hero is `deprecated` or
+      `hidden`, try enabling it from `/dashboard/modules` on a
+      tenant that doesn't already have it — should fail (the
+      `tenantModules.enable` guard from slice B).
+- [ ] `/admin/tenants` — one row for the demo tenant (slug `demo`,
+      status Active). Click Suspend → badge flips to Suspended, the
+      button changes to Restore. Open a new tab,
+      `curl -sS -o /dev/null -w "%{http_code}\n" http://demo.localhost:3000/`
+      → expect `404` (tenant resolver filters on
+      `status='active'`). Click Restore → `curl` returns the hero
+      block HTML again.
+- [ ] Access control: create a second user via Supabase Studio
+      (or `supabase status` → Auth UI) *without* `isPlatformAdmin`.
+      Sign out, sign in as that user, visit `/admin` → should 302
+      redirect to `/dashboard`. The dashboard sidebar should not
+      show the Admin entry for that user.
+- [ ] Regression: `/dashboard/modules`, `/dashboard/domains`, and
+      `http://demo.localhost:3000/` all still render correctly
+      (the shared layout change in `dashboard/layout.tsx` added
+      an `auth.whoami` call — shouldn't have changed anything
+      visible).
+
+Known limitations:
+
+- `tenantModules.updateSettings` still stubbed (slice G blocker).
+- Tenant hard-deletion (`tenants.status = 'deleted'`) not exposed
+  from `/admin/tenants`; deferred to its own slice per
+  `update_05.md`.
+- `bustTenantCaches` / `listTenantHosts` are duplicated between
+  `admin.ts` and `tenantModules.ts`. Flagged as refactor in
+  `update_05.md` "open questions"; worth promoting to a shared
+  helper once a third caller appears.
+
+---
+
+## Recently landed (archive)
+
+_(Empty — PRs #18, #19, and #20 are all still-open work; earlier
+slices A through bootstrap 19 are on `main` and don't need
+re-verification.)_

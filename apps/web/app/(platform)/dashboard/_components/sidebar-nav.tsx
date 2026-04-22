@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Palette,
   Settings,
+  Shield,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +26,12 @@ const ITEMS: NavItem[] = [
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
 ];
 
+const ADMIN_ITEM: NavItem = {
+  label: 'Admin',
+  href: '/admin',
+  icon: Shield,
+};
+
 /**
  * Active match: exact for `/dashboard` (otherwise Overview would light
  * up on every child route), prefix for everything else.
@@ -34,7 +41,11 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SidebarNav() {
+export function SidebarNav({
+  isPlatformAdmin,
+}: {
+  isPlatformAdmin: boolean;
+}) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-col gap-0.5">
@@ -58,6 +69,24 @@ export function SidebarNav() {
           </Link>
         );
       })}
+
+      {isPlatformAdmin ? (
+        <>
+          <div className="border-border/60 my-2 border-t" />
+          <Link
+            href={ADMIN_ITEM.href}
+            className={cn(
+              'flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors',
+              pathname.startsWith('/admin')
+                ? 'bg-accent text-accent-foreground font-medium'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+            )}
+          >
+            <ADMIN_ITEM.icon className="size-4" />
+            {ADMIN_ITEM.label}
+          </Link>
+        </>
+      ) : null}
     </nav>
   );
 }

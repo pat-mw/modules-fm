@@ -21,7 +21,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   const user = await getUser();
   const incoming = await nextHeaders();
   const caller = await createServerCaller(incoming);
-  const myTenants = await caller.tenants.listMine();
+  const [myTenants, whoami] = await Promise.all([
+    caller.tenants.listMine(),
+    caller.auth.whoami(),
+  ]);
   const first = myTenants[0]?.tenant ?? null;
 
   return (
@@ -37,6 +40,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
             : null
         }
         userEmail={user?.email ?? null}
+        isPlatformAdmin={whoami?.isPlatformAdmin ?? false}
       />
       <main className="flex-1 overflow-x-hidden">{children}</main>
     </div>
