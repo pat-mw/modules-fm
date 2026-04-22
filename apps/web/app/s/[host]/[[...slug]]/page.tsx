@@ -48,6 +48,14 @@ export default async function TenantSitePage({
   return (
     <main>
       {page.blocks.map((block) => {
+        // Skip blocks whose module the tenant has disabled. The
+        // `tenant_modules` row being absent is the canonical "module
+        // off for this tenant" signal (architecture §6); without this
+        // guard the public site keeps rendering orphan blocks after a
+        // disable toggle lands.
+        if (!tenant.enabledModules.includes(block.moduleSlug)) {
+          return null;
+        }
         const mod = getModule(block.moduleSlug);
         if (!mod) {
           console.warn(
