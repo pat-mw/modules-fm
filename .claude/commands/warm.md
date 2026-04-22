@@ -15,7 +15,14 @@ Read these files, in order, before doing anything else:
 
 The canonical docs live in the Fumadocs app under `apps/docs/content/docs/`. The agent owns these MDX files the same way it owned the old top-level `docs/` folder. Use `pnpm -F docs dev` (port 3001) to preview rendered output when editing them.
 
-Then, look at `scratchpads/` and read the latest update file under every subdirectory. This is how you pick up context from previous sessions. If the subdirectory is relevant to the current feature, then don't just read the latest file, read all the files - to understand full progress of this feature from previous sessions.
+Then load the active workstream:
+
+1. Read `scratchpads/mvp-surfaces/update_01.md` — the workstream kickoff. It names the slice plan, the carry-forward ground rules from the prior workstream, and where the entry state lives.
+2. Read the highest-numbered `update_NN.md` in `scratchpads/mvp-surfaces/` to see the most recent session's state. Only read earlier updates in `mvp-surfaces/` if you need context on a specific slice.
+
+`scratchpads/bootstrap/` is the **archived** scaffolding workstream — the package scaffolds, `apps/web` skeleton, `hero` module, fumadocs migration, and seed all landed there. Its final state is `bootstrap/update_19.md`. Don't read bootstrap updates end-to-end; only open a specific one when you're debugging something the scaffolding phase touched and a commit message or `update_01.md` ground rule points you at it.
+
+Any brand-new feature that's meaningfully separate from the `mvp-surfaces/` slice plan gets its own subdirectory (e.g. `scratchpads/custom-domains/`). In that case, also read that subdirectory's updates the same way.
 
 ## Step 2 — Confirm understanding
 
@@ -34,7 +41,7 @@ Then stop and wait for the user to confirm or redirect.
 
 When the user gives you a task:
 
-1. Decide whether it continues an existing scratchpad or starts a new one. Name scratchpads by feature or session, not by date: `scratchpads/bootstrap/`, `scratchpads/hero-module/`, `scratchpads/custom-domains/`.
+1. Decide whether it continues an existing scratchpad or starts a new one. Name scratchpads by feature or session, not by date: `scratchpads/mvp-surfaces/`, `scratchpads/custom-domains/`, `scratchpads/theme-editor/`. Most in-flight MVP work currently lands inside `scratchpads/mvp-surfaces/` — only spin up a new top-level directory when the work is meaningfully separate from that workstream's slice plan.
 
 2. Before writing code, write a plan into `scratchpads/[name]/update_[next-number].md`. The number is zero-padded: `update_01.md`, `update_02.md`. The plan captures intent; the code captures execution.
 
@@ -63,7 +70,7 @@ When the user gives you a task:
    <one paragraph the next agent should read before resuming>
    ```
 
-4. Keep commits small and named after the scratchpad update they correspond to, e.g. `bootstrap: update_03 — initial Drizzle schema`.
+4. Keep commits small and named after the scratchpad update they correspond to, e.g. `mvp-surfaces: update_03 — dashboard shell nav + layout`.
 
 ## Step 4 — Self-improvement and knowledge capture
 
@@ -86,7 +93,7 @@ When the user signals they're stopping (e.g. "let's stop here," "pick this up la
 3. **Generate a handoff prompt for the next session.** Emit a fenced code block the user can copy and paste into the next `/warm` invocation. It should:
 
    - Start with `/warm` on its own line.
-   - Name the scratchpad directory the next session is picking up (e.g. `scratchpads/bootstrap/`), and tell the agent to read *every* update file in that directory in order before doing anything.
+   - Name the scratchpad directory the next session is picking up (e.g. `scratchpads/mvp-surfaces/`), and point the agent at the directory's `update_01.md` (workstream kickoff) plus the latest `update_NN.md`. Only instruct a full read-through of every file in the directory when the next session is continuing a single dense slice — the default is kickoff + latest.
    - State the next concrete update number and what it's about, with a pointer to the update where the plan lives (usually `update_01.md`).
    - List 3–6 "ground rules from this session that should carry forward" — the non-obvious decisions or gotchas future-you would otherwise re-discover (env var names, tool version pins, config quirks, doc corrections). Keep these short, one line each.
    - Include any pre-flight checks the next session needs to run (e.g. "verify the Supabase stack is running; `supabase start` if not") so the agent doesn't start work with a broken environment.
