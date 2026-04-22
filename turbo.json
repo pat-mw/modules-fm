@@ -33,6 +33,9 @@
     "modules:sync": {
       "cache": false,
       "dependsOn": ["@modules-fm/db#db:migrate"]
+    },
+    "modules:check-mount-paths": {
+      "cache": false
     }
   }
 }

@@ -14,7 +14,7 @@
  *
  * Hero has no routes capability, so the array is empty on the first land.
  * Committed so CI can diff generated output against regenerated output
- * and catch drift (no CI check yet; follow-up).
+ * and catch drift via `pnpm modules:check-mount-paths`.
  */
 
 export const RESERVED_MOUNT_PATHS: readonly string[] = [];

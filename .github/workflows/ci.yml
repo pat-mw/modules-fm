@@ -40,6 +40,24 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Check mount-paths drift
+        # Fails if `packages/modules/src/mount-paths.ts` is out of sync
+        # with what `pnpm modules:sync` would regenerate from the current
+        # MODULE_REGISTRY. The check script doesn't touch the database, but
+        # it transitively imports `@modules-fm/env/server` (via the module
+        # registry → db client chain) which validates env at import time.
+        # Supply the same placeholders the Build step uses so the Zod
+        # schema passes — none of them are ever dereferenced by this check.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
+        run: pnpm modules:check-mount-paths
+
       - name: Build
         # Next's "collect page data" phase in the ui-smoke build imports the
         # oRPC handler, which transitively imports @modules-fm/env's Zod

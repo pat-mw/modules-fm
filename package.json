@@ -13,6 +13,7 @@
     "db:studio": "turbo db:studio --filter=@modules-fm/db",
     "db:seed": "turbo db:seed --filter=@modules-fm/db",
     "modules:sync": "turbo modules:sync --filter=@modules-fm/modules",
+    "modules:check-mount-paths": "turbo modules:check-mount-paths --filter=@modules-fm/modules",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
     "supabase:status": "supabase status"
