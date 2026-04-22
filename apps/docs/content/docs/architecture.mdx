@@ -1,4 +1,8 @@
-# Architecture Spec — modules.fm
+---
+title: Architecture
+description: End-to-end system design — routing, the Module abstraction, database schema, oRPC, caching, auth, and custom domains.
+---
+
 
 **Platform:** modules.fm
 **Stack:** Next.js 15 (App Router) · Turborepo · oRPC · Supabase (Postgres, Auth, Storage) · Drizzle ORM · shadcn/ui · Vercel (production target)
@@ -38,7 +42,7 @@ Same abstraction end-to-end. The system asks each module's manifest "what surfac
 
 Everything else in this spec flows from this. The page builder knows about blocks. The router knows about routes. The oRPC tree knows about server procedures. All three resolve the same underlying concept: *"which module, enabled for which tenant?"*
 
-The three real modules spec'd in `docs/modules.md` exercise the full range: `hero` (block-only, simplest possible), `links` (block-only with a richer editor), `shows` (full-feature with every surface except webhooks/cron, which more advanced modules like `tickets` would add later).
+The three real modules spec'd in [Modules](/docs/modules) exercise the full range: `hero` (block-only, simplest possible), `links` (block-only with a richer editor), `shows` (full-feature with every surface except webhooks/cron, which more advanced modules like `tickets` would add later).
 
 ---
 
@@ -93,7 +97,7 @@ DNS instructions shown to the artist:
 
 Locally, the platform domain is `localhost` on port 3000. Subdomain-based tenant sites work via `*.localhost` which all modern browsers resolve to `127.0.0.1`. Custom-domain testing uses `/etc/hosts` entries (e.g. `127.0.0.1 artist1.test`).
 
-The Vercel SDK calls (add / verify / remove custom domain) are **stubbed in dev** — a `DEV_STUB_VERCEL=true` env var routes through a fake client that always succeeds and marks domains verified. See `docs/getting-started.md` for the stub details.
+The Vercel SDK calls (add / verify / remove custom domain) are **stubbed in dev** — a `DEV_STUB_VERCEL=true` env var routes through a fake client that always succeeds and marks domains verified. See [Getting started](/docs/getting-started) for the stub details.
 
 ### Reserved subdomains
 
@@ -717,7 +721,7 @@ Auth cookies are set on `modules.fm` only (on `localhost` in dev). Tenant micros
 
 ## 14. Local Development — at a Glance
 
-All details are in `docs/getting-started.md`. In summary:
+All details are in [Getting started](/docs/getting-started). In summary:
 
 - **Docker** hosts the Supabase local stack (Postgres, Auth, Storage, Studio, Mailpit).
 - `DATABASE_URL`, `SUPABASE_URL`, publishable + secret keys come from `supabase status` — local-dev-only values, gitignored, regenerated per machine.

@@ -31,10 +31,10 @@ Every feature ships as a **module**. Modules can contribute any combination of:
 
 ## Monorepo Overview
 
-Planned structure (see `docs/monorepo.md` for full details):
+Planned structure (see `apps/docs/content/docs/monorepo.mdx` for full details):
 
 - `apps/web` - platform app (marketing, dashboard, admin, tenant sites)
-- `apps/docs` - docs site
+- `apps/docs` - docs site (canonical documentation, Fumadocs)
 - `packages/db` - Drizzle schema, client, migrations
 - `packages/env` - typed env validation
 - `packages/auth` - Supabase auth helpers and forms
@@ -48,7 +48,7 @@ Planned structure (see `docs/monorepo.md` for full details):
 
 ## First Modules
 
-Defined in `docs/modules.md`:
+Defined in `apps/docs/content/docs/modules.mdx`:
 
 1. `hero` - minimal block-only module
 2. `links` - block-only module with richer editor UX
@@ -65,7 +65,7 @@ Everything is designed to run locally first:
 - Custom domain operations are stubbed in dev with `DEV_STUB_VERCEL=true`
 - No cloud accounts are required for initial development
 
-Read `docs/getting-started.md` for the full bootstrap flow.
+Read `apps/docs/content/docs/getting-started.mdx` for the full bootstrap flow.
 
 ## Tenant & Security Model
 
@@ -77,10 +77,12 @@ Read `docs/getting-started.md` for the full bootstrap flow.
 
 ## Recommended Reading Order
 
-1. `docs/architecture.md` - end-to-end system design
-2. `docs/monorepo.md` - packages, boundaries, conventions
-3. `docs/getting-started.md` - local setup and bootstrap sequence
-4. `docs/modules.md` - implementation targets for the first modules
+The canonical docs live in the Fumadocs app under `apps/docs/content/docs/`. Read the raw MDX there, or run `pnpm -F docs dev` and visit `http://localhost:3001/docs`:
+
+1. `apps/docs/content/docs/architecture.mdx` - end-to-end system design
+2. `apps/docs/content/docs/monorepo.mdx` - packages, boundaries, conventions
+3. `apps/docs/content/docs/getting-started.mdx` - local setup and bootstrap sequence
+4. `apps/docs/content/docs/modules.mdx` - implementation targets for the first modules
 
 ## Notes
 

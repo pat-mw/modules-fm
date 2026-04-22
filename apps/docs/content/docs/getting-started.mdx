@@ -1,4 +1,8 @@
-# Getting Started — Local Development
+---
+title: Getting started
+description: From an empty directory to a running local dev environment with a test tenant on demo.localhost:3000.
+---
+
 
 This guide takes you from an empty directory to a running local dev environment where you can:
 
@@ -231,7 +235,7 @@ EOF
 
 ## 5. Scaffold the Packages
 
-The Claude Code agent (or you) now builds out each package in the order listed in `monorepo.md` section "Setup Order". A rough sequence:
+The Claude Code agent (or you) now builds out each package in the order listed in [Monorepo](/docs/monorepo) section "Setup Order". A rough sequence:
 
 1. `tooling/typescript-config` — `base.json`, `nextjs.json`, `react-library.json`
 2. `tooling/eslint-config` — flat config
@@ -246,7 +250,7 @@ The Claude Code agent (or you) now builds out each package in the order listed i
 11. `packages/module-kit` — types + `defineModule`
 12. `packages/modules` — the `hero` module first (it's the simplest)
 13. `packages/domains` — real + stub clients
-14. `packages/email` — layout + `sendEmail` sender (for **application-level** emails only; Supabase Auth handles signup/reset/invite emails itself via `[auth.email.smtp]` — see `docs/monorepo.md#modules-fmemail`)
+14. `packages/email` — layout + `sendEmail` sender (for **application-level** emails only; Supabase Auth handles signup/reset/invite emails itself via `[auth.email.smtp]` — see the `@modules-fm/email` section of [Monorepo](/docs/monorepo))
 15. `apps/docs` — fumadocs app
 
 Work in small scratchpad updates at each step. Each package gets a section in `scratchpads/bootstrap/update_NN.md`.
@@ -342,7 +346,7 @@ sudo sed -i '/artist1.test/d' /etc/hosts     # Linux
 
 ## 10. Enable a Module
 
-The `hero` module is trivial — one block, no routes, no schema. For a more interesting test, enable the `shows` module (once scaffolded per `docs/modules.md`):
+The `hero` module is trivial — one block, no routes, no schema. For a more interesting test, enable the `shows` module (once scaffolded per [Modules](/docs/modules)):
 
 1. In the web app, visit `/dashboard/modules`
 2. Click **Enable** on Shows
@@ -399,7 +403,7 @@ In local dev, `supabase/config.toml` defaults to `[auth.email] enable_confirmati
 Set `DEV_STUB_VERCEL=true` in `.env.local` and restart the dev server. Without it, the domains package tries to call the real Vercel API.
 
 **Tenant middleware isn't firing.**
-Check `apps/web/middleware.ts`'s `matcher` — if it's too broad it catches `_next/*` and breaks everything; if it's too narrow it misses tenant hosts. The reference matcher is in `docs/architecture.md` §4.
+Check `apps/web/middleware.ts`'s `matcher` — if it's too broad it catches `_next/*` and breaks everything; if it's too narrow it misses tenant hosts. The reference matcher is in [Architecture](/docs/architecture) §4.
 
 **Drizzle migrations complain about module tables.**
 Module schemas must be re-exported from `packages/db/src/schema/index.ts`. If you added a new module and forgot to import its schema, Drizzle won't see the tables. Run `pnpm modules:sync` to regenerate the barrel.
@@ -408,7 +412,7 @@ Module schemas must be re-exported from `packages/db/src/schema/index.ts`. If yo
 
 ## What's Next
 
-Once the local stack runs end-to-end with the `hero`, `links`, and `shows` modules described in `docs/modules.md`:
+Once the local stack runs end-to-end with the `hero`, `links`, and `shows` modules described in [Modules](/docs/modules):
 
 - Build out the page builder UI (drag, drop, reorder, edit block config)
 - Add the platform admin pages (`/admin/modules`, `/admin/tenants`)
