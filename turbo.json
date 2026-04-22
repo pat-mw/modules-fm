@@ -10,7 +10,9 @@
     "VERCEL_TOKEN",
     "VERCEL_TEAM_ID",
     "VERCEL_PROJECT_ID",
-    "DEV_STUB_VERCEL"
+    "DEV_STUB_VERCEL",
+    "TEST_USER_EMAIL",
+    "TEST_USER_PASSWORD"
   ],
   "tasks": {
     "build": {

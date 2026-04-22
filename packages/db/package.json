@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@modules-fm/env": "workspace:*",
+    "@supabase/supabase-js": "^2.47.0",
     "drizzle-orm": "^0.38.0",
     "postgres": "^3.4.5"
   },
