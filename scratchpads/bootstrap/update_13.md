@@ -344,76 +344,9 @@ pointing at `@modules-fm/modules/schemas`.
    onto main to drop duplicate commits (per the saved feedback memory
    about phantom conflicts on stacked-PR parents).
 
-8. **End sessions with a follow-up prompt** (see below).
-
-## Follow-up prompt for the next session
-
-```
-Continue the bootstrap work. Create a new branch stacked off
-bootstrap/update-13-modules-hero (or off main if PRs #7, #8, #9 have
-merged) with an accompanying PR using gh cli.
-
-Read every file under scratchpads/bootstrap/ in order (update_01
-through update_13) before doing anything — update_13 is the most
-recently landed piece and shipped @modules-fm/modules + the hero
-module end-to-end. The resolve-tenant → getPageWithBlocks →
-MODULE_REGISTRY → BlockDef.Render pipeline is live and curl-verified;
-http://demo.localhost:3000 renders a hero block seeded via
-`pnpm db:seed`.
-
-The next step is update_14: packages/domains. Scope per update_01.md:
-
-- Real + stub clients (@vercel/sdk wrapper, in-memory fake gated by
-  DEV_STUB_VERCEL per architecture.md §10).
-- operations.ts — addDomain, verifyDomain, removeDomain, getDomainInfo.
-- reconciler.ts — cron-callable handler.
-- Wire into @modules-fm/orpc's domains router (currently stubbed
-  NOT_IMPLEMENTED) so `pnpm typecheck` continues 11/11.
-
-Ground rules from update_13 that carry forward:
-
-- Source-only package pattern (noEmit: true) is now standard for any
-  package that transitively touches oRPC factories. domains doesn't
-  re-export oRPC types — it's a wrapper over @vercel/sdk — so it can
-  emit declarations normally. Follow the packages/tenant shape instead
-  (which does emit).
-
-- All env reads through @modules-fm/env/{client,server}. VERCEL_TOKEN,
-  VERCEL_TEAM_ID, VERCEL_PROJECT_ID, DEV_STUB_VERCEL are all in
-  turbo.json globalPassThroughEnv already.
-
-- Stack PRs off the previous branch. If PR #7/#8/#9 all squash-merge
-  while update_14 is open, rebase onto main to drop duplicate commits.
-
-- Always end the session with a self-contained follow-up prompt.
-
-Open questions carried forward (deferred but not forgotten):
-
-- /auth/reset-password/confirm still no "set new password" UI.
-- Dashboard / admin chrome still bare.
-- handle_new_user trigger still not exercised by a real signup —
-  update_14 won't touch this either; update_16's full seed or the
-  first UI signup is the forcing function.
-- Block `migrations` field not on BlockDef — extend module-kit when
-  a second version of any block ships.
-- Root-router composition (apps/web/server/root-router.ts) not wired.
-  update_14 doesn't need it; shows module (first module with a router)
-  will.
-- CI drift check for mount-paths.ts.
-- .vscode/settings.json still not committed (per-machine ritual).
-- .env.local is not tracked; each worktree needs it copied/symlinked.
-  apps/web/.env.local and apps/ui-smoke/.env.local are per-worktree
-  symlinks (./.env.local).
-
-Pre-flight checks:
-- supabase status (supabase start if stopped — images cached).
-- pnpm install at repo root (expect clean lockfile).
-- Current worktree needs .env.local at the root plus symlinks in
-  apps/web and apps/ui-smoke.
-- main at latest; if parent PR squash-merged, rebase to drop
-  duplicate commits.
-- Sanity: pnpm typecheck (should be 10/10 — modules is landed). pnpm
-  db:migrate + pnpm modules:sync + pnpm db:seed + preview_start
-  name="web" and curl -H 'Host: demo.localhost' :3000/ should render
-  the hero block.
-```
+8. **End sessions with a follow-up prompt** produced fresh at wrap time
+   (not pre-baked into the scratchpad). The follow-up is paste-in
+   material for the next thread and reflects the *final* session state,
+   including anything that shifted after the scratchpad was committed
+   (test user creation, PR merges, deferred-item flips). Stashing it in
+   the scratchpad ossifies stale assumptions.
