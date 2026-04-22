@@ -412,7 +412,7 @@ The `DEV_STUB_VERCEL` switch makes this package functional offline. See architec
 
 ### `@modules-fm/email`
 
-React Email templates and a single `send()` function. Modules ship module-specific templates inside their own folders; this package provides the layout + sender.
+React Email templates and a single `send()` function for **application-level emails**: module-contributed notifications (e.g. shows: "your gig is tomorrow"), platform notifications (admin alerts), transactional receipts. Modules ship module-specific templates inside their own folders; this package provides the layout + sender.
 
 ```
 packages/email/
@@ -425,7 +425,9 @@ packages/email/
 └── package.json
 ```
 
-In dev, Supabase local's Mailpit (port 54324) catches all mail — auth confirmations and module emails alike. (Older Supabase CLI versions shipped Inbucket in the same slot; Mailpit replaced it in CLI 2.x.)
+**Not for auth emails.** Supabase Auth (GoTrue) owns the entire auth-email pipeline — signup confirmation, magic link, password reset, email change, invite. Configure those via `supabase/config.toml`'s `[auth.email]` and `[auth.email.smtp]` blocks; GoTrue dispatches directly to the SMTP target. In local dev, `[auth.email.smtp]` is unset and auth emails go to the inbucket on port 54324 automatically. Auth-email templates are overridden via `[auth.email.template.<kind>] content_path = "./templates/<file>.html"`, NOT through this package.
+
+In dev, Supabase local's Mailpit (port 54324) catches all mail — both the auth emails that flow through GoTrue and any application emails sent via `@modules-fm/email`'s `sendEmail()`. (Older Supabase CLI versions shipped Inbucket in the same slot; Mailpit replaced it in CLI 2.x. The `[inbucket]` section name in `config.toml` is preserved for back-compat but the container is Mailpit.)
 
 ---
 

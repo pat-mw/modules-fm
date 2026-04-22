@@ -77,26 +77,69 @@ Each bullet is roughly one scratchpad update's worth of work.
     update).
 
 13. **update_14 — `packages/domains`.** Real + stub clients, operations,
-    reconciler, wired to `DEV_STUB_VERCEL`.
+    reconciler, wired to `DEV_STUB_VERCEL`. ✅ landed in PR #10.
 
-14. **update_15 — `packages/email`.** React Email layout, `sendEmail()` that
-    targets Inbucket in dev.
-
-15. **update_16 — seed + end-to-end verification.** `packages/db/src/seed.ts`
-    creates a dev user, a demo tenant, enables hero, publishes a home page
-    with one hero block. `pnpm db:seed`. Start the dev server and verify the
-    table in the getting-started §8 checklist:
+14. **update_15 — seed + end-to-end verification.** (Reordered — was
+    update_16. See "Reordering note" below.) Extend `packages/db/src/seed.ts`
+    to drive the Supabase Admin API so it creates a real `auth.users` row
+    (exercising the `handle_new_user` trigger), attach that user as an
+    `owner` member of the demo tenant (so `/dashboard` isn't an empty
+    "no tenants" shell), and commit a verification log against the
+    getting-started §8 checklist:
     - `http://localhost:3000` → marketing
     - `http://localhost:3000/login` → login form
-    - `http://localhost:3000/dashboard` → redirects to login when unauthed
+    - `http://localhost:3000/dashboard` → redirects to login when unauthed;
+      signed in as `TEST_USER_EMAIL`, shows the demo tenant
     - `http://demo.localhost:3000` → demo tenant home with hero block
     - `http://demo.localhost:3000/about` → 404
+
+    Retires three carried-forward open questions in one go: (a)
+    `handle_new_user` trigger exercise, (b) empty-dashboard state for
+    the test user, (c) full §8 sign-off.
+
+15. **update_16 — `packages/email`.** (Reordered — was update_15. Scope
+    corrected.) React Email layout + `sendEmail()` for **application-level
+    emails only**: module-contributed notifications, platform
+    announcements, transactional receipts. **NOT for auth emails** —
+    Supabase Auth (GoTrue) owns the signup-confirm / password-reset /
+    magic-link / invite pipeline and delivers them directly via the
+    `[auth.email.smtp]` config. In local dev, auth emails land at Mailpit
+    (port 54324) automatically; no application-package involvement.
+
+    Because `@modules-fm/email` now has no dependency in the core platform
+    flows, it can be further deferred until the first module actually
+    needs to send an email. The shows module is the likely forcing
+    function. Landing it before that is fine but not required.
 
 16. **update_17 — `apps/docs`.** fumadocs app. Deferred until the core works.
 
 17. **links module and shows module.** Sketched in the plan but belong in
     their own scratchpads (`scratchpads/links-module/`,
     `scratchpads/shows-module/`) — not in bootstrap.
+
+### Reordering note (post-update_14)
+
+Verifying the original plan against live Supabase behaviour (see
+`scratchpads/bootstrap/update_14.md` final section and
+`docs/monorepo.md#modules-fmemail`) revealed that `@modules-fm/email`
+has no role in the auth flow — Supabase Auth handles its own emails
+directly. That inverted the original `update_15 → update_16` ordering:
+
+- The original sequence was **email first, seed-and-verify second**,
+  because seeding a real dev user was assumed to depend on an email
+  path being in place to receive the signup confirmation.
+- Since local Supabase has `enable_confirmations = false` by default
+  and any confirmation email would flow through GoTrue to Mailpit
+  without us touching it, the seed can land first.
+- Seed-and-verify is also a much stronger bootstrap closer: it retires
+  three open questions and produces a committed §8 sign-off.
+- The email package can wait until a real consumer (shows module) needs
+  it.
+
+Original numbering preserved in scratchpad filenames for continuity —
+the **next** update to land is `scratchpads/bootstrap/update_15.md`,
+and its content is the seed + verification work, not the email
+package.
 
 ## Decisions made
 
