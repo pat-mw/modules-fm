@@ -36,6 +36,9 @@
     },
     "modules:check-mount-paths": {
       "cache": false
+    },
+    "modules:check-vercel-json": {
+      "cache": false
     }
   }
 }

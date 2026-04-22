@@ -58,6 +58,22 @@ jobs:
           DEV_STUB_VERCEL: "true"
         run: pnpm modules:check-mount-paths
 
+      - name: Check vercel.json drift
+        # Fails if `apps/web/vercel.json` is out of sync with what
+        # `pnpm modules:sync` would regenerate from every module's
+        # `capabilities.server.cron` declarations. Same import chain as
+        # the mount-paths check, so the same placeholder env block
+        # satisfies env-at-import-time without being dereferenced.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
+        run: pnpm modules:check-vercel-json
+
       - name: Build
         # Next's "collect page data" phase in the ui-smoke build imports the
         # oRPC handler, which transitively imports @modules-fm/env's Zod

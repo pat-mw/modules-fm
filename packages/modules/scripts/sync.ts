@@ -37,9 +37,11 @@ import { modules } from '@modules-fm/db/schema/core';
 
 import { MODULE_REGISTRY } from '../src/registry';
 import { buildMountPathsFile } from './mount-paths-codegen';
+import { buildVercelJsonFile } from './vercel-json-codegen';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MOUNT_PATHS_FILE = resolve(__dirname, '../src/mount-paths.ts');
+const VERCEL_JSON_FILE = resolve(__dirname, '../../../apps/web/vercel.json');
 
 /**
  * Regenerate `src/mount-paths.ts` from module manifests. File body is
@@ -50,6 +52,19 @@ async function regenerateMountPaths(): Promise<readonly string[]> {
   const { body, paths } = buildMountPathsFile();
   await writeFile(MOUNT_PATHS_FILE, body, 'utf8');
   return paths;
+}
+
+/**
+ * Regenerate `apps/web/vercel.json` from every module's
+ * `capabilities.server.cron` declarations. File body is computed by
+ * `buildVercelJsonFile` (shared with the CI drift check); this wrapper
+ * just writes it to disk. When no module declares cron (MVP today),
+ * the crons array is empty and the file still regenerates cleanly.
+ */
+async function regenerateVercelJson(): Promise<number> {
+  const { body, crons } = buildVercelJsonFile();
+  await writeFile(VERCEL_JSON_FILE, body, 'utf8');
+  return crons.length;
 }
 
 /**
@@ -120,6 +135,10 @@ async function main() {
   console.log(
     `  ✓ ${paths.length} reserved path${paths.length === 1 ? '' : 's'}`,
   );
+
+  console.log('› regenerating apps/web/vercel.json');
+  const cronCount = await regenerateVercelJson();
+  console.log(`  ✓ ${cronCount} cron job${cronCount === 1 ? '' : 's'}`);
 
   console.log(`› upserting ${Object.keys(MODULE_REGISTRY).length} modules`);
   await syncCatalogRows();
