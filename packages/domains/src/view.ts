@@ -17,11 +17,17 @@ import type { CustomDomain } from '@modules-fm/db/types';
 
 import type { DNSRecord, DomainInfo } from './client/types';
 
-/** The three states the `<CustomDomain />` block renders. */
+/**
+ * The four states the `<CustomDomain />` block renders. `'Domain is not added'`
+ * is returned by the block's server action when the artist has typed a name
+ * but no `custom_domains` row exists yet — the block uses it to invite the
+ * user to click Save.
+ */
 export type BlockStatus =
   | 'Valid Configuration'
   | 'Pending Verification'
-  | 'Invalid Configuration';
+  | 'Invalid Configuration'
+  | 'Domain is not added';
 
 /** Shape returned by `getDomainStatus(domain)` — the block's server action. */
 export type BlockStatusResponse = {
