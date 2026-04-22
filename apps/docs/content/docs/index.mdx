@@ -1,0 +1,63 @@
+---
+title: modules.fm
+description: Multi-tenant white-label platform for artists to run microsites on their own subdomains and custom domains, powered by a modular feature system.
+---
+
+Welcome to the **modules.fm** documentation. This site is the canonical
+reference for the platform's architecture, local development setup, and
+the module system that every feature ships through.
+
+## What this project builds
+
+One Next.js deployment serves:
+
+- Marketing site (`modules.fm`)
+- Artist dashboard (`/dashboard`)
+- Platform admin (`/admin`)
+- Artist microsites on subdomains and custom domains
+
+Every feature ships as a **module**. Modules can contribute any combination of:
+
+- Builder blocks
+- Dedicated routes (for example, `/shows`)
+- Server procedures (oRPC)
+- Module-owned database tables (`m_<slug>_*`)
+- Per-tenant settings
+
+## Current stack
+
+- Next.js 15 (App Router)
+- Turborepo + pnpm workspaces
+- oRPC
+- Supabase local stack (Postgres, Auth, Storage, Mailpit)
+- Drizzle ORM
+- shadcn/ui
+- Vercel (production target, stubbed in local dev)
+
+## Recommended reading order
+
+<Cards>
+  <Card title="Getting started" href="/docs/getting-started" description="From an empty directory to a running local dev environment." />
+  <Card title="Architecture" href="/docs/architecture" description="End-to-end system design: routing, modules, DB, oRPC, caching, auth." />
+  <Card title="Monorepo" href="/docs/monorepo" description="Turborepo layout, package boundaries, and conventions." />
+  <Card title="Modules" href="/docs/modules" description="Implementation targets for the first three modules — hero, links, shows." />
+</Cards>
+
+## Local-first development
+
+Everything is designed to run locally first:
+
+- Tenant routing works on `*.localhost` (for example, `demo.localhost:3000`)
+- Supabase runs in Docker via CLI
+- Custom domain operations are stubbed in dev with `DEV_STUB_VERCEL=true`
+- No cloud accounts are required for initial development
+
+Start with [Getting started](/docs/getting-started) for the full bootstrap flow.
+
+## Tenant & security model
+
+- Tenant is resolved from hostname in middleware
+- Platform routes are blocked on tenant hosts
+- Module routes are guarded by enabled-module checks
+- Tenant-scoped data is enforced in oRPC and backed by DB-level RLS
+- Module-owned tables always include `tenant_id`

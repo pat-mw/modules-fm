@@ -24,7 +24,7 @@
  * The subpath exports exist so consumers that want just one surface
  * (e.g. build-time scripts that only read `Manifest`) can skip the rest.
  *
- * Invariants (from `docs/monorepo.md`):
+ * Invariants (from `apps/docs/content/docs/monorepo.mdx`):
  *   - The kit never imports from `@modules-fm/modules` (the consumer).
  *   - The kit re-exports from `@modules-fm/orpc` (not the other way).
  */

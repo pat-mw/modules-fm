@@ -9,7 +9,7 @@
  * regex to bound character set and length, this set to block the handful
  * of otherwise-valid strings we want to reserve.
  *
- * Architecture spec: `docs/architecture.md` §3 ("Reserved subdomains").
+ * Architecture spec: `apps/docs/content/docs/architecture.mdx` §3 ("Reserved subdomains").
  */
 export const RESERVED_SUBDOMAINS: ReadonlySet<string> = new Set([
   'www',
@@ -36,7 +36,7 @@ export const RESERVED_SUBDOMAINS: ReadonlySet<string> = new Set([
  * host parser enforces the same shape at read time so a malformed host
  * never gets far enough to hit the DB.
  *
- * Architecture spec: `docs/architecture.md` §13.
+ * Architecture spec: `apps/docs/content/docs/architecture.mdx` §13.
  */
 export const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
 

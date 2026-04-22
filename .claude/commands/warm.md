@@ -7,11 +7,13 @@ You are working on **modules.fm**, a multi-tenant microsite platform for artists
 Read these files, in order, before doing anything else:
 
 1. `README.md` — overview and philosophy
-2. `docs/architecture.md` — the full system spec (this is the source of truth)
-3. `docs/monorepo.md` — turborepo layout, package boundaries, shadcn setup
-4. `docs/getting-started.md` — local dev setup (Docker + Supabase CLI)
-5. `docs/modules.md` — the three real modules we're building first
+2. `apps/docs/content/docs/architecture.mdx` — the full system spec (this is the source of truth)
+3. `apps/docs/content/docs/monorepo.mdx` — turborepo layout, package boundaries, shadcn setup
+4. `apps/docs/content/docs/getting-started.mdx` — local dev setup (Docker + Supabase CLI)
+5. `apps/docs/content/docs/modules.mdx` — the three real modules we're building first
 6. `scratchpads/README.md` — how cross-session progress tracking works
+
+The canonical docs live in the Fumadocs app under `apps/docs/content/docs/`. The agent owns these MDX files the same way it owned the old top-level `docs/` folder. Use `pnpm -F docs dev` (port 3001) to preview rendered output when editing them.
 
 Then, look at `scratchpads/` and read the latest update file under every subdirectory. This is how you pick up context from previous sessions. If the subdirectory is relevant to the current feature, then don't just read the latest file, read all the files - to understand full progress of this feature from previous sessions.
 
@@ -67,7 +69,7 @@ When the user gives you a task:
 
 When you learn something important that is likely to save time in future sessions, you must persist that learning before ending the session. Do one or more of the following:
 
-1. Update relevant documentation in `docs/`.
+1. Update relevant documentation in `apps/docs/content/docs/` (the Fumadocs app — this is where the canonical specs live).
 2. Update your warm-up instructions in `.claude/commands/warm.md` when the behavior should become a standing rule for future sessions.
 3. Add a new focused document when the information deserves separation from existing docs.
 
@@ -94,7 +96,7 @@ The handoff prompt exists because scratchpad context only helps if the next sess
 
 ## Ownership and maintenance
 
-The agent owns `docs/` and `scratchpads/`.
+The agent owns `apps/docs/content/docs/` and `scratchpads/`.
 
 - Treat both folders as living system memory.
 - Keep them accurate, current, and internally consistent.
