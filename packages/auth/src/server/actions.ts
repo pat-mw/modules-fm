@@ -64,6 +64,25 @@ export async function requestPasswordReset(input: {
 }
 
 /**
+ * Set a new password for the currently signed-in user. Consumed by the
+ * `/reset-password/confirm` form — the flow is: user clicks the email
+ * link → `GET /auth/reset-password/confirm?code=…` exchanges the token
+ * for a temporary session → user lands on `/reset-password/confirm`
+ * with that session → submits this action to finalise the new password.
+ *
+ * Requires an active session; Supabase rejects the call otherwise. The
+ * caller should treat that case as "the reset link expired, start over".
+ */
+export async function updatePassword(input: {
+  password: string;
+}): Promise<ActionResult> {
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.auth.updateUser({ password: input.password });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/**
  * Sign the user out and redirect to `/`. Invalidates the session on the
  * Supabase side and clears cookies.
  */
