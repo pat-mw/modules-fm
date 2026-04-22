@@ -12,14 +12,17 @@ import { and, eq } from 'drizzle-orm';
 import { customDomains, tenants } from '@modules-fm/db/schema/core';
 import {
   addDomain,
+  createDomainsClient,
   DomainsAlreadyRegisteredError,
   DomainsConfigError,
   DomainsNotFoundError,
   isValidDomain,
   normaliseDomain,
   removeDomain,
+  toBlockStatus,
   verifyDomain,
 } from '@modules-fm/domains';
+import type { BlockStatusResponse } from '@modules-fm/domains';
 import { serverEnv } from '@modules-fm/env/server';
 import {
   invalidateTenantByHost,
@@ -49,6 +52,44 @@ export const domainsRouter = {
       .where(eq(customDomains.tenantId, context.tenant.id));
     return rows;
   }),
+
+  /**
+   * Block-compatible status read for one domain. Drives the
+   * `<CustomDomain />` block's `useSWR` poll (every 20s by default).
+   *
+   * Returns `'Domain is not added'` when no non-removed row exists for
+   * this tenant + domain — exactly what the block expects as the
+   * "user typed a name but hasn't Saved yet" state.
+   *
+   * Hits the domains client to refresh DNS records on each call so the
+   * block always shows the latest provider state without a separate
+   * verify round-trip.
+   */
+  getStatus: tenantProcedure
+    .input(z.object({ domain: domainInput }))
+    .handler(async ({ context, input }): Promise<BlockStatusResponse> => {
+      const normalised = normaliseDomain(input.domain);
+      const [row] = await context.db
+        .select()
+        .from(customDomains)
+        .where(
+          and(
+            eq(customDomains.tenantId, context.tenant.id),
+            eq(customDomains.domain, normalised),
+          ),
+        )
+        .limit(1);
+
+      if (!row || row.status === 'removed') {
+        return { status: 'Domain is not added', dnsRecordsToSet: [] };
+      }
+
+      // Fetch fresh DNS records from the provider. Stub returns the
+      // pre-seeded verification list; real client hits Vercel.
+      const client = createDomainsClient();
+      const info = await client.getDomainInfo(normalised);
+      return toBlockStatus(row, info);
+    }),
 
   /** Register a new custom domain. Returns the inserted row. */
   add: tenantProcedure
