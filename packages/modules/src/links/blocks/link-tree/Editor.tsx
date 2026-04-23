@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   DndContext,
   PointerSensor,
@@ -15,13 +17,28 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Files, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { nanoid } from 'nanoid';
 
 import type { BlockEditorProps } from '@modules-fm/module-kit';
+import { useEditorOrpc } from '@modules-fm/module-kit/editor-context';
 import { Button } from '@modules-fm/ui/components/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@modules-fm/ui/components/dropdown-menu';
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@modules-fm/ui/components/tooltip';
 
 import type { LinkItem, LinkTreeConfig } from './schema';
 
@@ -35,31 +52,51 @@ const MAX_ITEMS = 20;
  * (add / remove / reorder / field edit) fires `onChange(next)` with
  * the full config.
  *
+ * ### Smart internal-path picker
+ *
+ * URLs in a link-tree can be external (`https://…`) or internal
+ * (a path like `/about` pointing at another page on the same tenant
+ * site). Artists rarely remember their own slugs; the picker
+ * surfaces them inline:
+ *
+ * - Typing `/` as the first character of an URL auto-opens a
+ *   dropdown of the tenant's other pages.
+ * - A pages-icon button on the right of each URL input opens the
+ *   same dropdown on click. Tooltip explains the affordance.
+ * - Selecting a page fills the URL with `/` (home) or `/{slug}`.
+ *
+ * The dropdown is sourced from the `pages.list` oRPC procedure via
+ * the `EditorOrpcProvider` context the inspector wraps around every
+ * Editor mount. No pages prop — staying generic keeps the
+ * `BlockEditorProps<TConfig>` contract clean for Editors that
+ * don't need tenant data.
+ *
  * ### Drag-reorder
  *
- * @dnd-kit DnD context is scoped to this editor — independent of the
- * canvas's and the page-outline's contexts. Items are uniform height,
- * so the
- * [`CSS.Translate.toString`](https://github.com/clauderic/dnd-kit/issues/117) vs.
- * `CSS.Transform.toString` squash bug doesn't visually manifest here —
- * but we use `Translate` anyway per the slice E ground rule, to keep
- * every dnd-kit call site consistent and to avoid future items-of-
- * differing-heights surprises.
- *
- * `PointerSensor` uses an 8px activation distance so single clicks on
- * the grip hit the button instead of starting a drag.
+ * Scoped `<DndContext>`, PointerSensor with 8px activation, and
+ * `CSS.Translate.toString(transform)` per the slice E ground rule.
  *
  * ### Array-config pattern — the reusable bit
  *
  * The shape here (controlled config + per-item row component +
  * DndContext scoped to the editor) is what `shows`'s `featured-show`
- * block and any future list-shaped block will copy. Keep it generic:
- * no link-specific state lives outside `config`.
+ * block and any future list-shaped block will copy.
  */
 export function LinkTreeEditor({
   config,
   onChange,
 }: BlockEditorProps<LinkTreeConfig>) {
+  const orpcClient = useEditorOrpc();
+  const pagesQuery = useQuery({
+    queryKey: ['editor', 'pages', 'list'],
+    queryFn: () =>
+      orpcClient
+        ? orpcClient.editor.pages.list()
+        : Promise.resolve([] as PagesListResponse),
+    enabled: orpcClient !== null,
+    staleTime: 30_000,
+  });
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
   );
@@ -92,6 +129,8 @@ export function LinkTreeEditor({
     if (oldIndex === -1 || newIndex === -1) return;
     patch({ items: arrayMove(config.items, oldIndex, newIndex) });
   };
+
+  const pages = pagesQuery.data ?? [];
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -134,6 +173,7 @@ export function LinkTreeEditor({
                   <LinkRow
                     key={item.id}
                     item={item}
+                    pages={pages}
                     onUpdate={(next) => updateItem(item.id, next)}
                     onRemove={() => removeItem(item.id)}
                   />
@@ -158,15 +198,31 @@ export function LinkTreeEditor({
   );
 }
 
+type PagesListResponse = Array<{
+  id: string;
+  slug: string;
+  title: string;
+  status: 'draft' | 'published';
+}>;
+
+type PageEntry = PagesListResponse[number];
+
+function pathForPage(page: Pick<PageEntry, 'slug'>): string {
+  return page.slug === 'home' ? '/' : `/${page.slug}`;
+}
+
 function LinkRow({
   item,
+  pages,
   onUpdate,
   onRemove,
 }: {
   item: LinkItem;
+  pages: PagesListResponse;
   onUpdate: (next: Partial<LinkItem>) => void;
   onRemove: () => void;
 }) {
+  const [pickerOpen, setPickerOpen] = useState(false);
   const {
     attributes,
     listeners,
@@ -180,6 +236,22 @@ function LinkRow({
     transform: CSS.Translate.toString(transform),
     transition,
     opacity: isDragging ? 0.6 : 1,
+  };
+
+  /**
+   * Auto-open the pages dropdown when the user types the first `/`
+   * into an empty URL field. Don't re-open it once they've typed
+   * further (e.g. `/ab` is a deliberate edit, not a fresh pick).
+   */
+  const handleUrlChange = (nextValue: string) => {
+    const wasEmpty = item.url.length === 0;
+    onUpdate({ url: nextValue });
+    if (wasEmpty && nextValue === '/') setPickerOpen(true);
+  };
+
+  const selectPage = (page: PageEntry) => {
+    onUpdate({ url: pathForPage(page) });
+    setPickerOpen(false);
   };
 
   return (
@@ -213,12 +285,67 @@ function LinkRow({
           <Trash2 className="size-4" />
         </button>
       </div>
-      <Input
-        value={item.url}
-        placeholder="https://…"
-        onChange={(e) => onUpdate({ url: e.target.value })}
-        className="ml-7"
-      />
+      <div className="ml-7 flex items-center gap-1">
+        <Input
+          value={item.url}
+          placeholder="https://… or /about"
+          onChange={(e) => handleUrlChange(e.target.value)}
+          className="flex-1"
+        />
+        <DropdownMenu open={pickerOpen} onOpenChange={setPickerOpen}>
+          <Tooltip>
+            <DropdownMenuTrigger asChild>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label="Link to one of your pages"
+                >
+                  <Files className="size-4" />
+                </Button>
+              </TooltipTrigger>
+            </DropdownMenuTrigger>
+            <TooltipContent side="left">
+              Link to one of your pages
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end" className="min-w-[240px]">
+            <DropdownMenuLabel className="text-muted-foreground text-[10px] tracking-[0.2em] uppercase">
+              Your pages
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {pages.length === 0 ? (
+              <p className="text-muted-foreground px-2 py-3 text-sm">
+                No pages to link to yet.
+              </p>
+            ) : (
+              pages.map((page) => (
+                <DropdownMenuItem
+                  key={page.id}
+                  onSelect={() => selectPage(page)}
+                  className="flex items-center gap-2"
+                >
+                  <span className="flex-1 truncate">{page.title}</span>
+                  <span className="text-muted-foreground font-mono text-xs">
+                    {pathForPage(page)}
+                  </span>
+                  <span
+                    className={
+                      page.status === 'published'
+                        ? 'border-primary/30 bg-primary/15 text-primary inline-flex items-center rounded border px-1 py-0.5 font-mono text-[9px] tracking-[0.15em] uppercase'
+                        : 'border-border bg-muted text-muted-foreground inline-flex items-center rounded border px-1 py-0.5 font-mono text-[9px] tracking-[0.15em] uppercase'
+                    }
+                  >
+                    {page.status === 'published' ? 'Live' : 'Draft'}
+                  </span>
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </div>
   );
 }

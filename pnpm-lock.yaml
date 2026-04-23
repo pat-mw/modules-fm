@@ -386,6 +386,9 @@ importers:
       '@modules-fm/orpc':
         specifier: workspace:*
         version: link:../orpc
+      '@orpc/server':
+        specifier: ^1.13.14
+        version: 1.13.14(ws@8.20.0)
       react:
         specifier: ^19.0.0
         version: 19.2.5
@@ -429,6 +432,9 @@ importers:
       '@modules-fm/ui':
         specifier: workspace:*
         version: link:../ui
+      '@tanstack/react-query':
+        specifier: ^5.60.0
+        version: 5.99.2(react@19.2.5)
       drizzle-orm:
         specifier: ^0.38.0
         version: 0.38.4(@types/react@19.2.14)(postgres@3.4.9)(react@19.2.5)
