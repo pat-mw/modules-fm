@@ -54,22 +54,26 @@ export const manifest = {
 // packages/modules/src/hero/blocks/hero/schema.ts
 import { z } from 'zod';
 
-export const heroConfig = z.object({
-  title: z.string().min(1).max(200),
-  subtitle: z.string().max(400).optional(),
-  imageAssetId: z.string().uuid().optional(),
-  ctaLabel: z.string().max(40).optional(),
-  ctaHref: z.string().url().optional(),
-  align: z.enum(['left', 'center', 'right']).default('center'),
+/**
+ * Config shape for the hero block — v1 is deliberately small:
+ * headline, subtitle, alignment. Expansion (background images, CTAs,
+ * accent color) belongs in a v2 migration so existing tenants' blocks
+ * round-trip through `runMigrations` instead of silently picking up
+ * new fields with no defaults.
+ *
+ * All three fields are required in the stored shape — `BlockDef.default`
+ * supplies initial values when the artist drops a fresh block on a page.
+ */
+export const heroConfigSchema = z.object({
+  headline: z.string().min(1).max(120),
+  subtitle: z.string().max(240),
+  align: z.enum(['start', 'center', 'end']),
 });
 
-export type HeroConfig = z.infer<typeof heroConfig>;
-
-export const defaultHeroConfig: HeroConfig = {
-  title: 'Welcome',
-  align: 'center',
-};
+export type HeroConfig = z.infer<typeof heroConfigSchema>;
 ```
+
+The `start | center | end` values map to CSS logical alignment (`text-start`, `items-start`, etc.) — avoids the LTR-implicit `left / right` and matches Tailwind v4's direction-aware utilities.
 
 ### Render (server component)
 

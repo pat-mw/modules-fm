@@ -320,8 +320,18 @@ packages/orpc/
 │   │                                 # platformAdminProcedure, publicTenantProcedure,
 │   │                                 # moduleProcedure(slug)
 │   ├── errors.ts
-│   ├── router-core.ts                # auth, tenants, members, pages, pageBlocks,
-│   │                                 # tenantModules, domains, assets, admin
+│   ├── router-core.ts                # composes `coreRouter` from `./routers/*`
+│   ├── routers/                      # one file per core router
+│   │   ├── health.ts
+│   │   ├── auth.ts
+│   │   ├── tenants.ts
+│   │   ├── members.ts
+│   │   ├── pages.ts
+│   │   ├── pageBlocks.ts
+│   │   ├── tenantModules.ts          # catalog, list, enable, disable, updateSettings
+│   │   ├── domains.ts
+│   │   ├── assets.ts
+│   │   └── admin.ts                  # listTenants/listModules + publish/deprecate/hide/suspend/restore
 │   ├── server/handler.ts             # createHandler for Next route
 │   └── client/
 │       ├── server.ts                 # server-side caller (RSC)
@@ -485,7 +495,9 @@ tooling/tailwind-config/
     "modules:sync": {
       "cache": false,
       "dependsOn": ["@modules-fm/db#db:migrate"]
-    }
+    },
+    "modules:check-mount-paths": { "cache": true },
+    "modules:check-vercel-json": { "cache": true }
   }
 }
 ```
@@ -574,6 +586,8 @@ Route files in `apps/web` become trivial one-liner re-exports; all real code liv
 | Tenant resolver + invalidation               | `packages/tenant/src/resolve.ts`                           |
 | Reserved subdomains                          | `packages/tenant/src/reserved.ts`                          |
 | Reserved mount paths (generated)             | `packages/modules/src/mount-paths.ts`                      |
+| Vercel cron registrations (generated)        | `apps/web/vercel.json`                                     |
+| Module-sync codegen + drift checks           | `packages/modules/scripts/{sync,mount-paths-codegen,check-mount-paths,vercel-json-codegen,check-vercel-json}.ts` |
 | Custom-domain SDK wrapper                    | `packages/domains/`                                        |
 | Email templates (module-specific)            | `packages/modules/src/<slug>/server/emails/`               |
 | Email layout + sender                        | `packages/email/`                                          |
