@@ -2,6 +2,8 @@
 
 import { BuilderProvider } from './builder-context';
 import { Canvas } from './canvas';
+import { ConflictPrompt } from './conflict-prompt';
+import { DirtyBanner } from './dirty-banner';
 import { Inspector } from './inspector';
 import { Palette } from './palette';
 import { TopBar } from './top-bar';
@@ -26,11 +28,13 @@ export function Builder({
   return (
     <BuilderProvider initialPage={page} initialBlocks={initialBlocks}>
       <TopBar pickerEntries={pickerEntries} host={host} />
+      <DirtyBanner />
       <div className="flex flex-1 overflow-hidden">
         <Palette palette={palette} />
         <Canvas host={host} tenant={tenant} />
         <Inspector />
       </div>
+      <ConflictPrompt />
     </BuilderProvider>
   );
 }

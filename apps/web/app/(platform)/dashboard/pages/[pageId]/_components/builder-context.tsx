@@ -35,14 +35,12 @@ import {
   type ReactNode,
 } from 'react';
 
-import { eq } from '@tanstack/db';
-import { useLiveQuery } from '@tanstack/react-db';
-
 import { getModule } from '@modules-fm/modules/registry';
 
 import { commitPageDraft } from '../_actions';
 import {
   pageBuilderDraftCollection,
+  type PageBuilderDraftRow,
   type PageBuilderDraftSnapshot,
 } from '../../../../../../collections/page-builder-draft';
 import type {
@@ -169,51 +167,71 @@ export function BuilderProvider({
     useState<ConflictPromptState | null>(null);
 
   // Seed the collection on mount (idempotent) + detect server-ahead
-  // conflicts. Runs after render so SSR is safe (`pageBuilderDraftCollection`
-  // auto-falls back to in-memory there).
+  // conflicts. Waits for `preload()` to resolve so we read
+  // fully-rehydrated localStorage state before deciding whether to
+  // seed — otherwise a fresh row can race ahead of the saved one
+  // and overwrite unsaved local edits on reload.
   const seededRef = useRef(false);
   useEffect(() => {
     if (seededRef.current) return;
     seededRef.current = true;
 
-    const existing = pageBuilderDraftCollection.get(initialPage.id);
-    if (!existing) {
-      const snapshot = buildInitialSnapshot(initialPage, initialBlocks);
-      pageBuilderDraftCollection.insert({
-        pageId: initialPage.id,
-        draft: snapshot,
-        synced: snapshot,
-        isDirty: false,
-      });
-      return;
-    }
+    let cancelled = false;
+    (async () => {
+      await pageBuilderDraftCollection.preload();
+      if (cancelled) return;
 
-    // Conflict check. If the server's `updatedAt` is strictly newer
-    // than what we last synced against, another actor advanced the
-    // page and the user needs to decide.
-    const localSyncedMs = Date.parse(existing.synced.page.updatedAt);
-    const serverMs = Date.parse(initialPage.updatedAt);
-    if (Number.isFinite(localSyncedMs) && Number.isFinite(serverMs)) {
-      if (localSyncedMs < serverMs) {
-        setConflictPrompt({
-          localUpdatedAt: existing.synced.page.updatedAt,
-          serverUpdatedAt: initialPage.updatedAt,
+      const existing = pageBuilderDraftCollection.get(initialPage.id);
+      if (!existing) {
+        const snapshot = buildInitialSnapshot(initialPage, initialBlocks);
+        pageBuilderDraftCollection.insert({
+          pageId: initialPage.id,
+          draft: snapshot,
+          synced: snapshot,
+          isDirty: false,
         });
+        return;
       }
-    }
+
+      // Conflict check. If the server's `updatedAt` is strictly newer
+      // than what we last synced against, another actor advanced the
+      // page and the user needs to decide.
+      const localSyncedMs = Date.parse(existing.synced.page.updatedAt);
+      const serverMs = Date.parse(initialPage.updatedAt);
+      if (Number.isFinite(localSyncedMs) && Number.isFinite(serverMs)) {
+        if (localSyncedMs < serverMs) {
+          setConflictPrompt({
+            localUpdatedAt: existing.synced.page.updatedAt,
+            serverUpdatedAt: initialPage.updatedAt,
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [initialPage, initialBlocks]);
 
-  // Live-read the draft row. Undefined on first render (before the
-  // seed effect runs) — fall back to the RSC-provided initial props
-  // so the UI never flashes blank.
-  const { data: row } = useLiveQuery(
-    (q) =>
-      q
-        .from({ r: pageBuilderDraftCollection })
-        .where(({ r }) => eq(r.pageId, initialPage.id))
-        .findOne(),
-    [initialPage.id],
-  );
+  // Subscribe to the collection row for this pageId via
+  // `subscribeChanges` — `useLiveQuery` wraps `useSyncExternalStore`
+  // unconditionally, which throws during SSR because the
+  // localStorage-backed collection can't provide a server snapshot.
+  // A plain useState + effect-driven subscription sidesteps that
+  // without losing reactivity.
+  const [row, setRow] = useState<PageBuilderDraftRow | undefined>(undefined);
+  useEffect(() => {
+    const update = () => {
+      const next = pageBuilderDraftCollection.get(initialPage.id) as
+        | PageBuilderDraftRow
+        | undefined;
+      setRow(next);
+    };
+    // Initial read — may be undefined until the seed effect inserts.
+    update();
+    const sub = pageBuilderDraftCollection.subscribeChanges(() => update());
+    return () => sub.unsubscribe();
+  }, [initialPage.id]);
 
   const state = useMemo<BuilderState>(() => {
     if (row) {
