@@ -74,6 +74,29 @@ Outstanding (needs local env):
 - [x] 20-cap: click Add link until disabled at 20 rows, counter
       `20 / 20`.
 - [x] No console errors throughout the flow.
+**Pages-picker follow-on (pt6–pt10 in the same PR):**
+
+- [x] Shadcn Tooltip primitive available at
+      `@modules-fm/ui/components/tooltip`.
+- [x] New `editor.pages.list` procedure returns the caller's pages
+      (authed, resolves tenant from `tenant_members` inline).
+      Verified via runtime: dropdown populates with `Home / Live`
+      + any created pages, each with status pill.
+- [x] Files-icon button on the right of each URL input; hover →
+      Tooltip "Link to one of your pages".
+- [x] Typing `/` as the first character of an empty URL auto-opens
+      the pages dropdown. Selecting a page fills the URL with
+      `/` (home) or `/{slug}`.
+- [x] Render: internal paths (`/about`) render as **same-tab**
+      anchors (no `target="_blank"`, no `rel`); external URLs keep
+      `target="_blank" rel="noopener noreferrer"`.
+- [x] `curl demo.localhost:3000/` confirms both link kinds in the
+      public HTML output.
+- [ ] Manual: follow an internal-path anchor in a real tenant
+      browser session (`demo.localhost:3000/about`) and confirm
+      the artist's About page renders. Requires the About page (or
+      any slug-linked page) to be published first.
+
 - [ ] **Drag-reorder** (manual) — drag-grip-and-drop a row up or down
       inside the inspector's item list. Order change persists within
       debounce, canvas reflects new order, `curl` returns the new
