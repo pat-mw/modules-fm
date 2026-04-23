@@ -18,15 +18,21 @@ import type { PagePickerEntry, TenantHostInfo } from './builder-types';
  * Top bar per mockup 2. Four regions:
  *   [back] [page picker] | [save status] | [open live] [primary action] [gear]
  *
- * The primary action implements the four-state machine described in
- * plan §3 — its label survives the draft/publish follow-up:
- *   - draft                                → Publish
- *   - published + has unsaved-to-live edits → Update live
- *   - published + clean                    → Published (disabled)
- * The "has unsaved-to-live edits" signal is derived from the save
- * status in this MVP (every saved edit is already live). When the
- * follow-up ships draft semantics, this same computation swaps to
- * "draft differs from published" without touching the button.
+ * Primary-action state machine (post local-first drafts, slice
+ * update_08):
+ *   - draft                                 → Publish
+ *                                              (flushes local draft via
+ *                                              saveDraft(), then flips
+ *                                              status to published)
+ *   - published + clean (draft == synced)    → Published (disabled)
+ *   - published + dirty (local differs)      → Update live
+ *                                              (calls saveDraft(); status
+ *                                              unchanged)
+ *
+ * The dirty signal is the collection row's `isDirty` flag — same
+ * signal the DirtyBanner reads. The banner is the non-status path;
+ * this button is the status-aware path. Publish on a draft page
+ * flushes-then-promotes in one click.
  */
 export function TopBar({
   pickerEntries,
@@ -35,28 +41,34 @@ export function TopBar({
   pickerEntries: PagePickerEntry[];
   host: TenantHostInfo;
 }) {
-  const { state, setPageStatus } = useBuilder();
+  const { state, setPageStatus, saveDraft } = useBuilder();
   const [isPending, startTransition] = useTransition();
 
   const isPublished = state.page.status === 'published';
-  const hasPendingSave = state.saveStatus.phase === 'saving';
-  // MVP: every persisted change is immediately live. The mockup's
-  // "Update live" state only lights up when a save is mid-flight
-  // (transient). After draft/publish lands, this becomes
-  // `state.blocks !== publishedBlocks`.
-  const hasEditsToPromote = isPublished && hasPendingSave;
+  const isDirty = state.isDirty;
+  const isSaving = state.saveStatus.phase === 'saving';
 
   type ActionVariant = 'publish' | 'update' | 'published-clean';
   const variant: ActionVariant = !isPublished
     ? 'publish'
-    : hasEditsToPromote
+    : isDirty
       ? 'update'
       : 'published-clean';
 
   const onPrimary = () => {
     startTransition(async () => {
-      await publishPage(state.page.id);
-      setPageStatus('published');
+      if (variant === 'publish') {
+        // Flush local-first draft before promoting, so "Publish" on
+        // a dirty page pushes current canvas state in one click.
+        if (isDirty) {
+          const result = await saveDraft();
+          if (!result.ok) return;
+        }
+        await publishPage(state.page.id);
+        setPageStatus('published');
+      } else if (variant === 'update') {
+        await saveDraft();
+      }
     });
   };
 

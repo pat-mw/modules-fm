@@ -28,12 +28,12 @@ export function Builder({
   return (
     <BuilderProvider initialPage={page} initialBlocks={initialBlocks}>
       <TopBar pickerEntries={pickerEntries} host={host} />
-      <DirtyBanner />
       <div className="flex flex-1 overflow-hidden">
         <Palette palette={palette} />
         <Canvas host={host} tenant={tenant} />
         <Inspector />
       </div>
+      <DirtyBanner />
       <ConflictPrompt />
     </BuilderProvider>
   );
