@@ -1,6 +1,7 @@
 import type { ModuleExport } from '@modules-fm/module-kit';
 
 import heroModule from './hero';
+import linksModule from './links';
 
 /**
  * The single source of truth for "which modules exist in this deploy".
@@ -25,6 +26,7 @@ import heroModule from './hero';
  */
 export const MODULE_REGISTRY = {
   hero: heroModule,
+  links: linksModule,
 } as const satisfies Record<string, ModuleExport>;
 
 export type ModuleSlug = keyof typeof MODULE_REGISTRY;
