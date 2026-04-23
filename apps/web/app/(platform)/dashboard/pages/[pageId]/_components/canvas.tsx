@@ -23,12 +23,12 @@ import { PageStatusPill } from '../../../(shell)/pages/_components/status-pill';
 import type { TenantHostInfo } from './builder-types';
 
 /**
- * Centre pane per mockup 2. A scrollable canvas that:
- *   - renders a header strip with the tenant host + page title + pill,
- *   - renders each block via its `Render` component inside a sortable
- *     `<BlockCard />`,
- *   - clears the selection when the artist clicks the blank canvas
- *     (not on a card).
+ * Centre pane per mockup 2. A compact header strip (inline with the
+ * palette's tab bar and the inspector's block-info strip) + a scrollable
+ * canvas below. Clicking blank space in the canvas clears selection;
+ * clicking a block selects it (BlockCard's own onClick bubbles through
+ * the selectBlock(null) handler because it dispatches its selection
+ * before the bubble reaches the outer container).
  *
  * Drag-reorder uses @dnd-kit. `PointerSensor` with an 8px activation
  * distance prevents accidental drags on single clicks that should just
@@ -60,59 +60,61 @@ export function Canvas({
   };
 
   return (
-    <main
-      className="bg-background flex-1 overflow-y-auto"
-      onClick={() => selectBlock(null)}
-    >
-      <div
-        className="mx-auto w-full max-w-4xl space-y-6 px-6 py-8"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <header className="flex items-end justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
-              {host.primaryHost.toUpperCase()} /
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight">
-              {state.page.title}
-            </h1>
-          </div>
-          <PageStatusPill status={state.page.status} />
-        </header>
+    <main className="bg-background flex flex-1 flex-col overflow-hidden">
+      <header className="border-border/60 flex h-[42px] shrink-0 items-center justify-between gap-3 border-b px-4">
+        <div className="inline-flex items-center gap-2 overflow-hidden">
+          <span className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
+            {host.primaryHost.toUpperCase()} /
+          </span>
+          <span className="truncate text-sm font-medium">
+            {state.page.title}
+          </span>
+        </div>
+        <PageStatusPill status={state.page.status} />
+      </header>
 
-        {state.blocks.length === 0 ? (
-          <div className="border-border/60 bg-card/40 rounded-lg border border-dashed p-12 text-center">
-            <FileText className="text-muted-foreground/60 mx-auto size-10" />
-            <p className="mt-3 font-medium">This page has no blocks yet</p>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Click a block in the palette to add it.
-            </p>
-          </div>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={onDragEnd}
-          >
-            <SortableContext
-              items={state.blocks.map((b) => b.id)}
-              strategy={verticalListSortingStrategy}
+      <div
+        className="flex-1 overflow-y-auto"
+        onClick={() => selectBlock(null)}
+      >
+        <div
+          className="mx-auto w-full max-w-4xl px-6 py-8"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {state.blocks.length === 0 ? (
+            <div className="border-border/60 bg-card/40 rounded-lg border border-dashed p-12 text-center">
+              <FileText className="text-muted-foreground/60 mx-auto size-10" />
+              <p className="mt-3 font-medium">This page has no blocks yet</p>
+              <p className="text-muted-foreground mt-1 text-sm">
+                Click a block in the palette to add it.
+              </p>
+            </div>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={onDragEnd}
             >
-              <div className="flex flex-col gap-8">
-                {state.blocks.map((block, i) => (
-                  <BlockCard
-                    key={block.id}
-                    block={block}
-                    tenant={tenant}
-                    isSelected={state.selectedBlockId === block.id}
-                    isFirst={i === 0}
-                    isLast={i === state.blocks.length - 1}
-                  />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-        )}
+              <SortableContext
+                items={state.blocks.map((b) => b.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                <div className="flex flex-col gap-8">
+                  {state.blocks.map((block, i) => (
+                    <BlockCard
+                      key={block.id}
+                      block={block}
+                      tenant={tenant}
+                      isSelected={state.selectedBlockId === block.id}
+                      isFirst={i === 0}
+                      isLast={i === state.blocks.length - 1}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
+          )}
+        </div>
       </div>
     </main>
   );
