@@ -139,6 +139,111 @@ Worked through the §8 verification list from the plan:
 
 No console errors. Typecheck 11/11. Both drift checks green.
 
+### Commit pt6 — shadcn Tooltip primitive
+
+- `packages/ui/src/components/tooltip.tsx` — hand-rolled over
+  `radix-ui`'s `Tooltip` meta export. Same pattern as the
+  `dropdown-menu.tsx` slice E added, because the shadcn CLI still
+  trips on our Tailwind v4 + empty `tailwind.config` setup
+  (bootstrap/update_17). Primitive is reusable across the
+  dashboard, but driven by slice F's need for the LinkTree editor's
+  pages-picker button.
+
+### Commit pt7 — `EditorOrpcContext` in `@modules-fm/module-kit`
+
+- `packages/module-kit/src/editor-context.tsx` — `'use client'`
+  React context exposing the core `RouterClient<CoreRouter>` via
+  `useEditorOrpc()` / `useEditorOrpcOrThrow()`. Inspector wraps the
+  Editor mount; Editor pulls tenant-scoped data from the core
+  router without per-module client instances.
+- Chose a React context over extending `BlockEditorProps` — trivial
+  Editors (hero, future content blocks) don't need to thread a prop
+  they don't care about.
+- New `./editor-context` subpath export. Kept off the barrel since
+  nothing else needs it yet.
+- `@orpc/server` added as a direct module-kit dep (type-only import
+  for `RouterClient`).
+
+### Commit pt8 — `editor` oRPC router
+
+- `packages/orpc/src/routers/editor.ts` — new `editor.*` namespace
+  for admin-side helpers driven by artist UI inside block Editors.
+  First (and only) procedure: `editor.pages.list`, a lightweight
+  `{id, slug, title, status}` shape for dropdown pickers.
+- `authedProcedure` (not `tenantProcedure`) — resolves the caller's
+  tenant from `tenant_members` inline, same single-tenant
+  server-action convention from bootstrap/update_17. The browser
+  doesn't need to set `x-tenant-id`, so the Editor can just call
+  `client.editor.pages.list()`.
+- Registered in `coreRouter` alongside `pages` / `admin` / etc.
+- `resolveCallerTenantId` helper inlined here for now; when a
+  tenant-switcher lands, lift it (together with the server-action
+  `callerForTenant()` copy) into a shared place.
+
+### Commit pt9 — inspector wraps Editor mount
+
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/inspector.tsx` —
+  imports `client` from `apps/web/app/orpc.ts` and wraps
+  `<def.Editor />` in `<EditorOrpcProvider client={client}>`.
+- Relative import path rather than `@/` alias (not configured in
+  `apps/web/tsconfig.json`).
+
+### Commit pt10 — LinkTree editor: internal-path picker + tooltip
+
+- `packages/modules/src/links/blocks/link-tree/Editor.tsx` —
+  per-row `DropdownMenu` with controlled `open` state, triggered
+  by both:
+  - typing `/` as the first character of an empty URL input
+    (`wasEmpty && nextValue === '/'`), and
+  - clicking the Files-icon button to the right of the URL input.
+  Selecting a page fills the URL with `/` (home) or `/{slug}`.
+- Pages sourced from `editor.pages.list` via `useEditorOrpc()` +
+  `useQuery` (`@tanstack/react-query` added as a direct
+  `packages/modules` dep). 30s `staleTime` is plenty — pages
+  rarely change mid-editor-session.
+- **Nested-asChild order matters**: first pass had
+  `TooltipTrigger asChild` wrapping `DropdownMenuTrigger asChild`,
+  which caused radix's inner-asChild to win prop-forwarding and
+  drop the outer trigger's handlers. Rendered button ended up with
+  `data-slot="tooltip-trigger"` only, no
+  `data-slot="dropdown-menu-trigger"`, and clicks silently failed
+  to open the dropdown. Fix: flip to `DropdownMenuTrigger asChild`
+  outer, `TooltipTrigger asChild` inner. Button gets both data-slots.
+- Tooltip copy: "Link to one of your pages", side="left" so it
+  doesn't clip against the inspector's right edge.
+- Dropdown rows show `{title}` + `{/slug or /}` + status pill
+  (Live/Draft). Inline status pill rather than the `PageStatusPill`
+  export from `apps/web` (wrong dep direction).
+- `Render.tsx` `safeHref` → `resolveHref` returning a tagged union:
+  `{kind: 'internal', href}` for paths starting with `/`,
+  `{kind: 'external', href}` for things `new URL(...)` parses,
+  `null` otherwise. Internal anchors drop `target="_blank"` +
+  `rel="noopener"` so navigation feels native-to-the-site.
+
+### Runtime verification for pt6–pt10 (end-to-end)
+
+1. Created an "About" page via `/dashboard/pages` → `2d8d8c29-...`
+   slug `about`, status draft.
+2. Back in the Home builder, selected the link-tree block.
+3. Pages-picker button had `data-slot="dropdown-menu-trigger"` +
+   `data-slot="tooltip-trigger"` on the same element (post-fix).
+4. Programmatic `pointerdown` on the picker button opened the
+   dropdown with `YOUR PAGES` label + two rows:
+   `Home / Live` and `about /about Draft`.
+5. Selecting `/about` filled the URL input with `/about` in the
+   active row.
+6. Clearing URL and retyping `/` alone auto-opened the dropdown.
+7. Completed a row with `About me` / `/about` + added a second row
+   with `Spotify` / `https://open.spotify.com/artist/demo`.
+8. Canvas rendered:
+   - `<a href="/about">About me</a>` (no target, no rel)
+   - `<a href="https://…" target="_blank" rel="noopener noreferrer">Spotify</a>`
+9. `curl demo.localhost:3000/` returned both anchors with the
+   expected attributes.
+10. Hovering the pages-picker button showed the tooltip with text
+    "Link to one of your pages".
+11. No console errors throughout.
+
 ## Decisions made (as executed)
 
 1. **Schema mirrors hero, not modules.mdx §2.** Hero's symmetric-type
@@ -179,6 +284,32 @@ No console errors. Typecheck 11/11. Both drift checks green.
    state is the affordance. Either alone would be a bug: schema-only
    would let the button look clickable past the cap; button-only
    would let a malformed `createBlock` call bypass the limit.
+
+## Additional decisions from pt6–pt10 (as executed)
+
+1. **EditorOrpcProvider, not a prop on `BlockEditorProps`.** Prop-drill
+   would force every Editor — even trivial ones — to thread or opt out.
+   Context scales: Editors that don't need the client (hero, future
+   content blocks) never touch it.
+2. **`editor.pages.list`, not `pages.list`.** Browser-side calls can't
+   easily set `x-tenant-id`. An editor-namespaced procedure that
+   resolves tenant from `tenant_members` inline (same as server
+   actions) keeps the Editor self-contained and makes the
+   editor-focused-surfaces convention explicit.
+3. **Tooltip + DropdownMenu nesting order**: DropdownMenuTrigger OUTER,
+   TooltipTrigger INNER — radix's nested asChild only forwards the
+   innermost trigger's handlers if the outer wraps it, not the other
+   way around. The rendered `data-slot` attributes are the quickest
+   verification.
+4. **Render accepts internal paths** via a tagged union
+   (`{kind: 'internal', href}` vs `{kind: 'external', href}`) rather
+   than widening the original `safeHref` return signature. Keeps the
+   same-tab-vs-new-tab decision at the render layer where it belongs,
+   and leaves room for a future third kind (e.g. anchor-in-page `#`
+   targets) without reshaping the function.
+5. **30-second `staleTime` on the pages query.** The artist rarely
+   creates new pages mid-editor-session; a stale cache during a short
+   visit is better than refetching on every block click.
 
 ## Open questions / blockers
 
