@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useRouter } from 'next/navigation';
 import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -32,6 +33,7 @@ const SignupSchema = z
 type SignupValues = z.infer<typeof SignupSchema>;
 
 export function SignupForm() {
+  const router = useRouter();
   const [formError, setFormError] = React.useState<string | null>(null);
   const [sent, setSent] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
@@ -50,6 +52,11 @@ export function SignupForm() {
       });
       if (!result.ok) {
         setFormError(result.error);
+        return;
+      }
+      if (result.hasSession) {
+        router.push('/welcome');
+        router.refresh();
         return;
       }
       setSent(true);
