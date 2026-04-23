@@ -267,24 +267,43 @@ export const manifest = {
 // packages/modules/src/links/blocks/link-tree/schema.ts
 import { z } from 'zod';
 
-export const linkItem = z.object({
-  id: z.string().uuid(),      // client-generated for stable drag-reorder keys
-  label: z.string().min(1).max(80),
-  url: z.string().url(),
+export const linkItemSchema = z.object({
+  id: z.string().min(1),         // nanoid — not z.string().uuid() (see below)
+  label: z.string().max(80),
+  url: z.string().max(2048),     // not z.string().url() (see below)
 });
 
-export const linkTreeConfig = z.object({
-  heading: z.string().max(80).optional(),
-  items: z.array(linkItem).max(20).default([]),
+export const linkTreeConfigSchema = z.object({
+  heading: z.string().max(80),
+  items: z.array(linkItemSchema).max(20),
 });
 
-export type LinkTreeConfig = z.infer<typeof linkTreeConfig>;
-export type LinkItem = z.infer<typeof linkItem>;
-
-export const defaultLinkTreeConfig: LinkTreeConfig = {
-  items: [],
-};
+export type LinkItem = z.infer<typeof linkItemSchema>;
+export type LinkTreeConfig = z.infer<typeof linkTreeConfigSchema>;
 ```
+
+#### Schema shape constraints
+
+Three things this schema deliberately *doesn't* do, all of which the
+shipped `hero` + `links` modules also avoid:
+
+- **No `.default(...)` or `.optional()`** — both widen the schema's
+  *input* type to include `undefined`, which breaks
+  `BlockDef<TConfig>`'s symmetric `ZodType<TConfig, ZodTypeDef, TConfig>`
+  constraint. Instead every field is required on disk and the
+  "default config when the artist drops a fresh block on a page"
+  lives on `defineBlock.default` (the `hero` block uses the same
+  approach — see `packages/modules/src/hero/blocks/hero/schema.ts`).
+- **`id` is `z.string().min(1)`, not `z.string().uuid()`** — we
+  generate item ids with `nanoid()`, which produces 21-char
+  base-64-like strings, not UUIDs. The id's only job is stable
+  drag-reorder keys inside a single block's config.
+- **`url` is `z.string().max(2048)`, not `z.string().url()`** — the
+  builder persists on a 500ms debounce; `.url()` would reject every
+  intermediate state while the artist is typing an URL. Format is
+  validated pragmatically: the Editor can show a soft warning on
+  blur, and the `Render` component falls back to a plain-text row
+  (not a broken anchor) when `new URL(...)` throws.
 
 ### Editor — the interesting bit
 
