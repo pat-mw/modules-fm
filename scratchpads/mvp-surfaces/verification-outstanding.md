@@ -31,7 +31,7 @@ The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
 
 ---
 
-## PR #22 — slice F: `links` module + `link-tree` block
+## PR #24 — slice F: `links` module + `link-tree` block
 
 Branch: `mvp-surfaces/update-07-links` →
 `mvp-surfaces/update-06-page-builder`. Stacked on #21; merge #18, #19,
