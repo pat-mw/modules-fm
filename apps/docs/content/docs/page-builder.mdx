@@ -1,0 +1,317 @@
+---
+title: Page Builder
+description: The artist-facing page builder — list pages, create them, arrange blocks from enabled modules, publish.
+---
+
+The page builder is the primary authoring surface on `/dashboard`.
+Artists use it to assemble pages from the blocks their enabled modules
+contribute, edit each block's config live, and publish when ready.
+It's the biggest artist-facing feature on the platform — everything
+else (modules, domains, theme) exists to make the builder more useful.
+
+This doc covers the builder as shipped today. For the architectural
+context — where pages fit in the schema, how rendering actually flows
+on tenant sites, how the block contract is authored — see
+[Architecture](/docs/architecture) §4 and §6, and
+[Modules](/docs/modules) for how individual blocks are built.
+
+---
+
+## 1. Pages list — `/dashboard/pages`
+
+![Pages list](/page-builder/list.png)
+
+Every page the tenant has is listed here, newest-edited first. Columns:
+
+- **Title** — the human-readable name. The table row as a whole links
+  to the builder for that page.
+- **Slug** — the URL path. `home` renders as `/` (the site root);
+  every other slug renders at `/{slug}`.
+- **Status** — `DRAFT` (unpublished, 404s on the public site) or
+  `PUBLISHED` (live).
+- **Last edited** — relative time.
+
+Click **New page** to open the create dialog (title + auto-kebab slug).
+The dialog redirects into the builder for the new page on submit, so
+there's no intermediate "page created" step.
+
+New pages default to `draft`. Nothing in the UI auto-publishes them —
+the artist has to click the top-bar Publish button explicitly before
+the page becomes reachable on the public URL.
+
+### Reserved slugs
+
+Slugs are validated against `RESERVED_SUBDOMAINS` (e.g. `admin`,
+`dashboard`, `api`, `auth`, `docs`, `www`) — attempting to create or
+rename a page with one of these names returns `BAD_REQUEST` and
+surfaces the error inline in the dialog. The reserved-slug set is
+defined in `@modules-fm/tenant` and shared with the tenant-signup
+flow.
+
+Module routes (e.g. `/shows`) will also be added to the reserved set
+when the first module ships routes. Today the MVP registry has no
+route-carrying modules, so this validation is effectively just the
+platform-reserved subdomain list.
+
+---
+
+## 2. Builder — `/dashboard/pages/[pageId]`
+
+![Builder three-pane view](/page-builder/builder.png)
+
+The builder is full-viewport — the usual dashboard sidebar steps
+aside so the three panes (palette, canvas, inspector) have room to
+breathe. The top bar is the only persistent chrome.
+
+### Top bar
+
+Left to right:
+
+- **Back** arrow — returns to `/dashboard/pages`.
+- **Page picker** — a dropdown trigger showing the current page's
+  title + slug. Opens a menu of every page the tenant has, each
+  with its own status pill, so artists can hop between pages without
+  going back to the list.
+- **Save status** — `Saving…`, `Saved Xs ago`, or an error message.
+  Ticks every second while in the saved phase so the counter stays
+  live without re-dispatching state.
+- **Open live** — opens the public URL for this page (live state
+  only) in a new tab.
+- **Primary action** — the state machine described below.
+- **Page settings** (gear) — opens the settings dialog for page-level
+  operations that don't belong in the inspector (title, slug,
+  unpublish, delete).
+
+### The four-state primary action
+
+The top bar's primary action is deliberately a single button that
+changes label based on page state, rather than a static "Publish".
+States:
+
+| Page state | Label | Variant |
+|---|---|---|
+| `draft` | **Publish** | primary |
+| `published`, no unsaved edits | **Published** | disabled, with check icon |
+| `published`, saving | **Update live** | primary |
+| `published`, publishing | **Publishing…** | primary, disabled |
+
+The intent is that the label always describes the next available
+action (or the no-op current state). The "Update live" label is the
+seam that the draft/publish follow-up slice (see §5 below) will make
+meaningful — today it only lights up transiently during a save;
+after the follow-up it will persist whenever drafts diverge from
+the published snapshot.
+
+### Palette (left pane)
+
+![Palette PAGE tab outline](/page-builder/outline.png)
+
+The palette has two tabs:
+
+- **Blocks** — catalog of addable blocks, grouped by module. Each
+  module entry shows its name and the blocks it contributes. For
+  disabled modules, the group header gets an inline **Enable** link
+  that turns the module on in-place (calls `tenantModules.enable`,
+  no navigation). Click any block button to append a new instance
+  of that block to the end of the canvas with the block's default
+  config.
+
+  A top search box filters both module names and block names
+  substring-wise.
+
+- **Page** — the current page's blocks listed in render order.
+  Each row has a drag handle, the block type name, and a one-line
+  preview derived from the block's config (prefers `headline`,
+  `title`, `heading`, `name`, `subtitle`, `caption`, `label` keys,
+  falls back to any string longer than 8 chars).
+
+  The Page tab is the fast path for dense pages — easier to click
+  a block in a compact list than scroll the canvas to find it, and
+  drag-to-reorder works via the row handle. Selection syncs with
+  the canvas in both directions.
+
+### Canvas (centre pane)
+
+Each block renders live inside the canvas via its `Render`
+component (the same component that ships to the tenant's public
+site). Click a block to select it:
+
+- The block gains a primary-tinted outline ring.
+- A floating toolbar attaches to the top-left of the block: drag
+  handle · module-slug pill · duplicate · delete · overflow menu
+  (Move up / Move down).
+- The inspector populates with this block's editor.
+
+Click empty canvas area to clear the selection.
+
+Drag-reorder: drag a block from its toolbar handle onto a target
+position. The canvas and the Page tab's outline both reorder; the
+change persists on a 500ms trailing-edge debounce.
+
+**Live-preview constraint:** blocks whose `Render` is an async
+React server component can't preview in the canvas (the builder is
+client-side). The current `hero` block is synchronous and safe.
+Future blocks with async data fetching in `Render` will need a
+`ClientRender` escape-hatch slot on `BlockDef` to preview in the
+canvas — this is documented in the slice plan and hasn't been
+forced yet because no MVP block needs it.
+
+### Inspector (right pane)
+
+The right pane is fully selection-driven:
+
+- No selection → muted hint.
+- Block selected → renders the block's `Editor` component with a
+  `{ config, onChange }` controlled-value contract. Every keystroke
+  dispatches `onChange` with the full next config; the builder
+  debounces server writes at 500ms per-block so parallel edits on
+  different blocks don't collapse into one another.
+
+The inspector header shows the module-slug pill, the block's name,
+and a trash button that removes the block.
+
+The Editor's shape is whatever the block ships — for `hero` today,
+that's a headline input, a subtitle input, and an alignment select.
+The builder doesn't prescribe a form layout; each block renders its
+own.
+
+---
+
+## 3. Page settings dialog
+
+![Page settings dialog](/page-builder/settings.png)
+
+Opened by the gear icon in the top bar. Three regions:
+
+- **Title** / **Slug** — the page's display name and URL path. Slug
+  changes invalidate every active host tag for the tenant so the old
+  URL stops resolving and the new one renders cold. Both fields
+  validate via the same constraints as the create dialog.
+- **Unpublish** (only shown when the page is currently published) —
+  flips status to `draft`, clears `publishedAt`, invalidates the
+  tenant tag. Live site stops serving the page.
+- **Delete** — `window.confirm` guard, then hard-deletes the page
+  plus all its blocks (FK cascade). Redirects back to the pages
+  list.
+
+---
+
+## 4. Create-page dialog
+
+![New page dialog](/page-builder/new-page-dialog.png)
+
+Title + slug. The slug defaults to an auto-kebab of the title on
+blur (lowercase, replace non-alphanumerics with hyphens, collapse
+runs, trim), but can be overridden before submit. Submit redirects
+into the builder for the freshly-created draft page.
+
+Validation happens on the server — reserved slugs and collisions
+surface as inline errors without losing the form state, so a retry
+after a rename doesn't force the artist to re-type the title.
+
+---
+
+## 5. Known gap — draft/publish for published pages
+
+**This is a known limitation, intentionally shipped.** The slice
+plan calls it out explicitly and the follow-up will close it.
+
+**What works today:**
+
+- A newly-created page is `draft` and stays `draft` until the
+  artist explicitly clicks **Publish**.
+- Draft pages return 404 on the tenant's public URL.
+- Blocks on a draft page can be added, edited, reordered, and
+  deleted freely; none of that promotes the page to published.
+- Unpublishing (via the page settings dialog) flips the status
+  back to `draft` and immediately hides the page from the live
+  URL.
+
+**What's deliberately missing:**
+
+- **Block edits on an already-published page persist live
+  immediately.** There's no separate draft buffer for block
+  contents. When an artist edits the headline on a published
+  hero, the ~500ms debounce fires and the live site reflects the
+  new headline on the next request. The top-bar "Update live"
+  state flickers briefly during the save and then returns to
+  "Published" — honest about what actually happened.
+
+**Why it's parked:** implementing proper draft/publish for blocks
+requires a schema change. The slice plan sketches three options:
+
+1. **Per-block `publishedConfig` column** — smallest delta; doesn't
+   stage adds/removes/reorders.
+2. **Paired `page_block_drafts` table** (recommended) — full
+   draft-on-add/remove/reorder; preserves the normalised shape
+   that `moduleVersion`, `position`, and future block-attached
+   features rely on.
+3. **Page-level `page_revisions` snapshot** — adds revision
+   history as a side effect but diverges from the normalised
+   schema.
+
+The page builder's seam points are already wired so the follow-up
+is purely additive — no UI rewrite:
+
+- All block writes funnel through `pageBlocks.create / update /
+  remove / reorder`. Switching those four handlers to write to a
+  draft side changes storage semantics in one place.
+- Publish/unpublish funnel through `pages.publish / unpublish` —
+  these become the promote-drafts-to-canonical atomic points.
+- The tenant renderer reads `getPageWithBlocks` in one place;
+  swapping it to read the published view is a single-query
+  change.
+- The top-bar action machine already has the four states — the
+  "Update live" path will simply start lighting up whenever
+  drafts diverge from published, instead of only during saves.
+
+See the slice plan
+(`scratchpads/mvp-surfaces/update_06.md` §11) for the full
+follow-up design.
+
+---
+
+## 6. Preview route — planned follow-up
+
+Also planned for a follow-up, tied to the draft/publish work:
+
+- **Route:** `/dashboard/pages/[pageId]/preview`
+- **Purpose:** show what the full page will look like once
+  published, regardless of whether the latest edits are live.
+  Renders the block list via each block's `Render` with the draft
+  content — no sidebars, no palette, no inspector, no editing
+  affordances.
+- **Top bar:** same 42px strip pattern as the builder, but with
+  `Previewing: {page title}` in the centre and a **Back to editor**
+  button on the right.
+- **Access gate:** inherits the builder's auth gate.
+
+Until this ships, artists can validate a page's layout by opening
+the live URL in a new tab via the top-bar **Open live** link — that
+shows the **published** state only.
+
+---
+
+## 7. Keyboard and interaction notes
+
+- Click a block to select; click empty canvas space to deselect.
+- Drag activation is distance-based (8px) so a single click always
+  selects without starting a drag.
+- The page picker and the block overflow menu are both
+  `@radix-ui`-backed — keyboard navigation (Enter/Escape, arrow
+  keys) works out of the box.
+- Save-status "X ago" counter ticks once a second while nothing is
+  in flight. On a new save, it resets silently — no flash.
+
+---
+
+## 8. Related
+
+- [Architecture](/docs/architecture) §4 — route tree and where the
+  builder sits.
+- [Architecture](/docs/architecture) §6 — block rendering pipeline,
+  the same path the builder canvas uses.
+- [Modules](/docs/modules) — how an individual block is authored
+  (`Render`, `Editor`, `schema`, `default`).
+- [Getting started](/docs/getting-started) — local setup to reach
+  the builder at `http://demo.localhost:3000/dashboard/pages`.

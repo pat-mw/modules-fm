@@ -15,12 +15,23 @@ import {
 
 import { cn } from '@modules-fm/ui/lib/utils';
 
-type NavItem = { label: string; href: string; icon: LucideIcon };
+type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** If set, look up this key on the `counts` prop and render as a badge. */
+  countKey?: 'modules';
+};
 
 const ITEMS: NavItem[] = [
   { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Pages', href: '/dashboard/pages', icon: FileText },
-  { label: 'Modules', href: '/dashboard/modules', icon: Blocks },
+  {
+    label: 'Modules',
+    href: '/dashboard/modules',
+    icon: Blocks,
+    countKey: 'modules',
+  },
   { label: 'Domains', href: '/dashboard/domains', icon: Globe },
   { label: 'Theme', href: '/dashboard/theme', icon: Palette },
   { label: 'Settings', href: '/dashboard/settings', icon: Settings },
@@ -43,15 +54,19 @@ function isActive(pathname: string, href: string) {
 
 export function SidebarNav({
   isPlatformAdmin,
+  moduleCount,
 }: {
   isPlatformAdmin: boolean;
+  moduleCount: number;
 }) {
   const pathname = usePathname();
+  const counts = { modules: moduleCount };
   return (
     <nav className="flex flex-col gap-0.5">
       {ITEMS.map((item) => {
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
+        const count = item.countKey ? counts[item.countKey] : undefined;
         return (
           <Link
             key={item.href}
@@ -65,7 +80,19 @@ export function SidebarNav({
             )}
           >
             <Icon className="size-4" />
-            {item.label}
+            <span className="flex-1">{item.label}</span>
+            {typeof count === 'number' && count > 0 ? (
+              <span
+                className={cn(
+                  'inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-medium',
+                  active
+                    ? 'bg-background/60 text-foreground'
+                    : 'bg-muted text-muted-foreground',
+                )}
+              >
+                {count}
+              </span>
+            ) : null}
           </Link>
         );
       })}

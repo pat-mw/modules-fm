@@ -1,6 +1,6 @@
 import { Palette } from 'lucide-react';
 
-import { EmptyState } from '../_components/empty-state';
+import { EmptyState } from '../../_components/empty-state';
 
 export const metadata = { title: 'Theme · modules.fm' };
 
