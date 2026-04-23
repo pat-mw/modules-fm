@@ -1,0 +1,196 @@
+---
+title: TanStack DB collections
+description: Local-first reactive state pattern — when to reach for it, how it composes with oRPC, and how the page builder uses it.
+---
+
+`@tanstack/db` + `@tanstack/react-db` give us reactive client-side
+state that persists (localStorage, IndexedDB, or a TanStack Query
+cache) and composes with our oRPC layer for the round-trips we do
+want. The [Page Builder](/docs/page-builder) §5 is the first
+surface using this pattern; future complex-state features (forms
+with long-lived drafts, multi-step flows, off-line-aware editors)
+will reuse the same shape.
+
+This doc is the meta-pattern: what kind of collection to pick,
+where it lives in the repo, and how the explicit-save seam works.
+
+---
+
+## 1. When to reach for a collection
+
+Use a TanStack DB collection when **all** of these are true:
+
+- You have state that wants to live across interactions — not just
+  a `useState` in one component tree.
+- You want reactive fan-out: multiple consumers read the same
+  state and re-render on change.
+- You want persistence (localStorage / IndexedDB / query cache)
+  with cross-tab sync and a dirty-vs-synced distinction, OR you
+  want a TanStack Query cache surfaced as a reactive collection.
+
+Skip it when:
+
+- Ephemeral UI state is enough (modal open, hover target, search
+  box) — use `useState` / `useReducer`.
+- Server data only lives during one request — a single TanStack
+  Query `useQuery` is simpler.
+- You just need a global store with no persistence / server sync
+  — Zustand / Jotai / context-plus-reducer are lighter.
+
+---
+
+## 2. Collection types we use
+
+| Type | Use case | Source of truth | Persistence |
+| --- | --- | --- | --- |
+| `localStorageCollectionOptions` | Editor drafts, long-lived forms, any state the user should not lose on reload or tab switch | **Client.** Server is a commit target, not a sync target. | Browser localStorage, auto cross-tab sync. |
+| `queryCollectionOptions` | Lists you'd otherwise fetch with TanStack Query — gives them a reactive DB-collection surface. | **Server.** Optimistic mutations flow through mutation handlers. | TanStack Query cache. |
+| Manual / hybrid | A local draft that shadows a server mirror — TanStack DB can hold both sides in one collection with a manual transaction for the flush step. | Split: local for in-flight edits, server for canonical. | Composite. |
+
+The page builder uses the first type; its [row shape](/docs/page-builder#5-local-first-drafts)
+carries `draft` / `synced` / `isDirty`.
+
+---
+
+## 3. The tanstack-db + oRPC + localStorage shape
+
+Three moving parts, each with one job:
+
+- **Collection** — holds the reactive state + persists it.
+  Mutations (`insert` / `update` / `delete`) are synchronous. No
+  mutation handler is configured; flushes are explicit.
+- **oRPC procedure** — one transactional `commit`-style endpoint
+  that accepts the full post-edit state and replaces the server's
+  view in one round-trip. Per-field oRPC procedures stay for
+  non-editor callers (seed / admin scripts / non-builder paths).
+- **Server action** — the app-boundary wrapper that validates the
+  payload with whatever schemas live outside the oRPC package
+  (e.g. module block configs through `MODULE_REGISTRY`) before
+  calling the commit procedure. Same reason [core oRPC](/docs/architecture#9-orpc-api-surface)
+  can't import `@modules-fm/modules`: dep direction.
+
+The dirty signal is an explicit `isDirty: boolean` on the row,
+flipped by mutation events (not derived via deep-equal). That
+keeps the reactive read cheap even when the state tree is large.
+
+```
+┌────────────────────┐    (1) user edits               ┌──────────────────┐
+│ Inspector / Canvas │ ─────────────────────────────▶  │ Collection row   │
+│   (React UI)       │                                  │  draft:   {…}    │
+└────────────────────┘   (5) reactive re-render         │  synced:  {…}    │
+          ▲                                             │  isDirty: true   │
+          │                                             └────────┬─────────┘
+          │                                                      │
+          │  (2) Save button click                               │
+          │                                                      ▼
+          │                                              ┌────────────────┐
+          │                                              │ server action  │
+          │                                              │ commitPageDraft│
+          │                                              │ (validate)     │
+          │                                              └────────┬───────┘
+          │                                                      │
+          │                                                      ▼
+          │                                              ┌────────────────┐
+          │                                              │ oRPC           │
+          │                                              │ pages.commit   │
+          │                                              │ (single tx)    │
+          │                                              └────────┬───────┘
+          │                                                      │
+          └──────── (3) on success: write `synced = draft`, isDirty = false ◀──┘
+                        (4) public site revalidates, renders new state
+```
+
+---
+
+## 4. Explicit vs implicit save
+
+TanStack DB supports both:
+
+- **Implicit (auto-sync).** `onInsert` / `onUpdate` / `onDelete`
+  handlers on the collection fire a server round-trip on every
+  mutation. Good for CRUD-style UIs (a to-do list) where each row
+  is independently commitable.
+- **Explicit (manual save).** Omit the mutation handlers; local
+  edits stay in the collection until a user-triggered action
+  flushes them via a transactional commit.
+
+**We prefer explicit for editor surfaces.** Two reasons:
+
+1. An editor's mid-edit state is not a committable state —
+   half-typed URLs, empty headlines, rearrangements in progress.
+   Auto-sync would publish garbage.
+2. Artists expect a **stage + publish** mental model. The dirty
+   banner and the "Update live" button only make sense if local
+   state can diverge from server intentionally.
+
+CRUD-style UIs (future: tenant members list, shows manager) will
+likely use implicit auto-sync via `queryCollectionOptions`.
+
+---
+
+## 5. Where collections live
+
+For now, **per-app, next to the surface they back:**
+
+- `apps/web/collections/<feature>.ts` — editor-specific, only
+  imported by `apps/web` components.
+
+Once a second app (or a module package) needs the same
+collection, **promote it to a shared package** at the repo root,
+e.g. `collections/` or `packages/collections/`. Until then,
+colocation beats premature abstraction — and the collection's
+shape is usually tied to the surface's state model.
+
+---
+
+## 6. SSR + React 19 gotchas
+
+A few gotchas the page builder hit in implementation (update_08):
+
+- **`useLiveQuery` throws during SSR** for localStorage
+  collections — it wraps `useSyncExternalStore` unconditionally
+  and needs a `getServerSnapshot` the localStorage sync layer
+  can't provide. **Workaround:** use a plain
+  `useState` + `collection.subscribeChanges(...)` effect. You
+  lose the fluent query DSL but gain SSR safety.
+- **Hydrate before you seed.** Call `await collection.preload()`
+  before any `.get(key)` → decide-to-seed logic. Without the
+  await, the first render's `.get()` can race ahead of
+  localStorage rehydration and insert a fresh row over a saved
+  one.
+- **Don't run side effects in `useState(() => …)` init.**
+  Seeding inside a `useEffect` with a `ref` guard is the correct
+  place — deterministic, SSR-safe, React-strict-mode-safe.
+
+---
+
+## 7. Concrete example: the page-builder draft
+
+Skim [apps/web/collections/page-builder-draft.ts](https://github.com/anthropics/modules-fm)
+for the shape; the linked file shows:
+
+- `localStorageCollectionOptions` with a Zod `schema` enforcing
+  row shape on read (malformed rows are rejected — acts as a
+  cheap migration gate).
+- No mutation handlers — explicit save.
+- `getKey: (row) => row.pageId` — one row per page.
+- Consumer pattern in `builder-context.tsx` —
+  `subscribeChanges`-backed `useState`, plus a seed effect that
+  awaits `preload()`.
+- Commit seam: `commitPageDraft` server action →
+  `caller.pages.commit(...)` oRPC procedure.
+
+Use this as the reference when adding the next collection.
+
+---
+
+## 8. Related
+
+- [Page Builder](/docs/page-builder) §5 — the concrete artist
+  surface this pattern backs.
+- [Architecture](/docs/architecture) §9 — where oRPC procedures
+  live and how the `@modules-fm/modules` dep direction shapes the
+  app-boundary validation seam.
+- [TanStack DB docs](https://tanstack.com/db/latest/docs) —
+  upstream reference for collection types, live queries, and
+  manual transactions.

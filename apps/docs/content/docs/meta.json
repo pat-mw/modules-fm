@@ -6,6 +6,7 @@
     "architecture",
     "monorepo",
     "modules",
-    "page-builder"
+    "page-builder",
+    "tanstack-db-collections"
   ]
 }
