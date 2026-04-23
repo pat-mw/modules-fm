@@ -1,5 +1,28 @@
 'use client';
 
+/**
+ * BuilderProvider — local-first edition.
+ *
+ * State is split between two layers:
+ *   - **Persistent, cross-tab, dirty-aware** — the page's `{ draft,
+ *     synced, isDirty }` row in the `pageBuilderDraftCollection`
+ *     (TanStack DB + localStorage). Every block / page-meta mutation
+ *     writes here; the server is never touched on edit.
+ *   - **Ephemeral, UI-only** — `selectedBlockId`, `paletteSearch`,
+ *     `saveStatus`, `conflictPrompt`. Plain React reducer; lost on
+ *     navigation away, which is the correct behaviour.
+ *
+ * The public `useBuilder()` surface is preserved from slice E so
+ * canvas / palette / inspector / outline / top-bar don't need to
+ * change. A few additions: `saveDraft()`, `discardDraft()`, and
+ * `state.isDirty` for the dirty banner and the top-bar primary
+ * action.
+ *
+ * See `apps/web/collections/page-builder-draft.ts` for the row
+ * shape + the rationale behind `isDirty` as an explicit flag
+ * instead of a derived deep-equal.
+ */
+
 import {
   createContext,
   useCallback,
@@ -8,16 +31,20 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
 
+import { eq } from '@tanstack/db';
+import { useLiveQuery } from '@tanstack/react-db';
+
+import { getModule } from '@modules-fm/modules/registry';
+
+import { commitPageDraft } from '../_actions';
 import {
-  createBlock as createBlockAction,
-  removeBlock as removeBlockAction,
-  reorderBlocks as reorderBlocksAction,
-  updateBlock as updateBlockAction,
-  updatePageMeta as updatePageMetaAction,
-} from '../_actions';
+  pageBuilderDraftCollection,
+  type PageBuilderDraftSnapshot,
+} from '../../../../../../collections/page-builder-draft';
 import type {
   BuilderBlock,
   PageMeta,
@@ -30,86 +57,32 @@ type BuilderState = {
   selectedBlockId: string | null;
   paletteSearch: string;
   saveStatus: SaveStatus;
+  isDirty: boolean;
 };
 
-type Action =
+type ConflictPromptState = {
+  localUpdatedAt: string;
+  serverUpdatedAt: string;
+};
+
+type EphemeralState = {
+  selectedBlockId: string | null;
+  paletteSearch: string;
+  saveStatus: SaveStatus;
+};
+
+type EphemeralAction =
   | { type: 'SELECT_BLOCK'; id: string | null }
-  | { type: 'APPEND_BLOCK'; block: BuilderBlock }
-  | { type: 'INSERT_AFTER'; afterId: string; block: BuilderBlock }
-  | { type: 'REPLACE_BLOCK'; block: BuilderBlock }
-  | { type: 'REMOVE_BLOCK'; id: string }
-  | { type: 'REORDER_BLOCKS'; orderedIds: string[] }
-  | { type: 'PATCH_BLOCK_CONFIG'; id: string; config: Record<string, unknown> }
-  | { type: 'SET_PAGE_META'; patch: Partial<PageMeta> }
   | { type: 'SET_PALETTE_SEARCH'; value: string }
   | { type: 'SET_SAVE_STATUS'; status: SaveStatus };
 
-function reducer(state: BuilderState, action: Action): BuilderState {
+function ephemeralReducer(
+  state: EphemeralState,
+  action: EphemeralAction,
+): EphemeralState {
   switch (action.type) {
     case 'SELECT_BLOCK':
       return { ...state, selectedBlockId: action.id };
-    case 'APPEND_BLOCK':
-      return {
-        ...state,
-        blocks: [...state.blocks, action.block].sort(
-          (a, b) => a.position - b.position,
-        ),
-        selectedBlockId: action.block.id,
-      };
-    case 'INSERT_AFTER': {
-      // Mirror the server's atomic shift: bump positions on every
-      // block after the source, then splice the new block in right
-      // after the source. Keeps client + DB state consistent without
-      // a separate reorder round-trip.
-      const srcIdx = state.blocks.findIndex((b) => b.id === action.afterId);
-      if (srcIdx === -1) {
-        return {
-          ...state,
-          blocks: [...state.blocks, action.block],
-          selectedBlockId: action.block.id,
-        };
-      }
-      const next = state.blocks.map((b, i) =>
-        i > srcIdx ? { ...b, position: b.position + 1 } : b,
-      );
-      next.splice(srcIdx + 1, 0, action.block);
-      return { ...state, blocks: next, selectedBlockId: action.block.id };
-    }
-    case 'REPLACE_BLOCK':
-      return {
-        ...state,
-        blocks: state.blocks.map((b) =>
-          b.id === action.block.id ? action.block : b,
-        ),
-      };
-    case 'REMOVE_BLOCK': {
-      const blocks = state.blocks.filter((b) => b.id !== action.id);
-      return {
-        ...state,
-        blocks,
-        selectedBlockId:
-          state.selectedBlockId === action.id ? null : state.selectedBlockId,
-      };
-    }
-    case 'REORDER_BLOCKS': {
-      const byId = new Map(state.blocks.map((b) => [b.id, b]));
-      const blocks = action.orderedIds
-        .map((id, i) => {
-          const src = byId.get(id);
-          return src ? { ...src, position: i } : null;
-        })
-        .filter((b): b is BuilderBlock => b !== null);
-      return { ...state, blocks };
-    }
-    case 'PATCH_BLOCK_CONFIG':
-      return {
-        ...state,
-        blocks: state.blocks.map((b) =>
-          b.id === action.id ? { ...b, config: action.config } : b,
-        ),
-      };
-    case 'SET_PAGE_META':
-      return { ...state, page: { ...state.page, ...action.patch } };
     case 'SET_PALETTE_SEARCH':
       return { ...state, paletteSearch: action.value };
     case 'SET_SAVE_STATUS':
@@ -119,7 +92,7 @@ function reducer(state: BuilderState, action: Action): BuilderState {
 
 type BuilderContextValue = {
   state: BuilderState;
-  /** Palette click → insert at end + select. */
+  /** Palette click → append to local draft + select. */
   addBlock: (input: {
     moduleSlug: string;
     blockSlug: string;
@@ -127,11 +100,11 @@ type BuilderContextValue = {
   }) => Promise<void>;
   /** Duplicate = insert a copy of this block's config at position+1. */
   duplicateBlock: (blockId: string) => Promise<void>;
-  /** Inspector edit → patch local + debounced save per-block. */
+  /** Inspector edit → patch local draft. Synchronous. */
   updateBlockConfig: (blockId: string, config: Record<string, unknown>) => void;
   /** Toolbar / inspector trash. */
   removeBlock: (blockId: string) => Promise<void>;
-  /** Drag reorder → local + debounced save (single trailing-edge timer). */
+  /** Drag reorder → local draft. Synchronous. */
   reorderBlocks: (orderedIds: string[]) => void;
   /** Move selected block up/down by one; no-op at edges. */
   moveBlock: (blockId: string, direction: 'up' | 'down') => void;
@@ -139,12 +112,27 @@ type BuilderContextValue = {
   selectBlock: (id: string | null) => void;
   /** Palette search box. */
   setPaletteSearch: (v: string) => void;
-  /** Settings dialog title/slug patch — debounced. */
+  /** Settings dialog title/slug patch — local draft only. */
   updatePageMeta: (
     patch: Partial<Pick<PageMeta, 'title' | 'slug'>>,
   ) => Promise<{ ok: true } | { ok: false; error: string }>;
-  /** Page-status toggle — not debounced, runs immediately. */
+  /**
+   * Page-status setter. Used after publish / unpublish completes to
+   * reflect the new canonical state in BOTH draft and synced —
+   * status transitions don't go through commit, so we update both
+   * sides to keep `isDirty` honest.
+   */
   setPageStatus: (next: 'draft' | 'published') => void;
+  /**
+   * Flush the local draft to the server in one transaction. Updates
+   * `synced` + clears `isDirty` on success.
+   */
+  saveDraft: () => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Revert draft back to synced. Clears `isDirty`. */
+  discardDraft: () => void;
+  /** Conflict prompt state for the mount-time "server advanced" check. */
+  conflictPrompt: ConflictPromptState | null;
+  resolveConflict: (action: 'keep' | 'discard') => void;
 };
 
 const BuilderContext = createContext<BuilderContextValue | null>(null);
@@ -155,177 +143,206 @@ type BuilderProviderProps = {
   children: ReactNode;
 };
 
+function normaliseBlocks(blocks: BuilderBlock[]): BuilderBlock[] {
+  return [...blocks].sort((a, b) => a.position - b.position);
+}
+
+function buildInitialSnapshot(
+  page: PageMeta,
+  blocks: BuilderBlock[],
+): PageBuilderDraftSnapshot {
+  return { page, blocks: normaliseBlocks(blocks) };
+}
+
 export function BuilderProvider({
   initialPage,
   initialBlocks,
   children,
 }: BuilderProviderProps) {
-  const [state, dispatch] = useReducer(reducer, {
-    page: initialPage,
-    blocks: [...initialBlocks].sort((a, b) => a.position - b.position),
+  const [ephemeral, dispatch] = useReducer(ephemeralReducer, {
     selectedBlockId: null,
     paletteSearch: '',
-    saveStatus: { phase: 'idle' },
+    saveStatus: { phase: 'idle' as const },
   });
 
-  /**
-   * Per-block debounce timers for `updateBlock`. Keyed by block id so
-   * simultaneous edits on different blocks don't collapse each other.
-   * Per the Plan agent: a single pending-patches dict would let a
-   * later block's patch overwrite an earlier block's pending write.
-   */
-  const blockTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
-    new Map(),
+  const [conflictPrompt, setConflictPrompt] =
+    useState<ConflictPromptState | null>(null);
+
+  // Seed the collection on mount (idempotent) + detect server-ahead
+  // conflicts. Runs after render so SSR is safe (`pageBuilderDraftCollection`
+  // auto-falls back to in-memory there).
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (seededRef.current) return;
+    seededRef.current = true;
+
+    const existing = pageBuilderDraftCollection.get(initialPage.id);
+    if (!existing) {
+      const snapshot = buildInitialSnapshot(initialPage, initialBlocks);
+      pageBuilderDraftCollection.insert({
+        pageId: initialPage.id,
+        draft: snapshot,
+        synced: snapshot,
+        isDirty: false,
+      });
+      return;
+    }
+
+    // Conflict check. If the server's `updatedAt` is strictly newer
+    // than what we last synced against, another actor advanced the
+    // page and the user needs to decide.
+    const localSyncedMs = Date.parse(existing.synced.page.updatedAt);
+    const serverMs = Date.parse(initialPage.updatedAt);
+    if (Number.isFinite(localSyncedMs) && Number.isFinite(serverMs)) {
+      if (localSyncedMs < serverMs) {
+        setConflictPrompt({
+          localUpdatedAt: existing.synced.page.updatedAt,
+          serverUpdatedAt: initialPage.updatedAt,
+        });
+      }
+    }
+  }, [initialPage, initialBlocks]);
+
+  // Live-read the draft row. Undefined on first render (before the
+  // seed effect runs) — fall back to the RSC-provided initial props
+  // so the UI never flashes blank.
+  const { data: row } = useLiveQuery(
+    (q) =>
+      q
+        .from({ r: pageBuilderDraftCollection })
+        .where(({ r }) => eq(r.pageId, initialPage.id))
+        .findOne(),
+    [initialPage.id],
   );
 
-  /** Single trailing-edge timer for reorder — always flush the latest
-   *  orderedIds only (coalesce, don't queue). */
-  const reorderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  /** Single timer for page-meta title/slug. */
-  const metaTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const state = useMemo<BuilderState>(() => {
+    if (row) {
+      return {
+        page: row.draft.page,
+        blocks: normaliseBlocks(row.draft.blocks),
+        selectedBlockId: ephemeral.selectedBlockId,
+        paletteSearch: ephemeral.paletteSearch,
+        saveStatus: ephemeral.saveStatus,
+        isDirty: row.isDirty,
+      };
+    }
+    return {
+      page: initialPage,
+      blocks: normaliseBlocks(initialBlocks),
+      selectedBlockId: ephemeral.selectedBlockId,
+      paletteSearch: ephemeral.paletteSearch,
+      saveStatus: ephemeral.saveStatus,
+      isDirty: false,
+    };
+  }, [row, ephemeral, initialPage, initialBlocks]);
 
   /**
-   * Track in-flight mutations with a tiny counter so `saveStatus`
-   * reports the honest phase — multiple overlapping writes that all
-   * succeed should land on a single "Saved just now" at the end.
+   * Mutate the row's `draft` and flip `isDirty` atomically. The draft
+   * mutator is given a mutable proxy (the collection uses Immer under
+   * the hood) so consumers can freely `push` / splice / reassign.
    */
-  const inFlightRef = useRef(0);
-
-  const markSaveStart = useCallback(() => {
-    inFlightRef.current += 1;
-    dispatch({ type: 'SET_SAVE_STATUS', status: { phase: 'saving' } });
-  }, []);
-
-  const markSaveEnd = useCallback((err?: unknown) => {
-    inFlightRef.current = Math.max(0, inFlightRef.current - 1);
-    if (inFlightRef.current > 0) return;
-    if (err) {
-      const message =
-        err instanceof Error ? err.message : 'Failed to save changes';
-      dispatch({
-        type: 'SET_SAVE_STATUS',
-        status: { phase: 'error', message },
+  const mutateDraft = useCallback(
+    (recipe: (draft: PageBuilderDraftSnapshot) => void) => {
+      pageBuilderDraftCollection.update(initialPage.id, (r) => {
+        recipe(r.draft);
+        r.isDirty = true;
       });
-    } else {
-      dispatch({
-        type: 'SET_SAVE_STATUS',
-        status: { phase: 'saved', at: Date.now() },
-      });
-    }
-  }, []);
+    },
+    [initialPage.id],
+  );
 
   const addBlock = useCallback<BuilderContextValue['addBlock']>(
     async (input) => {
-      markSaveStart();
-      try {
-        const row = await createBlockAction({
-          pageId: state.page.id,
-          moduleSlug: input.moduleSlug,
-          blockSlug: input.blockSlug,
-          config: input.config,
-        });
-        dispatch({ type: 'APPEND_BLOCK', block: row });
-        markSaveEnd();
-      } catch (err) {
-        markSaveEnd(err);
-        throw err;
-      }
+      const mod = getModule(input.moduleSlug);
+      const moduleVersion = mod?.manifest.version ?? 1;
+      const newBlock: BuilderBlock = {
+        id: crypto.randomUUID(),
+        pageId: initialPage.id,
+        moduleSlug: input.moduleSlug,
+        blockSlug: input.blockSlug,
+        moduleVersion,
+        position: 0,
+        config: input.config,
+      };
+      mutateDraft((d) => {
+        const maxPos = d.blocks.reduce((m, b) => Math.max(m, b.position), -1);
+        newBlock.position = maxPos + 1;
+        d.blocks.push(newBlock);
+      });
+      dispatch({ type: 'SELECT_BLOCK', id: newBlock.id });
     },
-    [markSaveEnd, markSaveStart, state.page.id],
+    [mutateDraft, initialPage.id],
   );
 
   const duplicateBlock = useCallback<BuilderContextValue['duplicateBlock']>(
     async (blockId) => {
       const src = state.blocks.find((b) => b.id === blockId);
       if (!src) return;
-      markSaveStart();
-      try {
-        const row = await createBlockAction({
-          pageId: state.page.id,
-          moduleSlug: src.moduleSlug,
-          blockSlug: src.blockSlug,
-          config: src.config,
-          position: src.position + 1,
-        });
-        dispatch({ type: 'INSERT_AFTER', afterId: blockId, block: row });
-        markSaveEnd();
-      } catch (err) {
-        markSaveEnd(err);
-        throw err;
-      }
+      const newBlock: BuilderBlock = {
+        id: crypto.randomUUID(),
+        pageId: initialPage.id,
+        moduleSlug: src.moduleSlug,
+        blockSlug: src.blockSlug,
+        moduleVersion: src.moduleVersion,
+        position: src.position + 1,
+        config: { ...src.config },
+      };
+      mutateDraft((d) => {
+        // Bump positions on every block after the source, then splice.
+        const srcIdx = d.blocks.findIndex((b) => b.id === blockId);
+        if (srcIdx === -1) {
+          d.blocks.push(newBlock);
+          return;
+        }
+        for (let i = srcIdx + 1; i < d.blocks.length; i += 1) {
+          const b = d.blocks[i]!;
+          d.blocks[i] = { ...b, position: b.position + 1 };
+        }
+        d.blocks.splice(srcIdx + 1, 0, newBlock);
+      });
+      dispatch({ type: 'SELECT_BLOCK', id: newBlock.id });
     },
-    [markSaveEnd, markSaveStart, state.blocks, state.page.id],
+    [mutateDraft, state.blocks, initialPage.id],
   );
 
   const removeBlock = useCallback<BuilderContextValue['removeBlock']>(
     async (blockId) => {
-      markSaveStart();
-      try {
-        await removeBlockAction(blockId);
-        dispatch({ type: 'REMOVE_BLOCK', id: blockId });
-        markSaveEnd();
-      } catch (err) {
-        markSaveEnd(err);
-        throw err;
+      mutateDraft((d) => {
+        d.blocks = d.blocks.filter((b) => b.id !== blockId);
+      });
+      if (ephemeral.selectedBlockId === blockId) {
+        dispatch({ type: 'SELECT_BLOCK', id: null });
       }
     },
-    [markSaveEnd, markSaveStart],
+    [mutateDraft, ephemeral.selectedBlockId],
   );
 
   const updateBlockConfig = useCallback<
     BuilderContextValue['updateBlockConfig']
   >(
     (blockId, config) => {
-      dispatch({ type: 'PATCH_BLOCK_CONFIG', id: blockId, config });
-      const block = state.blocks.find((b) => b.id === blockId);
-      if (!block) return;
-      const existing = blockTimersRef.current.get(blockId);
-      if (existing) clearTimeout(existing);
-      const timer = setTimeout(async () => {
-        blockTimersRef.current.delete(blockId);
-        markSaveStart();
-        try {
-          const row = await updateBlockAction({
-            blockId,
-            moduleSlug: block.moduleSlug,
-            blockSlug: block.blockSlug,
-            config,
-          });
-          dispatch({ type: 'REPLACE_BLOCK', block: row });
-          markSaveEnd();
-        } catch (err) {
-          markSaveEnd(err);
-        }
-      }, 500);
-      blockTimersRef.current.set(blockId, timer);
+      mutateDraft((d) => {
+        d.blocks = d.blocks.map((b) =>
+          b.id === blockId ? { ...b, config } : b,
+        );
+      });
     },
-    [markSaveEnd, markSaveStart, state.blocks],
-  );
-
-  const flushReorderNow = useCallback(
-    async (orderedIds: string[]) => {
-      markSaveStart();
-      try {
-        await reorderBlocksAction(state.page.id, orderedIds);
-        markSaveEnd();
-      } catch (err) {
-        markSaveEnd(err);
-      }
-    },
-    [markSaveEnd, markSaveStart, state.page.id],
+    [mutateDraft],
   );
 
   const reorderBlocks = useCallback<BuilderContextValue['reorderBlocks']>(
     (orderedIds) => {
-      dispatch({ type: 'REORDER_BLOCKS', orderedIds });
-      if (reorderTimerRef.current) clearTimeout(reorderTimerRef.current);
-      reorderTimerRef.current = setTimeout(() => {
-        reorderTimerRef.current = null;
-        void flushReorderNow(orderedIds);
-      }, 500);
+      mutateDraft((d) => {
+        const byId = new Map(d.blocks.map((b) => [b.id, b] as const));
+        d.blocks = orderedIds
+          .map((id, i) => {
+            const src = byId.get(id);
+            return src ? { ...src, position: i } : null;
+          })
+          .filter((b): b is BuilderBlock => b !== null);
+      });
     },
-    [flushReorderNow],
+    [mutateDraft],
   );
 
   const moveBlock = useCallback<BuilderContextValue['moveBlock']>(
@@ -338,15 +355,17 @@ export function BuilderProvider({
       const tmp = next[idx]!;
       next[idx] = next[targetIdx]!;
       next[targetIdx] = tmp;
-      const orderedIds = next.map((b) => b.id);
-      reorderBlocks(orderedIds);
+      reorderBlocks(next.map((b) => b.id));
     },
     [reorderBlocks, state.blocks],
   );
 
-  const selectBlock = useCallback<BuilderContextValue['selectBlock']>((id) => {
-    dispatch({ type: 'SELECT_BLOCK', id });
-  }, []);
+  const selectBlock = useCallback<BuilderContextValue['selectBlock']>(
+    (id) => {
+      dispatch({ type: 'SELECT_BLOCK', id });
+    },
+    [],
+  );
 
   const setPaletteSearch = useCallback<
     BuilderContextValue['setPaletteSearch']
@@ -356,70 +375,130 @@ export function BuilderProvider({
 
   const updatePageMeta = useCallback<BuilderContextValue['updatePageMeta']>(
     async (patch) => {
-      dispatch({ type: 'SET_PAGE_META', patch });
-      // Debounce — collapse rapid title/slug keystrokes into one write.
-      if (metaTimerRef.current) clearTimeout(metaTimerRef.current);
-      return new Promise((resolve) => {
-        metaTimerRef.current = setTimeout(async () => {
-          metaTimerRef.current = null;
-          markSaveStart();
-          const result = await updatePageMetaAction({
-            pageId: state.page.id,
-            ...patch,
-          });
-          if (result.ok) {
-            dispatch({
-              type: 'SET_PAGE_META',
-              patch: {
-                slug: result.page.slug,
-                title: result.page.title,
-              },
-            });
-            markSaveEnd();
-            resolve({ ok: true });
-          } else {
-            markSaveEnd(new Error(result.error));
-            resolve({ ok: false, error: result.error });
-          }
-        }, 500);
+      mutateDraft((d) => {
+        d.page = {
+          ...d.page,
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.slug !== undefined ? { slug: patch.slug } : {}),
+        };
       });
+      return { ok: true };
     },
-    [markSaveEnd, markSaveStart, state.page.id],
+    [mutateDraft],
   );
 
   const setPageStatus = useCallback<BuilderContextValue['setPageStatus']>(
     (next) => {
-      dispatch({
-        type: 'SET_PAGE_META',
-        patch: {
-          status: next,
-          publishedAt:
-            next === 'published' ? new Date().toISOString() : null,
-        },
+      // Status transitions happen server-side via publishPage /
+      // unpublishPage. Reflect the new canonical state in BOTH
+      // `draft` and `synced` so the UI updates without marking the
+      // page dirty.
+      pageBuilderDraftCollection.update(initialPage.id, (r) => {
+        const publishedAt =
+          next === 'published' ? new Date().toISOString() : null;
+        r.draft.page = { ...r.draft.page, status: next, publishedAt };
+        r.synced.page = { ...r.synced.page, status: next, publishedAt };
       });
     },
-    [],
+    [initialPage.id],
   );
 
-  /**
-   * On route change / tab close, flush any pending per-block timers by
-   * firing their current pending update synchronously. `sendBeacon` is
-   * unreliable here (server actions aren't beacon endpoints); the best
-   * practical flush is to clear the timers — the last keystroke is
-   * lost if the user nukes the tab. Good enough for MVP; document as
-   * a known trade.
-   */
-  useEffect(() => {
-    const blockTimers = blockTimersRef.current;
-    const reorderTimer = reorderTimerRef;
-    const metaTimer = metaTimerRef;
-    return () => {
-      blockTimers.forEach((t) => clearTimeout(t));
-      blockTimers.clear();
-      if (reorderTimer.current) clearTimeout(reorderTimer.current);
-      if (metaTimer.current) clearTimeout(metaTimer.current);
-    };
-  }, []);
+  const saveDraft = useCallback<BuilderContextValue['saveDraft']>(
+    async () => {
+      const current = pageBuilderDraftCollection.get(initialPage.id);
+      if (!current) return { ok: false as const, error: 'No draft to save' };
+
+      dispatch({ type: 'SET_SAVE_STATUS', status: { phase: 'saving' } });
+      const result = await commitPageDraft({
+        pageId: initialPage.id,
+        page: {
+          title: current.draft.page.title,
+          slug: current.draft.page.slug,
+        },
+        blocks: current.draft.blocks.map((b) => ({
+          id: b.id,
+          moduleSlug: b.moduleSlug,
+          blockSlug: b.blockSlug,
+          moduleVersion: b.moduleVersion,
+          position: b.position,
+          config: b.config,
+        })),
+      });
+
+      if (!result.ok) {
+        dispatch({
+          type: 'SET_SAVE_STATUS',
+          status: { phase: 'error', message: result.error },
+        });
+        return { ok: false as const, error: result.error };
+      }
+
+      const newSynced: PageBuilderDraftSnapshot = {
+        page: {
+          id: result.page.id,
+          slug: result.page.slug,
+          title: result.page.title,
+          status: result.page.status,
+          publishedAt: result.page.publishedAt,
+          updatedAt: result.page.updatedAt,
+        },
+        blocks: result.blocks.map((b) => ({
+          id: b.id,
+          pageId: b.pageId,
+          moduleSlug: b.moduleSlug,
+          blockSlug: b.blockSlug,
+          moduleVersion: b.moduleVersion,
+          position: b.position,
+          config: b.config,
+        })),
+      };
+      pageBuilderDraftCollection.update(initialPage.id, (r) => {
+        r.draft = newSynced;
+        r.synced = newSynced;
+        r.isDirty = false;
+      });
+      dispatch({
+        type: 'SET_SAVE_STATUS',
+        status: { phase: 'saved', at: Date.now() },
+      });
+      return { ok: true as const };
+    },
+    [initialPage.id],
+  );
+
+  const discardDraft = useCallback<BuilderContextValue['discardDraft']>(() => {
+    pageBuilderDraftCollection.update(initialPage.id, (r) => {
+      r.draft = r.synced;
+      r.isDirty = false;
+    });
+    dispatch({ type: 'SELECT_BLOCK', id: null });
+  }, [initialPage.id]);
+
+  const resolveConflict = useCallback<BuilderContextValue['resolveConflict']>(
+    (action) => {
+      if (action === 'discard') {
+        // Replace both sides with the (fresher) server snapshot.
+        const snapshot = buildInitialSnapshot(initialPage, initialBlocks);
+        pageBuilderDraftCollection.update(initialPage.id, (r) => {
+          r.draft = snapshot;
+          r.synced = snapshot;
+          r.isDirty = false;
+        });
+      } else {
+        // Keep local draft; update `synced` to the fresher server
+        // snapshot so we can still detect the next conflict. The
+        // local draft now differs from synced → mark dirty so the
+        // banner prompts the user to Save / Discard.
+        const snapshot = buildInitialSnapshot(initialPage, initialBlocks);
+        pageBuilderDraftCollection.update(initialPage.id, (r) => {
+          r.synced = snapshot;
+          r.isDirty = true;
+        });
+      }
+      setConflictPrompt(null);
+    },
+    [initialPage, initialBlocks],
+  );
 
   const value = useMemo<BuilderContextValue>(
     () => ({
@@ -434,6 +513,10 @@ export function BuilderProvider({
       setPaletteSearch,
       updatePageMeta,
       setPageStatus,
+      saveDraft,
+      discardDraft,
+      conflictPrompt,
+      resolveConflict,
     }),
     [
       state,
@@ -447,6 +530,10 @@ export function BuilderProvider({
       setPaletteSearch,
       updatePageMeta,
       setPageStatus,
+      saveDraft,
+      discardDraft,
+      conflictPrompt,
+      resolveConflict,
     ],
   );
 
