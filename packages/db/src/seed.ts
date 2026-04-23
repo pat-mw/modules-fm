@@ -74,11 +74,15 @@ async function resolveOwnerUserId(): Promise<string> {
         id: LEGACY_DEMO_PROFILE_ID,
         email: 'demo@modules.fm',
         displayName: 'Demo Artist',
-        isPlatformAdmin: false,
+        isPlatformAdmin: true,
       })
       .onConflictDoUpdate({
         target: profiles.id,
-        set: { email: 'demo@modules.fm', displayName: 'Demo Artist' },
+        set: {
+          email: 'demo@modules.fm',
+          displayName: 'Demo Artist',
+          isPlatformAdmin: true,
+        },
       });
     return LEGACY_DEMO_PROFILE_ID;
   }
@@ -130,20 +134,23 @@ async function main() {
 
   const ownerUserId = await resolveOwnerUserId();
 
-  console.log('› upserting profile display_name (trigger-populated rows get a friendly name)');
+  console.log('› upserting profile display_name + granting isPlatformAdmin to dev user');
   const displayName =
     ownerUserId === LEGACY_DEMO_PROFILE_ID ? 'Demo Artist' : 'Pat (dev)';
+  // Local-dev convention: the seeded user is always a platform admin so
+  // `/admin/*` is reachable out of the box. Production installs grant
+  // admin manually via SQL.
   await db
     .insert(profiles)
     .values({
       id: ownerUserId,
       email: serverEnv.TEST_USER_EMAIL ?? 'demo@modules.fm',
       displayName,
-      isPlatformAdmin: false,
+      isPlatformAdmin: true,
     })
     .onConflictDoUpdate({
       target: profiles.id,
-      set: { displayName },
+      set: { displayName, isPlatformAdmin: true },
     });
 
   console.log('› upserting demo tenant');

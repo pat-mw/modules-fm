@@ -19,6 +19,7 @@ Then load the active workstream:
 
 1. Read `scratchpads/mvp-surfaces/update_01.md` — the workstream kickoff. It names the slice plan, the carry-forward ground rules from the prior workstream, and where the entry state lives.
 2. Read the highest-numbered `update_NN.md` in `scratchpads/mvp-surfaces/` to see the most recent session's state. Only read earlier updates in `mvp-surfaces/` if you need context on a specific slice.
+3. Skim `scratchpads/mvp-surfaces/verification-outstanding.md` if it exists — it lists local-env checks still owed on each open PR. If you're about to open a new PR, add a section for it before pushing. If the current sandbox can't run Supabase / `pnpm dev`, everything that needs a live stack goes there rather than being silently skipped.
 
 `scratchpads/bootstrap/` is the **archived** scaffolding workstream — the package scaffolds, `apps/web` skeleton, `hero` module, fumadocs migration, and seed all landed there. Its final state is `bootstrap/update_19.md`. Don't read bootstrap updates end-to-end; only open a specific one when you're debugging something the scaffolding phase touched and a commit message or `update_01.md` ground rule points you at it.
 
