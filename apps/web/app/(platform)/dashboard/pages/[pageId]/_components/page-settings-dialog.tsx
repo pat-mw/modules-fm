@@ -1,0 +1,187 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { Settings, Trash2 } from 'lucide-react';
+
+import { Button } from '@modules-fm/ui/components/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@modules-fm/ui/components/dialog';
+import { Input } from '@modules-fm/ui/components/input';
+import { Label } from '@modules-fm/ui/components/label';
+
+import {
+  deletePageFromBuilder,
+  unpublishPage,
+  updatePageMeta,
+} from '../_actions';
+import { useBuilder } from './builder-context';
+
+/**
+ * Gear-icon dialog for page-level actions that don't belong in the
+ * block inspector: title / slug edits, unpublish, and delete. Inspector
+ * stays block-scoped per plan §8; top bar focuses on navigation +
+ * publish state.
+ *
+ * Title / slug edits write immediately (not debounced) because the
+ * dialog is modal — the user sees "Save" and expects a hard commit.
+ * The builder's live-typed title/slug flows through context and is
+ * visually reflected the moment the dialog closes.
+ */
+export function PageSettingsDialog() {
+  const { state, setPageStatus } = useBuilder();
+  const [open, setOpen] = useState(false);
+  const [title, setTitle] = useState(state.page.title);
+  const [slug, setSlug] = useState(state.page.slug);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) {
+      setTitle(state.page.title);
+      setSlug(state.page.slug);
+      setError(null);
+    }
+  };
+
+  const onSave = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = await updatePageMeta({
+        pageId: state.page.id,
+        title: title.trim() !== state.page.title ? title.trim() : undefined,
+        slug: slug.trim() !== state.page.slug ? slug.trim() : undefined,
+      });
+      if (result.ok) {
+        // No context dispatch needed — the parent route revalidates
+        // and the builder re-renders with the fresh server state.
+        setOpen(false);
+      } else {
+        setError(result.error);
+      }
+    });
+  };
+
+  const onUnpublish = () => {
+    startTransition(async () => {
+      await unpublishPage(state.page.id);
+      setPageStatus('draft');
+      setOpen(false);
+    });
+  };
+
+  const onDelete = () => {
+    if (
+      !window.confirm(
+        'Delete this page? This removes the page and all its blocks. Cannot be undone.',
+      )
+    ) {
+      return;
+    }
+    startTransition(async () => {
+      await deletePageFromBuilder(state.page.id);
+      // Redirect runs inside the action; control never returns here.
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" title="Page settings">
+          <Settings className="size-4" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Page settings</DialogTitle>
+          <DialogDescription>
+            Rename the page, change its slug, unpublish, or delete it.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="page-settings-title">Title</Label>
+            <Input
+              id="page-settings-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={isPending}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="page-settings-slug">Slug</Label>
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground font-mono text-sm">/</span>
+              <Input
+                id="page-settings-slug"
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                disabled={isPending}
+              />
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Public URL becomes{' '}
+              <span className="font-mono">
+                /{slug === 'home' ? '' : slug}
+              </span>
+              . The <code className="font-mono">home</code> slug renders at
+              the site root.
+            </p>
+          </div>
+
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="border-border/60 flex flex-col gap-2 rounded-md border p-3">
+            <p className="text-sm font-medium">Danger zone</p>
+            {state.page.status === 'published' ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={onUnpublish}
+                disabled={isPending}
+              >
+                Unpublish page
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onDelete}
+              disabled={isPending}
+              className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="size-4" />
+              Delete this page
+            </Button>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOpen(false)}
+            disabled={isPending}
+          >
+            Cancel
+          </Button>
+          <Button onClick={onSave} disabled={isPending}>
+            {isPending ? 'Saving…' : 'Save'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
