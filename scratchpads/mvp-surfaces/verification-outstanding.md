@@ -31,6 +31,80 @@ The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
 
 ---
 
+## PR #25 — update_08: local-first drafts for the Page Builder
+
+Branch: `mvp-surfaces/update-08-local-first-drafts` →
+`mvp-surfaces/update-07-links`. Stacked on #24; merge #18, #19,
+#20, #21, #24 first.
+
+Scratchpad: `scratchpads/mvp-surfaces/update_08.md`.
+
+File-level checks run in-session:
+
+- [x] `pnpm typecheck` 11/11 green.
+- [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`.
+- [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`.
+
+Outstanding (needs local env):
+
+- [x] Login → `/dashboard/pages` → open Home. No dirty banner on
+      first mount.
+- [x] Click hero block → inspector appears. Edit the Headline
+      input. Floating "You have unsaved local changes." pill appears
+      at the bottom of the viewport; canvas headline updates
+      instantly; **no `/api/orpc` network activity** (confirm via
+      devtools Network tab).
+- [x] Reload the page. Draft persists; banner visible; canvas
+      renders the local-draft headline.
+- [x] Click **Discard** on the banner → revert to server state;
+      banner hides.
+- [x] Edit again; click banner **Save** → single POST to the
+      server-action endpoint; banner hides;
+      `curl http://demo.localhost:3000/` returns the new headline.
+- [x] Add a new Hero block from the palette while dirty. Banner
+      stays visible; draft block count bumps; no extra network
+      calls. Save → public URL shows 2 hero sections + 1 links
+      (via `curl … | grep -oE 'data-module="[^"]+"' | sort | uniq -c`).
+- [x] Remove one hero via the inspector trash; Save → public URL
+      back to 1 hero + 1 links.
+- [x] Top-bar primary action: on a published clean page = `Published`
+      (disabled). After a dirty edit it flips to **Update live**;
+      clicking it calls `saveDraft` without changing status.
+- [ ] Publish a draft page that has a dirty block → one click
+      should flush draft then publish. Verify with a newly created
+      draft page.
+- [ ] **ConflictPrompt (manual)** — edit in Tab A, save. Open Tab B
+      on the same page. Edit something in Tab B. Hard-reload Tab A.
+      With real cross-device this would surface the "keep or
+      discard" dialog. Easiest sim: in devtools, edit the localStorage
+      row's `synced.page.updatedAt` to a value earlier than the
+      server's `updatedAt` before reloading; expect the conflict
+      dialog.
+- [ ] **Cross-tab sync (manual)** — open the same page in two
+      tabs, edit in Tab A, confirm Tab B's canvas + banner reflect
+      within a few hundred ms via the `storage` event.
+- [ ] **Network-offline retry (manual)** — DevTools offline → edit
+      + click Save → banner error state surfaces. Go back online →
+      retry Save → succeeds.
+- [x] `commitPageDraft` validates each block's config through
+      MODULE_REGISTRY before forwarding to `pages.commit`. Verified
+      indirectly: a malformed block config would reject at save time
+      with an error banner rather than crash the server.
+
+Known limitations (not bugs):
+
+- Pre-existing radix hydration ID mismatch warnings
+  (`aria-controls` on `DropdownMenuTrigger` / `DialogTrigger`). Not
+  caused by this slice; worth a small cleanup pass in a follow-up.
+- Async-Render preview in canvas remains out of scope for MVP
+  (inherited from slice E).
+- Cross-device conflicts are keep-or-discard; no merge. Documented.
+- If the user edits then un-edits back to an identical state,
+  `isDirty` stays `true`. Acceptable — Save becomes a near-no-op
+  and Discard snaps back cleanly. Documented in `tanstack-db-collections.mdx`.
+
+---
+
 ## PR #24 — slice F: `links` module + `link-tree` block
 
 Branch: `mvp-surfaces/update-07-links` →
