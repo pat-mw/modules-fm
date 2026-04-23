@@ -582,24 +582,25 @@ export const publicTenantProcedure = procedure.use(async ({ ctx, next }) => {
    - Runs Drizzle migrations for any new module tables.
    - Upserts `modules` catalog rows with the manifest and Zod→JSON Schema snapshots.
    - Regenerates `packages/modules/src/mount-paths.ts` for the reserved-paths check.
-   - Regenerates `vercel.json` cron entries.
-6. In `/admin/modules`, flip the module status → `active` to expose it to tenants.
+   - Regenerates `apps/web/vercel.json` cron entries from every module's `capabilities.server.cron` declarations.
+6. CI enforces that both generated artefacts are in sync via `pnpm modules:check-mount-paths` and `pnpm modules:check-vercel-json`. These are DB-free, produce a unified diff on drift, and point at `pnpm modules:sync` as the fix.
+7. In `/admin/modules`, flip the module status → `active` to expose it to tenants. Newly synced modules default to `active`; this step is needed only if the module was previously set to `deprecated` or `hidden`.
 
 ### Enabling for a tenant
 
 An artist on `/dashboard/modules` clicks **Enable** on a module:
 
-1. `orpc.tenantModules.enable({ moduleSlug })` — inserts a `tenant_modules` row with default settings.
-2. Dashboard reveals the module's Settings and Manager UIs.
-3. The builder palette now shows the module's blocks.
-4. The module's routes become live on the tenant's hosts.
-5. `revalidateTag('tenant:{id}')` so public pages pick it up.
+1. `orpc.tenantModules.enable({ moduleSlug })` — guards on `modules.status === 'active'` (deprecated / hidden modules reject new enables with a 400), then inserts a `tenant_modules` row with default settings (idempotent via `onConflictDoNothing`).
+2. Busts `host:{host}` tags for every host the tenant is reachable on (subdomain + every active custom domain), plus the `tenant:{id}` tag, so both the tenant resolver and tenant-scoped caches pick up the change.
+3. `/dashboard/modules/<slug>` reveals the module's `dashboard.Manager` + `dashboard.Settings` components (if it ships them).
+4. The builder palette now shows the module's blocks.
+5. The module's routes become live on the tenant's hosts.
 
 ### Disabling
 
-Soft-disable: delete the `tenant_modules` row. Routes 404, blocks skip rendering, dashboard surfaces hide. Module tables retain data. Re-enabling restores everything.
+Soft-disable: delete the `tenant_modules` row. Routes 404, blocks skip rendering, dashboard surfaces hide. Module tables retain data. Re-enabling restores everything. Cache invalidation is the same as enable — `host:*` tags for every reachable host + `tenant:{id}`.
 
-Hard-delete (GDPR / offboarding): admin path calls each module's optional `onUninstall(tenantId)` hook.
+Hard-delete (GDPR / offboarding): admin path calls each module's optional `onUninstall(tenantId)` hook. Not yet exposed in `/admin/tenants` — the `deleted` status is read-only for now; the full flow lands with the first module that needs it.
 
 ### Versioning
 
@@ -638,16 +639,25 @@ packages/orpc/src/
 ├── procedures.ts           # publicProcedure, authedProcedure,
 │                           # tenantProcedure, platformAdminProcedure,
 │                           # moduleProcedure(slug), publicTenantProcedure
-├── router-core.ts          # core routers (see below)
+├── router-core.ts          # composes the core routers into `coreRouter`
+├── routers/                # one file per core router
+│   ├── health.ts
+│   ├── auth.ts             # me, whoami, signIn/Out, signUp, resetPassword
+│   ├── tenants.ts
+│   ├── members.ts
+│   ├── pages.ts
+│   ├── pageBlocks.ts
+│   ├── tenantModules.ts    # catalog, list, enable, disable, updateSettings
+│   ├── domains.ts          # add/verify/remove/setPrimary/list
+│   ├── assets.ts
+│   └── admin.ts            # listTenants/listModules + publish/deprecate/hide/suspend/restore
 ├── server/handler.ts
 └── client/{server,react}.ts
-
-Core routers in router-core:
-  auth, tenants, members, pages, pageBlocks,
-  tenantModules (enable/disable/updateSettings),
-  domains (add/verify/remove/setPrimary),
-  assets, admin
 ```
+
+`tenantModules.enable/disable` are implemented; `updateSettings` is still a stub (deferred until the first module ships a `settingsSchema` — validating per-module settings requires reaching from `orpc` into `modules`, a package-boundary call the scratchpads discuss).
+
+`admin.publishModule / deprecateModule / hideModule` flip `modules.status`. `admin.suspendTenant / restoreTenant` flip `tenants.status` and bust every host tag for the tenant. Hard-delete is not exposed yet.
 
 Module routers live in `packages/modules/src/<slug>/server/orpc.ts` and are merged at `apps/web/server/root-router.ts`.
 
@@ -698,7 +708,7 @@ This lets the full UI flow (enter domain → see instructions → verify → liv
 ## 12. Auth & Authorization
 
 - **Supabase Auth** — email/OAuth, shared user table for artists and platform admins.
-- **Platform gate**: `profiles.isPlatformAdmin` for `/admin/**`.
+- **Platform gate**: `profiles.isPlatformAdmin` for `/admin/**`. The `(platform)/admin/layout.tsx` redirects non-admins to `/dashboard`; the `platformAdminProcedure` enforces the same check at the oRPC layer. The dashboard sidebar's Admin link is rendered conditionally on `auth.whoami().isPlatformAdmin` so non-admins don't even see it.
 - **Tenant gate**: `tenant_members` table, roles `owner`/`editor`/`viewer`.
 - **Module gate**: `tenant_modules` enforced in `moduleProcedure` and in module route `layout.tsx`.
 - **Public access**: resolve tenant from Host header in `publicTenantProcedure`; never trust a client-supplied tenant ID.
