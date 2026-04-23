@@ -62,8 +62,13 @@ export function BlockCard({
     isDragging,
   } = useSortable({ id: block.id });
 
+  // `CSS.Translate.toString` (not `CSS.Transform.toString`) — the
+  // latter emits scaleX/scaleY alongside translate3d, which squashes a
+  // card whose reorder target has a different rendered height than
+  // itself. Blocks on the canvas vary wildly in height (a hero is a lot
+  // taller than a link stack) so scale-driven resizing looks broken.
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Translate.toString(transform),
     transition,
   };
 
@@ -82,7 +87,7 @@ export function BlockCard({
     >
       {isSelected ? (
         <div
-          className="absolute -top-4 left-0 z-10 flex items-center gap-1"
+          className="absolute bottom-full left-0 z-10 mb-1 flex items-center gap-1"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bg-primary/15 text-primary border-primary/30 inline-flex items-center gap-1 rounded-md border px-1.5 py-1">
