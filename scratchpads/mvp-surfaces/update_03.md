@@ -236,6 +236,50 @@ settings forms.
   blocks on the public site — architecture §6 calls for this check;
   it was simply missing from the bootstrap's renderer.
 
+## Follow-up fix (same PR)
+
+Landed after runtime verification surfaced a UX crash: attempting to
+**Enable** a module whose catalog row was flipped to `deprecated` /
+`hidden` (via `/admin/modules` in slice D) threw `BAD_REQUEST` from
+the `tenantModules.enable` guard, which bubbled up to Next's default
+500 page and lost navigation state. Fix is defence-in-depth across
+two layers:
+
+- `packages/orpc/src/routers/tenantModules.ts` — new `catalog`
+  procedure returns `{ slug, status, version }` for every catalog
+  row. Tenant-scoped (reuses `tenantProcedure`) for no good reason
+  other than matching siblings; the actual read is global. The list
+  and detail pages use it so the Enable affordance is never shown
+  when the backend would refuse.
+- `apps/web/app/(platform)/dashboard/modules/page.tsx` — fetches
+  `tenantModules.catalog()` alongside `list()`, maps slug → status.
+  Row rendering now branches: enabled → Disable + Manage; not
+  enabled + `active` → Enable; not enabled + `deprecated` →
+  "Deprecated · unavailable" badge (no button); not enabled +
+  `hidden` → row is hidden entirely.
+- `apps/web/app/(platform)/dashboard/modules/[moduleSlug]/page.tsx`
+  — same catalog fetch; when not enabled, branches on status.
+  `active` keeps the Enable form; `deprecated`/`hidden`/missing each
+  show a distinct sentence explaining *why* enablement isn't
+  available.
+- `apps/web/app/error.tsx` (new) — root error boundary. Backstop
+  for any runtime error anywhere in the app tree — renders a
+  recoverable card with the thrown `error.message` (stripped to a
+  generic string in prod where Next redacts it) plus Try again /
+  Go back. Without this, any future unexpected throw during an RSC
+  render or server action would flip users to a blank 500 page.
+- `apps/web/app/(platform)/dashboard/modules/error.tsx` (new) —
+  segment-level error boundary. Preserves the dashboard sidebar
+  chrome, links "Back to modules". Next picks the closest ancestor
+  boundary, so this takes precedence inside `/dashboard/modules/*`
+  while the root `error.tsx` covers everything else.
+
+Why the user-first guard *and* the error boundary: the gated
+button means the deprecated/hidden path is unreachable in normal
+UI flow, but a stale page, a curl'd mutation, or a concurrent
+admin flip can still race into a BAD_REQUEST — the boundary keeps
+that from crashing the page.
+
 ## Decisions made
 
 (Kept from the plan.)

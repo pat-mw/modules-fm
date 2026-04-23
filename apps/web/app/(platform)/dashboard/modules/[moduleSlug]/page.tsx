@@ -38,8 +38,12 @@ export default async function DashboardModuleDetail({
   const scoped = new Headers(incoming);
   scoped.set('x-tenant-id', first.tenant.id);
   const caller = await createServerCaller(scoped);
-  const enabledRows = await caller.tenantModules.list();
+  const [enabledRows, catalogRows] = await Promise.all([
+    caller.tenantModules.list(),
+    caller.tenantModules.catalog(),
+  ]);
   const enabled = enabledRows.some((r) => r.moduleSlug === moduleSlug);
+  const catalogStatus = catalogRows.find((r) => r.slug === moduleSlug)?.status;
 
   const Manager = mod.dashboard?.Manager;
   const Settings = mod.dashboard?.Settings;
@@ -76,17 +80,29 @@ export default async function DashboardModuleDetail({
 
       {!enabled ? (
         <section className="border-border/60 bg-card space-y-3 rounded-lg border border-dashed p-6 text-center">
-          <p className="text-muted-foreground text-sm">
-            This module isn&apos;t enabled for your tenant yet.
-          </p>
-          <form
-            action={async () => {
-              'use server';
-              await enableModule(moduleSlug);
-            }}
-          >
-            <Button type="submit">Enable</Button>
-          </form>
+          {catalogStatus === 'active' ? (
+            <>
+              <p className="text-muted-foreground text-sm">
+                This module isn&apos;t enabled for your tenant yet.
+              </p>
+              <form
+                action={async () => {
+                  'use server';
+                  await enableModule(moduleSlug);
+                }}
+              >
+                <Button type="submit">Enable</Button>
+              </form>
+            </>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              {catalogStatus === 'deprecated'
+                ? 'This module has been deprecated by the platform and can\u2019t be newly enabled.'
+                : catalogStatus === 'hidden'
+                  ? 'This module is hidden and can\u2019t be enabled right now.'
+                  : 'This module isn\u2019t available yet — the platform catalog hasn\u2019t been synced.'}
+            </p>
+          )}
         </section>
       ) : (
         <>
