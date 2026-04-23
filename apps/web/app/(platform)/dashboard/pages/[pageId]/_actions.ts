@@ -150,6 +150,95 @@ export async function updatePageMeta(input: {
   }
 }
 
+export type CommitBlock = {
+  id: string;
+  moduleSlug: string;
+  blockSlug: string;
+  moduleVersion?: number;
+  position: number;
+  config: Record<string, unknown>;
+};
+
+export type CommitPageDraftPage = {
+  id: string;
+  slug: string;
+  title: string;
+  status: 'draft' | 'published';
+  publishedAt: string | null;
+  updatedAt: string;
+};
+
+export type CommitPageDraftResult =
+  | { ok: true; page: CommitPageDraftPage; blocks: BlockRow[] }
+  | { ok: false; error: string };
+
+/**
+ * Flush the builder's local-first draft to the server in one
+ * transaction. Validates every block's config through MODULE_REGISTRY
+ * at the app boundary (same rule as `createBlock` / `updateBlock`;
+ * oRPC can't import the module registry without reversing the dep
+ * graph) before forwarding to `pages.commit`.
+ *
+ * On success, `revalidatePath` kicks the pages list + builder route so
+ * their server-side caches reflect the new canonical state.
+ */
+export async function commitPageDraft(input: {
+  pageId: string;
+  page: { title: string; slug: string; seo?: unknown };
+  blocks: CommitBlock[];
+}): Promise<CommitPageDraftResult> {
+  const validatedBlocks = input.blocks.map((b) => ({
+    ...b,
+    config: validateBlockConfig(b.moduleSlug, b.blockSlug, b.config),
+  }));
+  const caller = await callerForTenant();
+  try {
+    const result = await caller.pages.commit({
+      pageId: input.pageId,
+      page: {
+        title: input.page.title,
+        slug: input.page.slug,
+        seo:
+          input.page.seo === undefined
+            ? undefined
+            : (input.page.seo as Record<string, unknown> | null),
+      },
+      blocks: validatedBlocks,
+    });
+    revalidatePath(`/dashboard/pages/${input.pageId}`);
+    revalidatePath('/dashboard/pages');
+    return {
+      ok: true,
+      page: {
+        id: result.page.id,
+        slug: result.page.slug,
+        title: result.page.title,
+        status: result.page.status,
+        publishedAt: result.page.publishedAt
+          ? result.page.publishedAt.toISOString()
+          : null,
+        updatedAt: result.page.updatedAt.toISOString(),
+      },
+      blocks: result.blocks.map((b) => ({
+        id: b.id,
+        pageId: b.pageId,
+        moduleSlug: b.moduleSlug,
+        blockSlug: b.blockSlug,
+        moduleVersion: b.moduleVersion,
+        position: b.position,
+        config: b.config as Record<string, unknown>,
+        createdAt: b.createdAt,
+        updatedAt: b.updatedAt,
+      })),
+    };
+  } catch (err) {
+    if (err instanceof ORPCError) {
+      return { ok: false, error: err.message };
+    }
+    throw err;
+  }
+}
+
 export async function publishPage(pageId: string): Promise<void> {
   const caller = await callerForTenant();
   await caller.pages.publish({ pageId });

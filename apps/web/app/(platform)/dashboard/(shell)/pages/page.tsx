@@ -14,6 +14,7 @@ import {
 } from '@modules-fm/ui/components/table';
 
 import { CreatePageDialog } from './_components/create-page-dialog';
+import { DirtyPill } from './_components/dirty-pill';
 import { formatRelativeTime } from './_components/relative-time';
 import { PageStatusPill } from './_components/status-pill';
 
@@ -132,9 +133,10 @@ export default async function DashboardPagesList() {
                   <TableCell>
                     <Link
                       href={`/dashboard/pages/${row.id}`}
-                      className="block py-1"
+                      className="flex items-center gap-2 py-1"
                     >
                       <PageStatusPill status={row.status} />
+                      <DirtyPill pageId={row.id} />
                     </Link>
                   </TableCell>
                   <TableCell className="pr-4">

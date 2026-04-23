@@ -19,7 +19,6 @@ import { Label } from '@modules-fm/ui/components/label';
 import {
   deletePageFromBuilder,
   unpublishPage,
-  updatePageMeta,
 } from '../_actions';
 import { useBuilder } from './builder-context';
 
@@ -29,13 +28,17 @@ import { useBuilder } from './builder-context';
  * stays block-scoped per plan §8; top bar focuses on navigation +
  * publish state.
  *
- * Title / slug edits write immediately (not debounced) because the
- * dialog is modal — the user sees "Save" and expects a hard commit.
- * The builder's live-typed title/slug flows through context and is
- * visually reflected the moment the dialog closes.
+ * Title / slug edits write to the **local draft** (not the server)
+ * via `useBuilder().updatePageMeta`. The dialog's "Save" button
+ * closes the modal — the real flush to the server is either the
+ * top-bar primary action or the floating dirty banner's Save. This
+ * keeps the single local-first-then-commit seam.
+ *
+ * Unpublish / delete still call their server actions directly —
+ * they're status / lifecycle transitions, not draft edits.
  */
 export function PageSettingsDialog() {
-  const { state, setPageStatus } = useBuilder();
+  const { state, setPageStatus, updatePageMeta } = useBuilder();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(state.page.title);
   const [slug, setSlug] = useState(state.page.slug);
@@ -54,14 +57,17 @@ export function PageSettingsDialog() {
   const onSave = () => {
     setError(null);
     startTransition(async () => {
-      const result = await updatePageMeta({
-        pageId: state.page.id,
-        title: title.trim() !== state.page.title ? title.trim() : undefined,
-        slug: slug.trim() !== state.page.slug ? slug.trim() : undefined,
-      });
+      const nextTitle = title.trim();
+      const nextSlug = slug.trim();
+      const patch: { title?: string; slug?: string } = {};
+      if (nextTitle !== state.page.title) patch.title = nextTitle;
+      if (nextSlug !== state.page.slug) patch.slug = nextSlug;
+      if (Object.keys(patch).length === 0) {
+        setOpen(false);
+        return;
+      }
+      const result = await updatePageMeta(patch);
       if (result.ok) {
-        // No context dispatch needed — the parent route revalidates
-        // and the builder re-renders with the fresh server state.
         setOpen(false);
       } else {
         setError(result.error);

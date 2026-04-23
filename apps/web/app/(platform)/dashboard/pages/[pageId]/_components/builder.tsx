@@ -2,6 +2,8 @@
 
 import { BuilderProvider } from './builder-context';
 import { Canvas } from './canvas';
+import { ConflictPrompt } from './conflict-prompt';
+import { DirtyBanner } from './dirty-banner';
 import { Inspector } from './inspector';
 import { Palette } from './palette';
 import { TopBar } from './top-bar';
@@ -31,6 +33,8 @@ export function Builder({
         <Canvas host={host} tenant={tenant} />
         <Inspector />
       </div>
+      <DirtyBanner />
+      <ConflictPrompt />
     </BuilderProvider>
   );
 }

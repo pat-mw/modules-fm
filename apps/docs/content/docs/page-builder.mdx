@@ -211,84 +211,108 @@ after a rename doesn't force the artist to re-type the title.
 
 ---
 
-## 5. Known gap — draft/publish for published pages
+## 5. Local-first drafts
 
-**This is a known limitation, intentionally shipped.** The slice
-plan calls it out explicitly and the follow-up will close it.
+The builder is **local-first**. Every block / page-meta mutation
+writes to a TanStack DB collection persisted in `localStorage`, not
+the server. An explicit **Save** button flushes the local state to
+the server in a single transactional oRPC call. See
+[TanStack DB collections](/docs/tanstack-db-collections) for the
+general pattern.
 
-**What works today:**
+**What the artist sees:**
 
-- A newly-created page is `draft` and stays `draft` until the
-  artist explicitly clicks **Publish**.
-- Draft pages return 404 on the tenant's public URL.
-- Blocks on a draft page can be added, edited, reordered, and
-  deleted freely; none of that promotes the page to published.
-- Unpublishing (via the page settings dialog) flips the status
-  back to `draft` and immediately hides the page from the live
-  URL.
+- Typing in the inspector, dragging blocks, renaming the page, or
+  dropping a new block from the palette produces instant feedback
+  on the canvas. No spinner, no debounce bar, no network activity.
+- A **floating pill at the bottom of the screen** appears the
+  moment the local draft diverges from the last-synced server
+  state: *"You have unsaved local changes."* with **Save** and
+  **Discard** buttons. It hides automatically once the state is
+  in sync.
+- The top-bar primary action adapts to the same dirty signal:
+    - `draft` + anything → **Publish** (flushes draft + promotes
+      to published in one click).
+    - `published` + clean → **Published** (disabled, check icon).
+    - `published` + dirty → **Update live** (flushes draft only;
+      status unchanged).
+- The public tenant URL keeps rendering the last-committed state
+  until the artist clicks Save (or Publish). Live audiences don't
+  see mid-edit drafts.
 
-**What's deliberately missing:**
+**Cross-device / cross-tab:**
 
-- **Block edits on an already-published page persist live
-  immediately.** There's no separate draft buffer for block
-  contents. When an artist edits the headline on a published
-  hero, the ~500ms debounce fires and the live site reflects the
-  new headline on the next request. The top-bar "Update live"
-  state flickers briefly during the save and then returns to
-  "Published" — honest about what actually happened.
+- **Cross-tab** is free from the localStorage collection — two
+  tabs on the same page see each other's edits instantly via the
+  `storage` event.
+- **Cross-device** conflicts surface as a mount-time prompt: if a
+  different session saved since this tab's last sync, the artist
+  is asked to **Keep local** (draft stays, Save will overwrite
+  the newer server state) or **Discard local** (draft snaps back
+  to the server snapshot). No automatic merge; out of scope for
+  MVP.
 
-**Why it's parked:** implementing proper draft/publish for blocks
-requires a schema change. The slice plan sketches three options:
+**Collection shape** — one row per `pageId`:
 
-1. **Per-block `publishedConfig` column** — smallest delta; doesn't
-   stage adds/removes/reorders.
-2. **Paired `page_block_drafts` table** (recommended) — full
-   draft-on-add/remove/reorder; preserves the normalised shape
-   that `moduleVersion`, `position`, and future block-attached
-   features rely on.
-3. **Page-level `page_revisions` snapshot** — adds revision
-   history as a side effect but diverges from the normalised
-   schema.
+```ts
+type PageBuilderDraftRow = {
+  pageId: string;
+  draft:   { page: PageMeta; blocks: BuilderBlock[] };  // the UI reads this
+  synced:  { page: PageMeta; blocks: BuilderBlock[] };  // last-synced canonical
+  isDirty: boolean;                                      // flipped by mutations
+};
+```
 
-The page builder's seam points are already wired so the follow-up
-is purely additive — no UI rewrite:
+`isDirty` is an **explicit flag** on the row, not a derived
+deep-equal. Mutations set it true; Save / Discard / fresh-seed
+clear it. This keeps the hook cheap on every keystroke even for
+dense pages. Trade: an edit-then-unedit doesn't auto-clear — Save
+becomes a near-no-op and Discard still snaps back cleanly.
 
-- All block writes funnel through `pageBlocks.create / update /
-  remove / reorder`. Switching those four handlers to write to a
-  draft side changes storage semantics in one place.
-- Publish/unpublish funnel through `pages.publish / unpublish` —
-  these become the promote-drafts-to-canonical atomic points.
-- The tenant renderer reads `getPageWithBlocks` in one place;
-  swapping it to read the published view is a single-query
-  change.
-- The top-bar action machine already has the four states — the
-  "Update live" path will simply start lighting up whenever
-  drafts diverge from published, instead of only during saves.
+**Seam points on the code side:**
 
-See the slice plan
-(`scratchpads/mvp-surfaces/update_06.md` §11) for the full
-follow-up design.
+- `apps/web/collections/page-builder-draft.ts` — the collection
+  factory.
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/builder-context.tsx`
+  — `BuilderProvider` reads `draft` via a `subscribeChanges`
+  subscription and writes via `collection.update(pageId, recipe)`.
+- `pages.commit` oRPC procedure + `commitPageDraft` server action
+  — the single write path for flushing a draft. Per-field
+  procedures (`pageBlocks.create / update / remove / reorder`,
+  `pages.update`) stay in place for seed / admin paths.
+- `publishPage` / `unpublishPage` server actions stay as separate
+  status transitions; the top-bar Publish action flushes local
+  first when dirty, then promotes.
+
+**Trade-offs:**
+
+- If multiple artists edit the same page on different devices
+  without saving between sessions, the second save overwrites
+  the first. MVP policy.
+- Schema evolution on `PageMeta` / `BuilderBlock` needs migration
+  thinking: a stale localStorage row could fail Zod validation
+  on load. The current collection's `schema` option rejects bad
+  rows; a future migration path could transform them instead.
+- `localStorage` quota is not a concern at page-JSON sizes (~KB
+  each). No eviction implemented.
 
 ---
 
 ## 6. Preview route — planned follow-up
 
-Also planned for a follow-up, tied to the draft/publish work:
+Still planned as a separate slice:
 
 - **Route:** `/dashboard/pages/[pageId]/preview`
-- **Purpose:** show what the full page will look like once
-  published, regardless of whether the latest edits are live.
-  Renders the block list via each block's `Render` with the draft
+- **Purpose:** show the exact layout a Save would produce on the
+  public site, without actually flushing the draft. Renders the
+  block list via each block's `Render` with the **local-draft**
   content — no sidebars, no palette, no inspector, no editing
-  affordances.
+  affordances. Complements the top-bar **Open live** link, which
+  always shows the **published** state.
 - **Top bar:** same 42px strip pattern as the builder, but with
   `Previewing: {page title}` in the centre and a **Back to editor**
   button on the right.
 - **Access gate:** inherits the builder's auth gate.
-
-Until this ships, artists can validate a page's layout by opening
-the live URL in a new tab via the top-bar **Open live** link — that
-shows the **published** state only.
 
 ---
 
