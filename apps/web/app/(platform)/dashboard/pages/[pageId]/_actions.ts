@@ -1,43 +1,25 @@
 'use server';
 
-import { headers as nextHeaders } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
-import { requireUser } from '@modules-fm/auth/server';
 import { ORPCError } from '@modules-fm/orpc';
-import { createServerCaller } from '@modules-fm/orpc/client/server';
+import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
 import { getModule } from '@modules-fm/modules/registry';
 
 /**
  * Server actions for the page builder.
  *
- * Each action follows the established tenant-header pattern from
- * `domains/_actions.ts` — re-resolve the signed-in user's primary
- * tenant per call (single-tenant convention from bootstrap update_17)
- * and hand a tenant-scoped oRPC caller to the action body.
+ * Each action uses the shared `callerForTenant` helper from
+ * `@modules-fm/orpc/caller-helpers` (single-tenant convention from
+ * bootstrap update_17). When a tenant-switcher lands, that one helper
+ * changes and every action here picks it up.
  *
  * Block `config` is validated against the MODULE_REGISTRY schema HERE
  * (the app layer has registry access; orpc doesn't — see the comment
  * in `packages/orpc/src/routers/pageBlocks.ts`). Invalid configs fail
  * before they ever reach the DB.
  */
-
-async function callerForTenant() {
-  await requireUser('/login');
-  const incoming = await nextHeaders();
-  const pre = await createServerCaller(incoming);
-  const rows = await pre.tenants.listMine();
-  const first = rows[0];
-  if (!first) {
-    throw new Error(
-      'No tenant found for signed-in user. Seed a tenant or add a `tenant_members` row.',
-    );
-  }
-  const outgoing = new Headers(incoming);
-  outgoing.set('x-tenant-id', first.tenant.id);
-  return createServerCaller(outgoing);
-}
 
 /**
  * Validate a block's config against its `MODULE_REGISTRY` Zod schema

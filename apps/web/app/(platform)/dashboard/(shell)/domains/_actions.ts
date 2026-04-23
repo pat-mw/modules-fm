@@ -1,48 +1,17 @@
 'use server';
 
-import { headers as nextHeaders } from 'next/headers';
-
-import { requireUser } from '@modules-fm/auth/server';
 import type { BlockStatusResponse } from '@modules-fm/domains';
-import { createServerCaller } from '@modules-fm/orpc/client/server';
+import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
 
 /**
  * Server actions consumed by the Vercel Platforms blocks on
  * `/dashboard/domains`. Each resolves the logged-in user's primary
- * tenant (first-and-only tenant in the current bootstrap state), then
- * invokes the matching `domains.*` oRPC procedure with an
- * `x-tenant-id`-augmented Headers object.
- *
- * Single-tenant for now — matches the current dashboard scope. Once
- * multi-tenant tenant-switcher UI lands, `resolveActiveTenantId` grows
- * into a cookie/URL-param read (same contract, different source).
+ * tenant via the shared `callerForTenant` helper (single-tenant
+ * convention from bootstrap update_17) and invokes the matching
+ * `domains.*` oRPC procedure. When a tenant-switcher lands, the
+ * helper swaps its tenant source (cookie / URL param / explicit pick)
+ * and every action here picks it up.
  */
-
-async function buildTenantHeaders(): Promise<Headers> {
-  // The block calls these actions without tenant context in scope. Re-resolve
-  // the user's primary tenant per invocation; the overhead is a single
-  // `tenant_members` lookup and avoids stashing tenant state in a cookie
-  // before the tenant-switcher UI exists.
-  await requireUser('/login');
-  const incoming = await nextHeaders();
-  const caller = await createServerCaller(incoming);
-  const rows = await caller.tenants.listMine();
-  const first = rows[0];
-  if (!first) {
-    throw new Error(
-      'No tenant found for signed-in user. Seed a tenant or add a `tenant_members` row.',
-    );
-  }
-  // Clone and set x-tenant-id so tenantProcedure's middleware picks it up.
-  const outgoing = new Headers(incoming);
-  outgoing.set('x-tenant-id', first.tenant.id);
-  return outgoing;
-}
-
-async function callerForTenant() {
-  const h = await buildTenantHeaders();
-  return createServerCaller(h);
-}
 
 /** Add a custom domain. Called by the `<CustomDomain />` block on Save. */
 export async function addDomain(domain: string): Promise<void> {
