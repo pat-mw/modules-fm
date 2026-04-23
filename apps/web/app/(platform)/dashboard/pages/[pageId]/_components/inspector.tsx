@@ -2,7 +2,10 @@
 
 import { MousePointerSquareDashed, Trash2 } from 'lucide-react';
 
+import { EditorOrpcProvider } from '@modules-fm/module-kit/editor-context';
 import { getModule } from '@modules-fm/modules/registry';
+
+import { client as orpcClient } from '../../../../../orpc';
 
 import { useBuilder } from './builder-context';
 
@@ -70,12 +73,14 @@ export function Inspector() {
 
       <div className="flex-1 overflow-y-auto">
         {def ? (
-          <def.Editor
-            config={def.schema.parse(block.config)}
-            onChange={(next) =>
-              updateBlockConfig(block.id, next as Record<string, unknown>)
-            }
-          />
+          <EditorOrpcProvider client={orpcClient}>
+            <def.Editor
+              config={def.schema.parse(block.config)}
+              onChange={(next) =>
+                updateBlockConfig(block.id, next as Record<string, unknown>)
+              }
+            />
+          </EditorOrpcProvider>
         ) : (
           <p className="text-muted-foreground p-4 text-sm">
             This block&apos;s module isn&apos;t available in the current
