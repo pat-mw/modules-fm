@@ -24,6 +24,7 @@ import { adminRouter } from './routers/admin';
 import { assetsRouter } from './routers/assets';
 import { authRouter } from './routers/auth';
 import { domainsRouter } from './routers/domains';
+import { editorRouter } from './routers/editor';
 import { healthRouter } from './routers/health';
 import { membersRouter } from './routers/members';
 import { pageBlocksRouter } from './routers/pageBlocks';
@@ -42,6 +43,7 @@ export const coreRouter = {
   domains: domainsRouter,
   assets: assetsRouter,
   admin: adminRouter,
+  editor: editorRouter,
 };
 
 export type CoreRouter = typeof coreRouter;
