@@ -18,11 +18,14 @@
  */
 
 import { z } from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
 import {
   customDomains,
+  modules,
+  pageBlocks,
   pageStatus,
   pages,
+  tenantModules,
 } from '@modules-fm/db/schema/core';
 import { getPageWithBlocks } from '@modules-fm/db/queries';
 import {
@@ -236,6 +239,253 @@ export const pagesRouter = {
       }
 
       return updated;
+    }),
+
+  /**
+   * Single-transaction commit of the builder's local draft: updates
+   * the page row (title / slug / seo) AND replaces the page's blocks
+   * in one shot. The builder's local-first collection uses this as
+   * its only write path — the per-field procedures (`pageBlocks.*`,
+   * `pages.update`) stay for seed/admin callers but are no longer
+   * invoked from the builder.
+   *
+   * Block handling is upsert-by-id + delete-missing:
+   *   - Incoming block ids that exist on the page → update position
+   *     + config (moduleSlug/blockSlug/moduleVersion are immutable).
+   *   - Incoming block ids that DON'T exist → insert; moduleVersion
+   *     is resolved server-side from tenant pin or catalog default
+   *     (matches `pageBlocks.create`).
+   *   - Existing block ids NOT in the incoming list → delete.
+   *
+   * Config validation is NOT done here — the `@modules-fm/modules`
+   * Zod schemas can't be imported (dep direction). The app-layer
+   * server action that calls this procedure parses each block's
+   * config through MODULE_REGISTRY before forwarding.
+   *
+   * Status and publishedAt are NEVER touched — publish / unpublish
+   * are separate status transitions (user decision on the open
+   * question "Save ⇒ Publish?"; answer: no).
+   */
+  commit: tenantProcedure
+    .input(
+      z.object({
+        pageId: z.string().uuid(),
+        page: z.object({
+          title: z.string().min(1).max(200),
+          slug: z.string().min(1).max(80),
+          seo: z.record(z.unknown()).nullable().optional(),
+        }),
+        blocks: z.array(
+          z.object({
+            id: z.string().uuid(),
+            moduleSlug: z.string().min(1),
+            blockSlug: z.string().min(1),
+            moduleVersion: z.number().int().positive().optional(),
+            position: z.number().int().nonnegative(),
+            config: z.record(z.unknown()),
+          }),
+        ),
+      }),
+    )
+    .handler(async ({ context, input }) => {
+      const [current] = await context.db
+        .select()
+        .from(pages)
+        .where(
+          and(
+            eq(pages.id, input.pageId),
+            eq(pages.tenantId, context.tenant.id),
+          ),
+        )
+        .limit(1);
+      if (!current) throw notFound('Page not found in this tenant');
+
+      const slugChanged = input.page.slug !== current.slug;
+      if (slugChanged) {
+        assertSlugAllowed(input.page.slug);
+        const [collision] = await context.db
+          .select({ id: pages.id })
+          .from(pages)
+          .where(
+            and(
+              eq(pages.tenantId, context.tenant.id),
+              eq(pages.slug, input.page.slug),
+            ),
+          )
+          .limit(1);
+        if (collision && collision.id !== input.pageId) {
+          throw conflict(
+            `A page with slug "${input.page.slug}" already exists`,
+          );
+        }
+      }
+
+      // Resolve moduleVersions for any new blocks (ids not yet in DB).
+      // Matches `pageBlocks.create`: pin wins over catalog. Group
+      // lookups by moduleSlug to avoid N queries.
+      const existingRows = await context.db
+        .select({ id: pageBlocks.id })
+        .from(pageBlocks)
+        .where(eq(pageBlocks.pageId, input.pageId));
+      const existingIds = new Set(existingRows.map((r) => r.id));
+      const newBlocks = input.blocks.filter((b) => !existingIds.has(b.id));
+      const newModuleSlugs = Array.from(
+        new Set(newBlocks.map((b) => b.moduleSlug)),
+      );
+
+      const versionBySlug = new Map<string, number>();
+      if (newModuleSlugs.length > 0) {
+        const [catalogRows, pinRows] = await Promise.all([
+          context.db
+            .select({
+              slug: modules.slug,
+              version: modules.version,
+              blockSchemas: modules.blockSchemas,
+            })
+            .from(modules)
+            .where(inArray(modules.slug, newModuleSlugs)),
+          context.db
+            .select({
+              moduleSlug: tenantModules.moduleSlug,
+              pinnedVersion: tenantModules.pinnedVersion,
+            })
+            .from(tenantModules)
+            .where(
+              and(
+                eq(tenantModules.tenantId, context.tenant.id),
+                inArray(tenantModules.moduleSlug, newModuleSlugs),
+              ),
+            ),
+        ]);
+
+        const catalogBySlug = new Map(
+          catalogRows.map((r) => [r.slug, r] as const),
+        );
+        const pinBySlug = new Map(
+          pinRows.map((r) => [r.moduleSlug, r.pinnedVersion] as const),
+        );
+
+        for (const b of newBlocks) {
+          const catalog = catalogBySlug.get(b.moduleSlug);
+          if (!catalog) {
+            throw notFound(`Module "${b.moduleSlug}" not found`);
+          }
+          if (
+            !catalog.blockSchemas ||
+            typeof catalog.blockSchemas !== 'object' ||
+            !(b.blockSlug in catalog.blockSchemas)
+          ) {
+            throw badRequest(
+              `Module "${b.moduleSlug}" has no block "${b.blockSlug}"`,
+            );
+          }
+          versionBySlug.set(
+            b.moduleSlug,
+            pinBySlug.get(b.moduleSlug) ?? catalog.version,
+          );
+        }
+      }
+
+      await context.db.transaction(async (tx) => {
+        // Update the page row. Touch updatedAt; leave status /
+        // publishedAt alone.
+        const patch: Partial<typeof pages.$inferInsert> = {
+          updatedAt: new Date(),
+          title: input.page.title,
+        };
+        if (slugChanged) patch.slug = input.page.slug;
+        if (input.page.seo !== undefined) {
+          patch.seo = input.page.seo === null ? null : input.page.seo;
+        }
+        await tx.update(pages).set(patch).where(eq(pages.id, input.pageId));
+
+        // Delete blocks not in incoming list.
+        const incomingIds = input.blocks.map((b) => b.id);
+        if (incomingIds.length === 0) {
+          await tx.delete(pageBlocks).where(eq(pageBlocks.pageId, input.pageId));
+        } else {
+          await tx
+            .delete(pageBlocks)
+            .where(
+              and(
+                eq(pageBlocks.pageId, input.pageId),
+                notInArray(pageBlocks.id, incomingIds),
+              ),
+            );
+        }
+
+        // Two-phase shuffle on positions to keep potential
+        // UNIQUE(page_id, position) safe even across upsert + update
+        // interleaving. First bump everything to temp positions, then
+        // set the real ones on upsert.
+        if (existingIds.size > 0) {
+          await tx
+            .update(pageBlocks)
+            .set({ position: 1_000_000 })
+            .where(eq(pageBlocks.pageId, input.pageId));
+        }
+
+        // Upsert-by-id. For each incoming block, insert if new,
+        // update if existing.
+        for (const b of input.blocks) {
+          if (existingIds.has(b.id)) {
+            await tx
+              .update(pageBlocks)
+              .set({
+                position: b.position,
+                config: b.config,
+                updatedAt: new Date(),
+              })
+              .where(eq(pageBlocks.id, b.id));
+          } else {
+            const version =
+              b.moduleVersion ?? versionBySlug.get(b.moduleSlug);
+            if (typeof version !== 'number') {
+              throw new Error(
+                `Could not resolve moduleVersion for ${b.moduleSlug}/${b.blockSlug}`,
+              );
+            }
+            await tx.insert(pageBlocks).values({
+              id: b.id,
+              pageId: input.pageId,
+              moduleSlug: b.moduleSlug,
+              blockSlug: b.blockSlug,
+              moduleVersion: version,
+              position: b.position,
+              config: b.config,
+            });
+          }
+        }
+      });
+
+      // Invalidate: slug change busts every host, and a published
+      // page always busts the tenant tag. Same pattern as publish.
+      if (slugChanged) {
+        const hosts = await listTenantHosts(context.db, context.tenant);
+        hosts.forEach(invalidateTenantByHost);
+      }
+      if (current.status === 'published') {
+        invalidateTenantById(context.tenant.id);
+        if (current.slug === 'home' || input.page.slug === 'home') {
+          const hosts = await listTenantHosts(context.db, context.tenant);
+          hosts.forEach(invalidateTenantByHost);
+        }
+      }
+
+      const [updatedPage] = await context.db
+        .select()
+        .from(pages)
+        .where(eq(pages.id, input.pageId))
+        .limit(1);
+      if (!updatedPage) throw new Error('Failed to reload page after commit');
+
+      const committedBlocks = await context.db
+        .select()
+        .from(pageBlocks)
+        .where(eq(pageBlocks.pageId, input.pageId))
+        .orderBy(asc(pageBlocks.position));
+
+      return { page: updatedPage, blocks: committedBlocks };
     }),
 
   /**
