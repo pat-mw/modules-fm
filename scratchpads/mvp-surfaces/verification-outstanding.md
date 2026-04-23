@@ -31,6 +31,77 @@ The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
 
 ---
 
+## PR #22 — slice F: `links` module + `link-tree` block
+
+Branch: `mvp-surfaces/update-07-links` →
+`mvp-surfaces/update-06-page-builder`. Stacked on #21; merge #18, #19,
+#20, #21 first.
+
+Scratchpad: `scratchpads/mvp-surfaces/update_07.md`.
+
+File-level checks run in-session:
+
+- [x] `pnpm typecheck` 11/11 green.
+- [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`.
+- [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`.
+- [x] `pnpm modules:sync` — logs `✓ 2 modules` (`hero@v1`, `links@v1`),
+      no diff to `mount-paths.ts` or `apps/web/vercel.json`.
+
+Outstanding (needs local env):
+
+- [x] `pnpm db:seed` — dev user + demo tenant + hero block. Slice F
+      does not touch seed behavior.
+- [x] `/dashboard/pages` → open Home. Palette BLOCKS tab shows **two**
+      module groups: `Hero` (1 block) and `Links` (1 block).
+- [x] `Links` block starts disabled in the palette (demo tenant only
+      has `hero` enabled); "Enable Links to use this block" title
+      appears on hover. Inline **Enable** action flips it on.
+- [x] Click `Links` block → link-tree added to canvas, rendering empty-
+      state section (no items, no heading).
+- [x] Select the block → Inspector shows LinkTree Editor: Heading
+      input, empty-state "No links yet — add one below.", Add link
+      button, `0 / 20` counter.
+- [x] Fill heading + add 3 items with label/URL. Counter tracks
+      `1 / 20 → 3 / 20`. Canvas reflects changes after ~500ms debounce.
+- [x] `curl demo.localhost:3000/` → hero HTML plus link-tree section
+      with correct `<h2>` + 3 `<a>` anchors, all with
+      `target="_blank" rel="noopener noreferrer"`.
+- [x] Malformed URL test: change one item's URL to `not-a-url` →
+      canvas renders a plain-text `<span>` row for that item instead
+      of a broken `<a>`. No crash. Other items unaffected.
+- [x] Remove an item via trash button → inspector + canvas + `curl`
+      all reflect the deletion.
+- [x] 20-cap: click Add link until disabled at 20 rows, counter
+      `20 / 20`.
+- [x] No console errors throughout the flow.
+- [ ] **Drag-reorder** (manual) — drag-grip-and-drop a row up or down
+      inside the inspector's item list. Order change persists within
+      debounce, canvas reflects new order, `curl` returns the new
+      order. **Not programmatically verified in-session** — dnd-kit's
+      PointerSensor is hard to simulate via preview_eval without real
+      pointer events. The `handleDragEnd` → `arrayMove` → `patch`
+      path is structurally identical to the verified remove path, so
+      confidence is high but a live drag in PR review is worth
+      doing.
+- [ ] CI: Vercel preview on PR #22 builds green; `Check mount-paths
+      drift` and `Check vercel.json drift` both pass.
+      *(Not verified locally — CI only.)*
+
+Known limitations (not bugs):
+
+- Drag-to-reorder inside the LinkTree editor is client-only; there's
+  no server-side `reorderItems` procedure. Reorder is persisted via
+  `updateBlock`'s debounced full-config write, same as label/URL
+  edits. This is fine for arrays ≤ 20 items but would need a
+  targeted patch procedure at larger sizes.
+- The Editor uses shadcn primitives (`Button`, `Input`, `Label`)
+  while the hero Editor uses raw HTML + Tailwind. The hero Editor's
+  own comment anticipates migrating to shadcn once the real builder
+  lands — that migration is a separate cleanup, not a slice F
+  regression.
+
+---
+
 ## PR #18 — slice B: `/dashboard/modules` UI + tenantModules mutations
 
 Branch: `mvp-surfaces/update-03-modules-ui` → `main`.
