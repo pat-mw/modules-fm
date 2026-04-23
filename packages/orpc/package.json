@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./caller-helpers": "./src/caller-helpers.ts",
     "./context": "./src/context.ts",
     "./procedures": "./src/procedures.ts",
     "./router-core": "./src/router-core.ts",

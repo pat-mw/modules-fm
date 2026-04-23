@@ -13,42 +13,20 @@
  *
  * Editor components run inside the browser bundle, not a server action,
  * so the caller can't easily set `x-tenant-id` the way the dashboard's
- * server actions can (they read `tenant_members` during server-action
- * execution to set the header on the forwarded call). Rather than
- * plumbing a tenant id through the builder's React context down to
- * every Editor, this router resolves the caller's tenant from
- * `tenant_members` on every call — matching the
- * "single-tenant server-action convention" from bootstrap/update_17.
- *
- * When a tenant-switcher lands, this helper lifts into
- * `@modules-fm/tenant/resolve-caller` (or similar) and both this
- * router and the server-action callerForTenant() helper use it.
- * Until then, both forms read the same `tenants.listMine()` →
- * "take the first row" convention.
+ * server actions can. Rather than plumbing a tenant id through the
+ * builder's React context down to every Editor, this router resolves
+ * the caller's tenant from `tenant_members` on every call — matching
+ * the "single-tenant server-action convention" from bootstrap/update_17
+ * via the shared `resolveCallerTenantId` helper in
+ * `@modules-fm/orpc/caller-helpers`.
  */
 
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
-import { pages, tenantMembers } from '@modules-fm/db/schema/core';
+import { pages } from '@modules-fm/db/schema/core';
 
-import { unauthorized } from '../errors';
+import { resolveCallerTenantId } from '../caller-helpers';
 import { authedProcedure } from '../procedures';
-
-async function resolveCallerTenantId(
-  context: { user: { id: string }; db: typeof import('@modules-fm/db').db },
-): Promise<string> {
-  const [row] = await context.db
-    .select({ tenantId: tenantMembers.tenantId })
-    .from(tenantMembers)
-    .where(eq(tenantMembers.userId, context.user.id))
-    .limit(1);
-  if (!row) {
-    throw unauthorized(
-      'Signed-in user has no tenant membership. Editor procedures require at least one tenant.',
-    );
-  }
-  return row.tenantId;
-}
 
 export const editorRouter = {
   pages: {

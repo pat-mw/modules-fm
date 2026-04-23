@@ -1,37 +1,21 @@
 'use server';
 
-import { headers as nextHeaders } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
-import { requireUser } from '@modules-fm/auth/server';
 import { ORPCError } from '@modules-fm/orpc';
-import { createServerCaller } from '@modules-fm/orpc/client/server';
+import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
 
 /**
  * Server actions for the `/dashboard/pages` list: create + delete.
  *
  * Builder-side actions (per-block mutations, publish/unpublish, etc.)
  * live in `pages/[pageId]/_actions.ts` so the two surfaces don't fight
- * over the single-tenant boilerplate + the revalidate-path targets stay
- * obvious at the call site.
+ * over shared plumbing + the revalidate-path targets stay obvious at
+ * the call site. The single-tenant convention + `x-tenant-id` plumbing
+ * lives in `@modules-fm/orpc/caller-helpers` — swap that one file when
+ * a tenant switcher lands.
  */
-
-async function callerForTenant() {
-  await requireUser('/login');
-  const incoming = await nextHeaders();
-  const pre = await createServerCaller(incoming);
-  const rows = await pre.tenants.listMine();
-  const first = rows[0];
-  if (!first) {
-    throw new Error(
-      'No tenant found for signed-in user. Seed a tenant or add a `tenant_members` row.',
-    );
-  }
-  const outgoing = new Headers(incoming);
-  outgoing.set('x-tenant-id', first.tenant.id);
-  return createServerCaller(outgoing);
-}
 
 export type CreatePageResult =
   | { ok: true; pageId: string }
