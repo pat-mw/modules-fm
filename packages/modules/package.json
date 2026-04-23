@@ -27,6 +27,7 @@
     "@modules-fm/module-kit": "workspace:*",
     "@modules-fm/orpc": "workspace:*",
     "@modules-fm/ui": "workspace:*",
+    "@tanstack/react-query": "^5.60.0",
     "drizzle-orm": "^0.38.0",
     "lucide-react": "^0.454.0",
     "nanoid": "^5.0.0",

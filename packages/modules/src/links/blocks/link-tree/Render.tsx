@@ -38,8 +38,8 @@ export function LinkTreeRender({
       ) : null}
 
       {items.map((item) => {
-        const href = safeHref(item.url);
-        if (href === null) {
+        const resolved = resolveHref(item.url);
+        if (resolved === null) {
           return (
             <span
               key={item.id}
@@ -49,12 +49,13 @@ export function LinkTreeRender({
             </span>
           );
         }
+        const isInternal = resolved.kind === 'internal';
         return (
           <a
             key={item.id}
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
+            href={resolved.href}
+            target={isInternal ? undefined : '_blank'}
+            rel={isInternal ? undefined : 'noopener noreferrer'}
             className="border-border hover:bg-muted block rounded-md border px-4 py-3 text-center font-medium transition-colors"
           >
             {item.label}
@@ -65,15 +66,28 @@ export function LinkTreeRender({
   );
 }
 
+type ResolvedHref =
+  | { kind: 'external'; href: string }
+  | { kind: 'internal'; href: string };
+
 /**
- * Returns the URL unchanged if it parses, or `null` if it doesn't.
- * Leaves the malformed-URL branch to the caller so the render can
- * degrade to a plain-text row instead of rendering a broken `<a>`.
+ * Classify an artist-entered URL:
+ *
+ * - `"/about"` (or any string starting with `/`) → same-tenant
+ *   internal path. Renders as a same-tab anchor — no `target="_blank"`
+ *   / `rel="noopener"` so navigation feels like moving inside the
+ *   site, not leaving to an external destination.
+ * - Anything `new URL(...)` parses → external absolute URL. Renders
+ *   as a new-tab anchor.
+ * - Anything else → `null`. Caller degrades to a plain-text row so
+ *   half-typed URLs persisted mid-debounce don't produce broken
+ *   anchors.
  */
-function safeHref(url: string): string | null {
+function resolveHref(url: string): ResolvedHref | null {
+  if (url.startsWith('/')) return { kind: 'internal', href: url };
   try {
     new URL(url);
-    return url;
+    return { kind: 'external', href: url };
   } catch {
     return null;
   }
