@@ -46,14 +46,28 @@ export default async function DashboardModules() {
   const scoped = new Headers(incoming);
   scoped.set('x-tenant-id', first.tenant.id);
   const caller = await createServerCaller(scoped);
-  const enabledRows = await caller.tenantModules.list();
+  const [enabledRows, catalogRows] = await Promise.all([
+    caller.tenantModules.list(),
+    caller.tenantModules.catalog(),
+  ]);
   const enabledSlugs = new Set(enabledRows.map((r) => r.moduleSlug));
+  const catalogStatusBySlug = new Map(catalogRows.map((r) => [r.slug, r.status]));
 
-  const rows = Object.entries(MODULE_REGISTRY).map(([slug, mod]) => ({
-    slug,
-    manifest: mod.manifest,
-    enabled: enabledSlugs.has(slug),
-  }));
+  // Hide `hidden` modules the tenant isn't already using; show
+  // `deprecated` without an Enable button; `active` behaves as before.
+  // `undefined` status means the module exists in code but hasn't been
+  // `pnpm modules:sync`'d into the catalog yet — treat as unavailable
+  // for enablement until sync runs.
+  const rows = Object.entries(MODULE_REGISTRY)
+    .map(([slug, mod]) => ({
+      slug,
+      manifest: mod.manifest,
+      enabled: enabledSlugs.has(slug),
+      catalogStatus: catalogStatusBySlug.get(slug),
+    }))
+    .filter(
+      (row) => row.enabled || row.catalogStatus !== 'hidden',
+    );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-8 py-10">
@@ -88,30 +102,44 @@ export default async function DashboardModules() {
             </div>
 
             <div className="flex shrink-0 flex-col items-end gap-2">
-              <form
-                action={async () => {
-                  'use server';
-                  if (row.enabled) await disableModule(row.slug);
-                  else await enableModule(row.slug);
-                }}
-              >
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant={row.enabled ? 'outline' : 'default'}
-                >
-                  {row.enabled ? 'Disable' : 'Enable'}
-                </Button>
-              </form>
               {row.enabled ? (
-                <Link
-                  href={`/dashboard/modules/${row.slug}`}
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 text-xs"
+                <>
+                  <form
+                    action={async () => {
+                      'use server';
+                      await disableModule(row.slug);
+                    }}
+                  >
+                    <Button type="submit" size="sm" variant="outline">
+                      Disable
+                    </Button>
+                  </form>
+                  <Link
+                    href={`/dashboard/modules/${row.slug}`}
+                    className="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 text-xs"
+                  >
+                    Manage
+                    <ChevronRight className="size-3" />
+                  </Link>
+                </>
+              ) : row.catalogStatus === 'active' ? (
+                <form
+                  action={async () => {
+                    'use server';
+                    await enableModule(row.slug);
+                  }}
                 >
-                  Manage
-                  <ChevronRight className="size-3" />
-                </Link>
-              ) : null}
+                  <Button type="submit" size="sm">
+                    Enable
+                  </Button>
+                </form>
+              ) : (
+                <span className="text-muted-foreground border-border/60 rounded border px-2 py-1 text-xs">
+                  {row.catalogStatus === 'deprecated'
+                    ? 'Deprecated · unavailable'
+                    : 'Unavailable'}
+                </span>
+              )}
             </div>
           </li>
         ))}

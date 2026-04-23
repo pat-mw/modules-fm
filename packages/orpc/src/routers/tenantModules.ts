@@ -60,6 +60,24 @@ async function bustTenantCaches(
 }
 
 export const tenantModulesRouter = {
+  /**
+   * All module catalog rows (status, version), regardless of whether
+   * this tenant has them enabled. Used by `/dashboard/modules` to
+   * decide which rows to render and whether the Enable button is
+   * reachable — a deprecated or hidden module can't be newly enabled
+   * (slice B's `enable` guard), so the UI hides the affordance rather
+   * than relying on the error boundary to catch the rejected mutation.
+   */
+  catalog: tenantProcedure.handler(async ({ context }) => {
+    return context.db
+      .select({
+        slug: modules.slug,
+        status: modules.status,
+        version: modules.version,
+      })
+      .from(modules);
+  }),
+
   /** All modules currently enabled for this tenant + their catalog info. */
   list: tenantProcedure.handler(async ({ context }) => {
     const rows = await context.db
