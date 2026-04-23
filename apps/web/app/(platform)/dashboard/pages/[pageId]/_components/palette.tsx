@@ -4,19 +4,70 @@ import { useMemo, useState, useTransition } from 'react';
 import { Blocks, GripVertical, Search } from 'lucide-react';
 
 import { getModule } from '@modules-fm/modules/registry';
-import { Input } from '@modules-fm/ui/components/input';
 import { cn } from '@modules-fm/ui/lib/utils';
 
 import { enableModule } from '../../../(shell)/modules/_actions';
 import { useBuilder } from './builder-context';
+import { PageOutline } from './page-outline';
 import type { PaletteEntry } from './builder-types';
 
+type Tab = 'blocks' | 'page';
+
 /**
- * Left pane per mockup 2. Grouped-by-module, searchable. Click a block
- * to append it to the canvas; disabled modules show their blocks (for
- * discovery) with an inline Enable action in the module header.
+ * Left pane. Two tabs:
+ *   - Blocks — grouped-by-module catalog of addable blocks, search
+ *     + inline Enable on disabled modules.
+ *   - Page — vertical reorderable outline of the current page's
+ *     blocks. Faster than scrolling the canvas for dense pages;
+ *     selection + reorder share reducer state with the canvas.
  */
 export function Palette({ palette }: { palette: PaletteEntry[] }) {
+  const [tab, setTab] = useState<Tab>('blocks');
+
+  return (
+    <aside className="border-border bg-card flex w-[280px] shrink-0 flex-col border-r">
+      <div className="border-border/60 flex h-[42px] shrink-0 border-b">
+        <TabButton
+          active={tab === 'blocks'}
+          onClick={() => setTab('blocks')}
+        >
+          Blocks
+        </TabButton>
+        <TabButton active={tab === 'page'} onClick={() => setTab('page')}>
+          Page
+        </TabButton>
+      </div>
+      {tab === 'blocks' ? <BlocksTab palette={palette} /> : <PageOutline />}
+    </aside>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'flex h-full flex-1 items-center justify-center px-3 text-center font-mono text-[10px] tracking-[0.2em] uppercase transition-colors',
+        active
+          ? 'text-foreground border-foreground border-b-2'
+          : 'text-muted-foreground hover:text-foreground border-b-2 border-transparent',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function BlocksTab({ palette }: { palette: PaletteEntry[] }) {
   const { state, setPaletteSearch, addBlock } = useBuilder();
   const [adding, startAdding] = useTransition();
   const [enabling, startEnabling] = useTransition();
@@ -66,12 +117,7 @@ export function Palette({ palette }: { palette: PaletteEntry[] }) {
   };
 
   return (
-    <aside className="border-border bg-card flex w-[280px] shrink-0 flex-col border-r">
-      <div className="border-border/60 flex items-center gap-2 border-b px-3 py-2.5">
-        <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
-          Blocks
-        </p>
-      </div>
+    <>
       <div className="border-border/60 border-b p-2">
         <div className="bg-background flex items-center gap-2 rounded-md border px-2 py-1">
           <Search className="text-muted-foreground size-3.5" />
@@ -153,6 +199,6 @@ export function Palette({ palette }: { palette: PaletteEntry[] }) {
           ))
         )}
       </div>
-    </aside>
+    </>
   );
 }
