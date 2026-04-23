@@ -25,7 +25,7 @@
  */
 
 import { z } from 'zod';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import {
   modules,
   pageBlocks,
@@ -120,29 +120,52 @@ export const pageBlocksRouter = {
         .limit(1);
       const moduleVersion = pinRow?.pinnedVersion ?? catalogRow.version;
 
-      let position = input.position;
-      if (typeof position !== 'number') {
-        const [last] = await context.db
-          .select({ position: pageBlocks.position })
-          .from(pageBlocks)
-          .where(eq(pageBlocks.pageId, input.pageId))
-          .orderBy(desc(pageBlocks.position))
-          .limit(1);
-        position = typeof last?.position === 'number' ? last.position + 1 : 0;
-      }
+      // When an explicit position is supplied (e.g. "duplicate
+      // immediately after the source"), atomically shift every block
+      // at that position or later up by one before inserting, so the
+      // `(pageId, position)` ordering stays dense and collision-free.
+      // With no position, insert at end.
+      const row = await context.db.transaction(async (tx) => {
+        let position: number;
+        if (typeof input.position === 'number') {
+          position = input.position;
+          await tx
+            .update(pageBlocks)
+            .set({
+              position: sql`${pageBlocks.position} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(pageBlocks.pageId, input.pageId),
+                gte(pageBlocks.position, position),
+              ),
+            );
+        } else {
+          const [last] = await tx
+            .select({ position: pageBlocks.position })
+            .from(pageBlocks)
+            .where(eq(pageBlocks.pageId, input.pageId))
+            .orderBy(desc(pageBlocks.position))
+            .limit(1);
+          position =
+            typeof last?.position === 'number' ? last.position + 1 : 0;
+        }
 
-      const [row] = await context.db
-        .insert(pageBlocks)
-        .values({
-          pageId: input.pageId,
-          moduleSlug: input.moduleSlug,
-          blockSlug: input.blockSlug,
-          moduleVersion,
-          position,
-          config: input.config,
-        })
-        .returning();
-      if (!row) throw new Error('Failed to insert block');
+        const [inserted] = await tx
+          .insert(pageBlocks)
+          .values({
+            pageId: input.pageId,
+            moduleSlug: input.moduleSlug,
+            blockSlug: input.blockSlug,
+            moduleVersion,
+            position,
+            config: input.config,
+          })
+          .returning();
+        if (!inserted) throw new Error('Failed to insert block');
+        return inserted;
+      });
 
       if (page.status === 'published') {
         invalidateTenantById(context.tenant.id);

@@ -35,6 +35,7 @@ type BuilderState = {
 type Action =
   | { type: 'SELECT_BLOCK'; id: string | null }
   | { type: 'APPEND_BLOCK'; block: BuilderBlock }
+  | { type: 'INSERT_AFTER'; afterId: string; block: BuilderBlock }
   | { type: 'REPLACE_BLOCK'; block: BuilderBlock }
   | { type: 'REMOVE_BLOCK'; id: string }
   | { type: 'REORDER_BLOCKS'; orderedIds: string[] }
@@ -55,6 +56,25 @@ function reducer(state: BuilderState, action: Action): BuilderState {
         ),
         selectedBlockId: action.block.id,
       };
+    case 'INSERT_AFTER': {
+      // Mirror the server's atomic shift: bump positions on every
+      // block after the source, then splice the new block in right
+      // after the source. Keeps client + DB state consistent without
+      // a separate reorder round-trip.
+      const srcIdx = state.blocks.findIndex((b) => b.id === action.afterId);
+      if (srcIdx === -1) {
+        return {
+          ...state,
+          blocks: [...state.blocks, action.block],
+          selectedBlockId: action.block.id,
+        };
+      }
+      const next = state.blocks.map((b, i) =>
+        i > srcIdx ? { ...b, position: b.position + 1 } : b,
+      );
+      next.splice(srcIdx + 1, 0, action.block);
+      return { ...state, blocks: next, selectedBlockId: action.block.id };
+    }
     case 'REPLACE_BLOCK':
       return {
         ...state,
@@ -228,7 +248,7 @@ export function BuilderProvider({
           config: src.config,
           position: src.position + 1,
         });
-        dispatch({ type: 'APPEND_BLOCK', block: row });
+        dispatch({ type: 'INSERT_AFTER', afterId: blockId, block: row });
         markSaveEnd();
       } catch (err) {
         markSaveEnd(err);
