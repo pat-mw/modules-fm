@@ -8,6 +8,10 @@ import { createServerSupabaseClient } from './client';
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
+export type SignUpResult =
+  | { ok: true; hasSession: boolean }
+  | { ok: false; error: string };
+
 /**
  * Sign in with email + password. On success the Supabase SDK writes the
  * auth cookies into the response; the caller is expected to `redirect`
@@ -27,24 +31,30 @@ export async function signInWithPassword(input: {
 }
 
 /**
- * Sign up with email + password. Supabase may require email confirmation
- * depending on project settings; the caller should surface a "check your
- * inbox" state rather than assuming a session is immediately available.
+ * Sign up with email + password.
+ *
+ * Supabase returns a session immediately when email confirmation is
+ * disabled (local dev). When confirmation is on (prod), `data.session`
+ * is null and the user must click the email link. We surface
+ * `hasSession` so the caller can either redirect to step 2 (`/welcome`)
+ * right away or show a "check your inbox" state. The confirmation
+ * email's callback points at `/auth/callback?next=/welcome` so the
+ * deferred path lands on step 2 too.
  */
 export async function signUpWithPassword(input: {
   email: string;
   password: string;
-}): Promise<ActionResult> {
+}): Promise<SignUpResult> {
   const supabase = await createServerSupabaseClient();
-  const { error } = await supabase.auth.signUp({
+  const { data, error } = await supabase.auth.signUp({
     email: input.email,
     password: input.password,
     options: {
-      emailRedirectTo: `${clientEnv.NEXT_PUBLIC_APP_URL}/auth/callback`,
+      emailRedirectTo: `${clientEnv.NEXT_PUBLIC_APP_URL}/auth/callback?next=/welcome`,
     },
   });
   if (error) return { ok: false, error: error.message };
-  return { ok: true };
+  return { ok: true, hasSession: data.session !== null };
 }
 
 /**

@@ -1,13 +1,23 @@
 import type { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
+import { headers as nextHeaders } from 'next/headers';
 
 import { requireSession } from '@modules-fm/auth/server';
+import { createServerCaller } from '@modules-fm/orpc/client/server';
 
 /**
- * Minimal auth gate for every `/dashboard/*` route. The sidebar chrome
- * lives one level down in `(shell)/layout.tsx` so that full-viewport
- * surfaces like the page builder (`pages/[pageId]/*`) can opt out of
- * the shell by living outside the `(shell)` route group while still
- * inheriting the auth check from here.
+ * Auth + onboarding gate for every `/dashboard/*` route. The sidebar
+ * chrome lives one level down in `(shell)/layout.tsx` so that
+ * full-viewport surfaces like the page builder (`pages/[pageId]/*`)
+ * can opt out of the shell by living outside the `(shell)` route
+ * group while still inheriting the checks from here.
+ *
+ * Two gates in order:
+ *   1. `requireSession()` — bounces to `/login` if not signed in.
+ *   2. No-tenant redirect — if the caller has a Supabase session but
+ *      never completed step 2 of signup (closed the tab, signed in
+ *      again, whatever), push them to `/welcome` so every tenant-
+ *      scoped page below can assume `myTenants[0]` exists.
  */
 export default async function DashboardLayout({
   children,
@@ -15,5 +25,10 @@ export default async function DashboardLayout({
   children: ReactNode;
 }) {
   await requireSession();
+  const caller = await createServerCaller(await nextHeaders());
+  const myTenants = await caller.tenants.listMine();
+  if (myTenants.length === 0) {
+    redirect('/welcome');
+  }
   return <>{children}</>;
 }
