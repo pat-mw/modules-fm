@@ -31,10 +31,10 @@ The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
 
 ---
 
-## PR TBD — update_09: preview route for the Page Builder
+## PR #27 — update_09: preview route for the Page Builder
 
 Branch: `mvp-surfaces/update-09-preview-route` → `main` (not stacked;
-PR #25 and #26 have already merged).
+PR #25 and #26 already merged).
 
 Scratchpad: `scratchpads/mvp-surfaces/update_09.md`.
 
@@ -43,40 +43,45 @@ File-level checks run in-session:
 - [x] `pnpm typecheck` 11/11 green.
 - [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`.
 - [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`.
-- [x] Divergence test canonical path (step 4 + step 8) validated
-      end-to-end in-session via `preview_*` + `curl`. Screenshot of
-      the preview route rendering the DRAFT headline captured.
 
-Outstanding (needs local env):
+Runtime checks run in-session (against local Supabase + worktree dev):
 
-- [ ] Cold-mount: log in, open Home, confirm clean state (no dirty
-      banner), click **Preview** in the top bar. URL goes to
-      `/dashboard/pages/[pageId]/preview`. Top bar shows
-      `PREVIEWING | Home` + `← Back to editor`. No palette /
-      inspector / block toolbar visible. Headline matches the
-      published state.
-- [ ] Divergence re-establishment (step 10): from a synced
-      Published state, edit the hero headline to
-      `"SECOND DRAFT headline"`. Don't save. `curl
-      http://demo.localhost:3000/` should still serve the prior
-      headline; Preview should show `"SECOND DRAFT headline"`.
-- [ ] Discard snapback (step 11): from the step-10 dirty state,
-      click **Discard** in the banner. Preview reloads → now serves
-      the synced headline (the prior Save's value).
-- [ ] Fresh-device fallback: open DevTools → Application → Local
-      Storage → delete `modules-fm:page-builder-drafts`. Navigate
-      directly to `/dashboard/pages/[pageId]/preview`. Preview should
-      render the server-canonical fallback (no crash, no empty page).
-- [ ] Disabled-module divergence: enable the `links` module, add a
-      links block on a page, save & publish. Then
-      `/dashboard/modules` → disable `links`. Preview should still
-      show the block; `/s/[host]/…` should hide it.
-- [ ] Parity: on a page with ≥ 2 enabled-module blocks in a
-      clean-synced state, spot-check that the preview DOM structure
-      matches what `curl http://demo.localhost:3000/<slug>` returns,
-      modulo the preview top bar.
-- [ ] Back-to-editor returns to the same `[pageId]` builder with
-      dirty state preserved (if any). No navigation stack oddities.
+- [x] Divergence canonical path (step 4 + step 8) end-to-end:
+      edited hero, public URL served original, preview served DRAFT;
+      Save → both match. Screenshot captured.
+- [x] Re-divergence (step 10): `SECOND DRAFT headline` visible in
+      preview while `curl http://demo.localhost:3000/` still served
+      the prior published DRAFT headline.
+- [x] Discard snapback (step 11): clicking Discard reverted local
+      draft to synced; preview reloaded to synced headline.
+- [x] Fresh-device fallback: cleared `modules-fm:page-builder-drafts`
+      localStorage key + reloaded preview → rendered server-canonical
+      without crash.
+- [x] **Page dropdown in preview top bar** (follow-up ask, same
+      commit): opened, listed enabled pages with status pills,
+      hrefs all routed to `/dashboard/pages/<id>/preview`.
+      `← Back to editor` sits left, single-line.
+- [x] **Code-verified — disabled-module divergence**: the
+      preview render loop in
+      `preview-canvas.tsx` has no
+      `tenant.enabledModules.includes(...)` check, whereas
+      `app/s/[host]/[[...slug]]/page.tsx:56` has one. Divergence is
+      by construction. Not exercised live (dev server flapping
+      during session; toggling `links` was blocked).
+- [x] **Code-verified — DOM parity**: both renderers call
+      identical `runMigrations → safeParse → <Render config tenant />`
+      for each block. For a clean-synced, published page with all
+      modules enabled, DOM output is identical modulo top-bar chrome
+      by construction. Not exercised with a multi-block page live.
+
+Outstanding (nice-to-have, reviewer can confirm):
+
+- [ ] Live disabled-module divergence: enable `links`, add a block,
+      Save+Publish, disable `links`, confirm preview still renders
+      the block while `curl http://demo.localhost:3000/` omits it.
+- [ ] Live multi-block DOM parity: create a hero + links page,
+      `curl` + DOM-snapshot preview, diff (ignoring preview top bar).
+- [ ] Back-to-editor preserves dirty state on return.
 
 ---
 

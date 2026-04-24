@@ -35,6 +35,7 @@ import {
 import type {
   BuilderBlock,
   PageMeta,
+  PagePickerEntry,
 } from '../../_components/builder-types';
 import { PreviewTopBar } from './preview-top-bar';
 
@@ -42,11 +43,13 @@ export function PreviewCanvas({
   pageId,
   fallbackPage,
   fallbackBlocks,
+  pickerEntries,
   tenant,
 }: {
   pageId: string;
   fallbackPage: PageMeta;
   fallbackBlocks: BuilderBlock[];
+  pickerEntries: PagePickerEntry[];
   tenant: ResolvedTenant;
 }) {
   // Manual `useState + subscribeChanges` rather than `useLiveQuery` —
@@ -91,7 +94,7 @@ export function PreviewCanvas({
 
   return (
     <>
-      <PreviewTopBar pageId={pageId} title={title} />
+      <PreviewTopBar pageId={pageId} title={title} pickerEntries={pickerEntries} />
       <main className="bg-background flex-1 overflow-y-auto">
         {blocks.map((block) => {
           const mod = getModule(block.moduleSlug);

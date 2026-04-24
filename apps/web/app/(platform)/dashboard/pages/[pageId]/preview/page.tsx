@@ -9,6 +9,7 @@ import { PreviewCanvas } from './_components/preview-canvas';
 import type {
   BuilderBlock,
   PageMeta,
+  PagePickerEntry,
 } from '../_components/builder-types';
 
 export const metadata = { title: 'Preview · modules.fm' };
@@ -43,9 +44,10 @@ export default async function PreviewPage({
   scoped.set('x-tenant-id', first.tenant.id);
   const caller = await createServerCaller(scoped);
 
-  const [page, blocks] = await Promise.all([
+  const [page, blocks, allPages] = await Promise.all([
     caller.pages.getById({ pageId }).catch(() => null),
     caller.pageBlocks.listForPage({ pageId }).catch(() => []),
+    caller.pages.list(),
   ]);
   if (!page) notFound();
 
@@ -72,11 +74,22 @@ export default async function PreviewPage({
     config: b.config as Record<string, unknown>,
   }));
 
+  const sortedPages = [...allPages].sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+  );
+  const picker: PagePickerEntry[] = sortedPages.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    title: p.title,
+    status: p.status,
+  }));
+
   return (
     <PreviewCanvas
       pageId={pageId}
       fallbackPage={fallbackPage}
       fallbackBlocks={fallbackBlocks}
+      pickerEntries={picker}
       tenant={tenant}
     />
   );
