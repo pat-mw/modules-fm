@@ -8,7 +8,8 @@
     "./host": "./src/host.ts",
     "./reserved": "./src/reserved.ts",
     "./invalidate": "./src/invalidate.ts",
-    "./theme": "./src/theme.ts"
+    "./theme": "./src/theme.ts",
+    "./fonts": "./src/fonts.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
