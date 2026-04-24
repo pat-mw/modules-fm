@@ -82,6 +82,19 @@ export function ComponentsPreviewPanel({
             </div>
           </div>
 
+          <div className="space-y-1">
+            <h3
+              className="text-2xl font-semibold leading-tight"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              Display heading
+            </h3>
+            <p style={{ fontFamily: 'var(--font-sans)' }}>
+              Body text uses --font-sans. Edit fonts above to see a live
+              typography preview.
+            </p>
+          </div>
+
           <Card>
             <CardHeader>
               <CardTitle>Upcoming show</CardTitle>

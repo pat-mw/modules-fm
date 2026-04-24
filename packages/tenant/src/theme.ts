@@ -305,10 +305,18 @@ export const THEME_VAR_GROUPS: readonly {
     label: 'Radius',
     vars: ['radius'],
   },
-  {
-    label: 'Typography',
-    vars: ['font-sans', 'font-display'],
-  },
+];
+
+/**
+ * Variables NOT rendered by the generic
+ * `<ThemeControlsPanel>` — surfaced by a dedicated editor card
+ * instead. Fonts live in `FontPickerCard` (curated Google Fonts
+ * combobox + free-text fallback); keeping them out of the
+ * generic grid avoids duplicate controls in the UI.
+ */
+export const SPECIAL_CARD_VARS: readonly ShadcnVarName[] = [
+  'font-sans',
+  'font-display',
 ];
 
 /**

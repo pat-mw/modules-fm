@@ -37,6 +37,7 @@ import { updateTheme, type UpdateThemeResult } from '../_actions';
 
 import { ComponentsPreviewPanel } from './components-preview-panel';
 import { DirtyBanner, type SaveState } from './dirty-banner';
+import { FontPickerCard } from './font-picker-card';
 import { ModeSwitcher, type Mode } from './mode-switcher';
 import { ThemeControlsPanel } from './theme-controls-panel';
 
@@ -206,13 +207,21 @@ export function ThemeEditor({ initialTheme }: { initialTheme: InitialTheme }) {
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <ThemeControlsPanel
-          mode={mode}
-          lightVars={theme.vars.light}
-          darkVars={theme.vars.dark}
-          setVar={setVar}
-          resetVar={resetVar}
-        />
+        <div className="space-y-6">
+          <FontPickerCard
+            lightVars={theme.vars.light}
+            darkVars={theme.vars.dark}
+            setVar={setVar}
+            resetVar={resetVar}
+          />
+          <ThemeControlsPanel
+            mode={mode}
+            lightVars={theme.vars.light}
+            darkVars={theme.vars.dark}
+            setVar={setVar}
+            resetVar={resetVar}
+          />
+        </div>
         <div className="lg:sticky lg:top-6 lg:self-start">
           <ComponentsPreviewPanel theme={theme} mode={mode} />
         </div>
