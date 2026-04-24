@@ -46,6 +46,7 @@ import {
   verifyDomainById,
 } from '../_actions';
 import { DNSTable } from './dns-table';
+import { PairedDomainConfiguration } from './paired-domain-configuration';
 
 export type InlineSnippetProps = HTMLAttributes<HTMLSpanElement>;
 
@@ -82,7 +83,7 @@ export const DomainConfiguration = ({
   const { data, isLoading, mutate, isValidating } = useDomainStatus(domain);
   const [verifying, setVerifying] = useState(false);
 
-  if (isLoading || !data) return null;
+  if (isLoading || !data) return <DomainConfigurationSkeleton className={className} {...props} />;
 
   if (data.status === 'Valid Configuration') {
     return (
@@ -166,6 +167,28 @@ export const DomainConfiguration = ({
   );
 };
 
+/**
+ * Loading placeholder rendered while the first `getDomainStatus` poll
+ * is in flight. Gives artists a clear "we're fetching" signal instead
+ * of an empty stretch of card footer that later pops in with data.
+ * Shared by the paired-variant via re-export below.
+ */
+export const DomainConfigurationSkeleton = ({
+  className,
+  ...props
+}: HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn('w-full space-y-3', className)} {...props}>
+    <div className="flex items-center gap-2 text-muted-foreground text-sm">
+      <LoaderCircle className="h-4 w-4 animate-spin" />
+      <span>Loading DNS configuration…</span>
+    </div>
+    <div className="space-y-2">
+      <div className="bg-muted h-8 animate-pulse rounded" />
+      <div className="bg-muted h-8 animate-pulse rounded" />
+    </div>
+  </div>
+);
+
 export type DomainStatusIconProps = { domain: string };
 
 export const DomainStatusIcon = ({ domain }: DomainStatusIconProps) => {
@@ -223,6 +246,7 @@ export const CustomDomain = ({
 }: CustomDomainProps) => {
   const [domain, setDomain] = useState<string | null>(defaultDomain ?? null);
   const [domainId, setDomainId] = useState<string | undefined>(defaultDomainId);
+  const [pairedWww, setPairedWww] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [siblingWarning, setSiblingWarning] = useState<string | null>(null);
@@ -234,6 +258,7 @@ export const CustomDomain = ({
         event.preventDefault();
         setError(null);
         setSiblingWarning(null);
+        setPairedWww(null);
         setSubmitting(true);
         try {
           const data = new FormData(event.currentTarget);
@@ -245,12 +270,30 @@ export const CustomDomain = ({
             return;
           }
           const result = await addDomain(customDomain);
+          if (!result.ok) {
+            setError(result.error);
+            return;
+          }
           if (result.sibling && !result.sibling.ok) {
             setSiblingWarning(
               `Added ${customDomain}, but auto-registering www.${customDomain} failed: ${result.sibling.error}. You can add it manually.`,
             );
           }
-          await preloadDomainStatus(customDomain);
+          // When the sibling add succeeded, preload both hosts and
+          // render the paired view inline so the artist immediately
+          // sees BOTH DNS records, matching the list-view behaviour.
+          const sibling = result.sibling;
+          if (sibling && sibling.ok === true) {
+            const www = `www.${customDomain}`;
+            await Promise.all([
+              preloadDomainStatus(customDomain),
+              preloadDomainStatus(www),
+            ]);
+            setPairedWww(www);
+          } else {
+            await preloadDomainStatus(customDomain);
+            setPairedWww(null);
+          }
           setDomain(customDomain);
           // `addDomain` doesn't currently return the row id; poll once to
           // let the row land, then clear domainId (Verify-now button gates
@@ -296,7 +339,11 @@ export const CustomDomain = ({
         ) : null}
         {domain && !error && (
           <CardFooter className="border-muted flex flex-col gap-4 border-t-2 pt-4 text-sm">
-            <DomainConfiguration domain={domain} domainId={domainId} />
+            {pairedWww ? (
+              <PairedDomainConfiguration apex={domain} www={pairedWww} />
+            ) : (
+              <DomainConfiguration domain={domain} domainId={domainId} />
+            )}
           </CardFooter>
         )}
       </Card>

@@ -113,6 +113,76 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    name: 'resurrect: re-adding a soft-removed apex resurrects the row',
+    run: async () => {
+      const APEX = 'resurrect-apex.test';
+      const WWW = `www.${APEX}`;
+      await withCleanRows([APEX, WWW], async () => {
+        // First add — both apex + www rows land. Use direct SQL soft-
+        // remove to simulate the previous user session's Remove click
+        // without dragging `invalidateTenantByHost`'s Next runtime
+        // dependency into this node-only smoke script.
+        const first = await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        const firstApexId = first.row.id;
+        const firstWwwId =
+          first.sibling.attempted && first.sibling.ok ? first.sibling.row.id : null;
+        await db
+          .update(customDomains)
+          .set({ status: 'removed' })
+          .where(eq(customDomains.id, firstApexId));
+        if (firstWwwId) {
+          await db
+            .update(customDomains)
+            .set({ status: 'removed' })
+            .where(eq(customDomains.id, firstWwwId));
+        }
+        // Re-add — must NOT throw DomainsAlreadyRegisteredError, must
+        // reuse the existing row ids rather than inserting duplicates.
+        const second = await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        assert(
+          second.row.id === firstApexId,
+          `resurrected apex should reuse row id: expected ${firstApexId}, got ${second.row.id}`,
+        );
+        assert(second.row.status === 'pending', 'resurrected apex status should be pending');
+        assert(
+          second.sibling.attempted && second.sibling.ok === true,
+          `sibling should be attempted + ok on resurrect; got: ${JSON.stringify(second.sibling)}`,
+        );
+        if (firstWwwId) {
+          assert(
+            second.sibling.attempted &&
+              second.sibling.ok &&
+              second.sibling.row.id === firstWwwId,
+            'resurrected www sibling should reuse its row id',
+          );
+        }
+        const apexRows = await db
+          .select()
+          .from(customDomains)
+          .where(and(eq(customDomains.tenantId, TENANT_ID), eq(customDomains.domain, APEX)));
+        assert(apexRows.length === 1, `only one apex row should exist after resurrect; got ${apexRows.length}`);
+      });
+    },
+  },
+  {
+    name: 'conflict: re-adding a non-removed row throws DomainsAlreadyRegisteredError',
+    run: async () => {
+      const APEX = 'conflict.test';
+      await withCleanRows([APEX, `www.${APEX}`], async () => {
+        await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        let threw = false;
+        try {
+          await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        } catch (err) {
+          threw = true;
+          const msg = err instanceof Error ? err.message : String(err);
+          assert(msg.includes('already registered'), `expected 'already registered' in: ${msg}`);
+        }
+        assert(threw, 'second addDomain on active row should throw');
+      });
+    },
+  },
+  {
     name: 'idempotence: www already present skips sibling attempt',
     run: async () => {
       const APEX = 'idempot.test';

@@ -23,6 +23,7 @@ import { cn } from '@modules-fm/ui/lib/utils';
 
 import { verifyDomainById } from '../_actions';
 import {
+  DomainConfigurationSkeleton,
   DomainStatusIcon,
   InlineSnippet,
   useDomainStatus,
@@ -49,8 +50,14 @@ export function PairedDomainConfiguration({
   const wwwStatus = useDomainStatus(www);
   const [verifying, setVerifying] = useState(false);
 
-  if (apexStatus.isLoading || wwwStatus.isLoading) return null;
-  if (!apexStatus.data || !wwwStatus.data) return null;
+  if (
+    apexStatus.isLoading ||
+    wwwStatus.isLoading ||
+    !apexStatus.data ||
+    !wwwStatus.data
+  ) {
+    return <DomainConfigurationSkeleton className={className} {...props} />;
+  }
 
   const aggregated = aggregate(apexStatus.data.status, wwwStatus.data.status);
 

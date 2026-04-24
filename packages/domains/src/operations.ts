@@ -90,15 +90,18 @@ export async function addDomain({
     );
   }
 
-  // Preflight: if the DB already knows this domain, fail fast before
-  // tickling Vercel (a repeat add on the SDK side is idempotent but
-  // would dirty our audit history).
+  // Preflight: if a non-removed row for this domain exists, it's a
+  // real conflict (someone already registered it). A soft-removed row
+  // is different — the artist previously removed the domain and now
+  // wants it back, which we'll resurrect in place below. We only hit
+  // Vercel if the DB lookup says the slot is free to fill.
   const existing = await db
     .select()
     .from(customDomains)
     .where(eq(customDomains.domain, domain))
     .limit(1);
-  if (existing.length > 0) {
+  const existingRow = existing[0];
+  if (existingRow && existingRow.status !== 'removed') {
     throw new DomainsAlreadyRegisteredError(domain);
   }
 
@@ -106,23 +109,46 @@ export async function addDomain({
 
   let inserted: CustomDomain;
   try {
-    const rows = await db
-      .insert(customDomains)
-      .values({
-        tenantId,
-        domain,
-        isApex: isApex(domain),
-        status: 'pending',
-        vercelConfig: info.raw as never,
-      })
-      .returning();
-    const row = rows[0];
-    if (!row) {
-      throw new Error(
-        `Insert into custom_domains returned no rows for ${domain}`,
-      );
+    if (existingRow) {
+      // Resurrect: reuse the row id (preserves history), flip back to
+      // pending, refresh the provider payload, reset timestamps.
+      const rows = await db
+        .update(customDomains)
+        .set({
+          tenantId,
+          isApex: isApex(domain),
+          status: 'pending',
+          vercelConfig: info.raw as never,
+          lastCheckedAt: null,
+        })
+        .where(eq(customDomains.id, existingRow.id))
+        .returning();
+      const row = rows[0];
+      if (!row) {
+        throw new Error(
+          `Resurrect of custom_domains row returned no rows for ${domain}`,
+        );
+      }
+      inserted = row;
+    } else {
+      const rows = await db
+        .insert(customDomains)
+        .values({
+          tenantId,
+          domain,
+          isApex: isApex(domain),
+          status: 'pending',
+          vercelConfig: info.raw as never,
+        })
+        .returning();
+      const row = rows[0];
+      if (!row) {
+        throw new Error(
+          `Insert into custom_domains returned no rows for ${domain}`,
+        );
+      }
+      inserted = row;
     }
-    inserted = row;
   } catch (err) {
     // Roll back the Vercel add so the two systems stay in sync. Best
     // effort — if the rollback fails the original error still surfaces.
@@ -157,20 +183,18 @@ async function tryAddSibling({
   apex: string;
 }): Promise<SiblingOutcome> {
   const www = `www.${apex}`;
-  // Idempotence: if the tenant already has a non-removed row for
-  // `www.<apex>`, silent skip. Pairing is derived at render-time so
-  // the UI still groups them.
+  // Look up any existing row (including soft-removed) by the global
+  // domain uniqueness slot — the unique index on `custom_domains.domain`
+  // is tenant-agnostic.
   const existing = await db
-    .select({ status: customDomains.status })
+    .select()
     .from(customDomains)
-    .where(
-      and(
-        eq(customDomains.tenantId, tenantId),
-        eq(customDomains.domain, www),
-      ),
-    )
+    .where(eq(customDomains.domain, www))
     .limit(1);
-  if (existing[0] && existing[0].status !== 'removed') {
+  const existingRow = existing[0];
+  if (existingRow && existingRow.status !== 'removed') {
+    // Active-ish row already exists; silent skip — pairing at render-
+    // time will still group them if they share a tenant.
     return { attempted: false };
   }
 
@@ -179,20 +203,36 @@ async function tryAddSibling({
       redirect: apex,
       redirectStatusCode: 308,
     });
-    const rows = await db
-      .insert(customDomains)
-      .values({
-        tenantId,
-        domain: www,
-        isApex: false,
-        status: 'pending',
-        vercelConfig: siblingInfo.raw as never,
-      })
-      .returning();
-    const row = rows[0];
+    let row: CustomDomain | undefined;
+    if (existingRow) {
+      const rows = await db
+        .update(customDomains)
+        .set({
+          tenantId,
+          isApex: false,
+          status: 'pending',
+          vercelConfig: siblingInfo.raw as never,
+          lastCheckedAt: null,
+        })
+        .where(eq(customDomains.id, existingRow.id))
+        .returning();
+      row = rows[0];
+    } else {
+      const rows = await db
+        .insert(customDomains)
+        .values({
+          tenantId,
+          domain: www,
+          isApex: false,
+          status: 'pending',
+          vercelConfig: siblingInfo.raw as never,
+        })
+        .returning();
+      row = rows[0];
+    }
     if (!row) {
       throw new Error(
-        `Insert into custom_domains returned no rows for ${www}`,
+        `custom_domains upsert returned no rows for ${www}`,
       );
     }
     return { attempted: true, ok: true, row };
