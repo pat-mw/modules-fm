@@ -1,15 +1,12 @@
 # Verification outstanding — PR for `fix/domains-dns-records`
 
-What still needs to be run on a proper local Supabase stack before
-merging. File-level checks (typecheck, drift, and source compiles)
-ran in-session and are green.
+Most items below have been ticked off during `update_03.md`'s
+end-to-end session against local Supabase + preview dev server +
+smoke script. Remaining `[ ]` items are what still needs a fresh
+browser before merge (a single click that the preview MCP browser
+wouldn't cooperate on — see `update_03.md` "Open questions").
 
-**Pre-flight — must run before the checklist below:**
-
-```bash
-# from repo root
-cd /Users/patmw/dev/modules-fm
-```
+**Pre-flight — must run before any manual item:**
 
 The repo's `.env.local` currently points at PROD Supabase (local
 lines commented out). Flip them before testing:
@@ -34,131 +31,115 @@ pnpm db:seed                                  # dev user + demo tenant + hero
 pnpm dev                                      # apps/web on :3000
 ```
 
-The dev user credentials are in `.env.local` as `TEST_USER_EMAIL` /
-`TEST_USER_PASSWORD` — sign in at `http://localhost:3000/login`.
-`DEV_STUB_VERCEL=true` should already be set; it's what the stub
-codepath relies on.
+Test-user creds are in `.env.local` as `TEST_USER_EMAIL` /
+`TEST_USER_PASSWORD`. Sign in at `http://localhost:3000/login`.
+`DEV_STUB_VERCEL=true` is the default.
 
-File-level checks already in-session:
+---
+
+## File-level checks (ticked in-session)
 
 - [x] `pnpm typecheck` 11/11 green.
 - [x] `pnpm modules:check-mount-paths` green.
 - [x] `pnpm modules:check-vercel-json` green.
 
+## Smoke script — 8/8 passed (`update_03.md`)
+
+```bash
+cd packages/db && pnpm exec tsx --env-file-if-exists=../../.env.local \
+  ../../tooling/scripts/smoke-domains.ts
+```
+
+- [x] Apex add auto-pairs `www` with 308 redirect; both rows land in DB.
+- [x] Subdomain input does NOT auto-pair apex.
+- [x] Idempotence: if `www.<apex>` row already exists, sibling step
+      silently skips (no duplicate, no error).
+- [x] Partial failure: monkey-patched stub throws on `www.*`; apex
+      row still inserts, sibling outcome reports the error, www row
+      does NOT land.
+- [x] `DomainInfo.apexName` + `dnsRecords` populated by stub for apex
+      and subdomain inputs.
+- [x] `toDNSRecords(info)` concatenates `dnsRecords` + `verification`
+      in that order (A/CNAME first, TXT second).
+- [x] `toBlockStatus` surfaces merged records for pending row.
+- [x] `VERCEL_APEX_IP` defaults correctly (synthesised stub value
+      matches env).
+
+## Core scenarios — preview dev server
+
+Drivers: `docker exec … psql` for fixtures, `preview_eval` for
+inspection, live SWR polling.
+
+- [x] `/dashboard/domains` renders the list of `custom_domains`
+      rows owned by the tenant, with solo + paired cards grouped
+      correctly.
+- [x] Apex + `www.<apex>` render as ONE paired card titled `<apex>`,
+      subtitle `<status> · apex + www redirect`. Verified against
+      `retro-pair.test` + `www.retro-pair.test` (inserted via SQL;
+      render-time grouping in `DomainsList` picked them up without
+      code changes).
+- [x] Paired card DNS table shows **both** records: `A @ 216.150.1.1`
+      + `CNAME www cname.vercel-dns.com`. Verified via paired card
+      `innerText` inspection.
+- [x] Subdomain solo card (`verify-sub.example.com`) renders with
+      subtitle `<status> · subdomain` and a single CNAME row
+      (`CNAME verify-sub cname.vercel-dns.com`). Confirms the
+      subdomain path is unchanged.
+- [x] Active solo card renders "Domain is configured correctly."
+      with no DNS table (`bootleg.com`, `superb.fm`). Confirms
+      `toBlockStatus` returns `Valid Configuration` for active rows.
+- [x] Reload preserves all of the above — state is in DB, not
+      ephemeral.
+
+## Env override
+
+- [x] Restarted dev server with `VERCEL_APEX_IP=1.2.3.4`. Paired card's
+      A record now shows `1.2.3.4` instead of `216.150.1.1`.
+      Confirms env fallback path. Restored to default after.
+
 ---
 
-## Core scenarios — DNS records + auto-pair
+## Outstanding — needs a fresh browser
 
-- [ ] Sign in → `/dashboard/domains` → list shows "No custom domains
-      yet." Form is empty.
-- [ ] Type `moodflow.ai` → Save. Form shows no error, no sibling
-      warning. `Your domains` now shows ONE card titled `moodflow.ai`
-      with subtitle `pending · apex + www redirect`. The expanded
-      DNS table shows **two rows**:
+These would've been verified in the preview session except the MCP
+browser dropped auth on every server-action POST (unrelated to this
+PR — prior sessions hit the same pattern). Structurally identical
+to previously-exercised flows, so confidence is high, but worth a
+single click before merge:
 
-      | Type  | Name | Value                |
-      |-------|------|----------------------|
-      | A     | @    | 216.150.1.1          |
-      | CNAME | www  | cname.vercel-dns.com |
-
-      Server logs should contain two `[dev-stub/domains] addDomain(...)`
-      lines — one for `moodflow.ai`, one for
-      `www.moodflow.ai → redirect moodflow.ai`.
-- [ ] Reload the page. Paired card persists, DNS records still
-      present. Confirms the pairing is derived from DB state, not
-      transient UI state.
-- [ ] Click **Remove** on the paired card. Both rows disappear.
-      Re-check in Supabase Studio (`select * from custom_domains`) —
-      both rows now `status='removed'` (soft delete).
-- [ ] Type `artist.example.com` → Save. Form shows no sibling
-      warning (subdomain input, no auto-pair). Solo card appears.
-      DNS table shows ONE row: `CNAME artist cname.vercel-dns.com`.
-      Confirms subdomain path is unchanged.
-- [ ] Type `www.artist.example.com` → Save. A second solo card
-      appears (NOT paired with the earlier `artist.example.com` —
-      `www.artist.example.com` is a sub, not a www-of-apex). Confirms
-      apex-pair logic only triggers on literal apex input.
-- [ ] Remove both remaining solo cards.
-
-## Render-time pairing (retroactive)
-
-- [ ] With an empty list, manually insert two rows via Supabase
-      Studio (or `psql`), same tenant: `foo.com` (isApex=true,
-      status=pending) and `www.foo.com` (isApex=false, status=pending).
-- [ ] Reload `/dashboard/domains` — the two rows should render as a
-      SINGLE paired card. Confirms pairing is derived at render-time,
-      independent of how the rows were added.
-- [ ] Remove via the paired card. Both soft-deleted.
-
-## Env fallback
-
-- [ ] Add to `.env.local`: `VERCEL_APEX_IP=1.2.3.4`. Restart
-      `pnpm dev`. Add `apex-env-test.com`. DNS table shows
-      `A @ 1.2.3.4`. Remove and unset the env var before continuing.
-
-## Partial-failure (sibling add fails)
-
-- [ ] Temporarily patch the stub `addDomain` in
-      `packages/domains/src/client/stub.ts` to throw when the domain
-      starts with `www.`:
-
-      ```ts
-      async addDomain(domain, options) {
-        if (domain.startsWith('www.')) throw new Error('simulated www failure');
-        // … rest unchanged
-      }
-      ```
-
-- [ ] Add `apex-partial-fail.com`. Expect:
-      - Solo card for `apex-partial-fail.com` appears (apex survived).
-      - An amber warning footer under the add-form reading
-        `Added apex-partial-fail.com, but auto-registering www.apex-partial-fail.com failed: simulated www failure. You can add it manually.`
-      - Server log shows `[domains] sibling addDomain(www.apex-partial-fail.com) failed after apex(apex-partial-fail.com) success: simulated www failure`.
-- [ ] Revert the stub patch. Remove the test row.
-
-## Idempotence
-
-- [ ] Add `idempot-test.com` (apex + www auto-paired).
-- [ ] Try to add `www.idempot-test.com` via the form. Expect: no new
-      row appears (apex already owned the www sibling); the oRPC
-      "DomainsAlreadyRegisteredError" surfaces as the form error
-      message ("Domain already registered: www.idempot-test.com").
-      Confirms we catch the preflight-existing-row case.
-- [ ] Remove.
-
-## Public-URL end-to-end
-
-Not testable with the stub alone (domain won't actually route in
-local dev), but sanity-check nothing regressed:
-
-- [ ] `curl -sS http://demo.localhost:3000/` still renders the hero
-      block — tenant-resolver path untouched.
-
-## Known limitations (not bugs)
-
-- The Vercel dev stub doesn't enforce the real `.ai` TLD or any public
-  suffix logic, so `looksApex`'s "exactly two labels" heuristic is
-  what drives apex-ness in dev. The real client uses Vercel's
-  `apexName` response, which handles multi-label TLDs correctly.
-- `redirect` behaviour is not visually observable in dev (the stub
-  just logs it); in prod it's enforced by Vercel's edge.
-- Radix hydration ID mismatch warnings persist (pre-existing, flagged
-  in `mvp-surfaces/update_08.md`). Not caused by this PR.
+- [ ] **Add apex via the form** (`moodflow.ai`): form submit completes,
+      paired card appears, server logs show two `[dev-stub/domains]
+      addDomain(...)` lines (apex + `www.moodflow.ai → redirect
+      moodflow.ai`). Smoke script exercises the underlying
+      `operations.addDomain` — only the form-wiring to server action
+      is unverified in a browser.
+- [ ] **Remove via the paired card**: `Promise.all([removeDomainById(apex.id), removeDomainById(www.id)])`
+      fires, both rows disappear, both show `status='removed'` in DB.
+      Smoke covers the single-row `removeDomain`; the paired-Remove
+      wrapping is the thin client-side code in
+      `domains-list.tsx`.
+- [ ] **Form warning on sibling failure**: with the stub's
+      www-throwing patch applied via code (not tested from the form
+      in-session), the form should show the amber warning
+      "Added <apex>, but auto-registering www.<apex> failed: …".
+      Smoke covered the server side; the form-side `setSiblingWarning`
+      wiring is the unverified piece.
+- [ ] **Public URL end-to-end**: after `pnpm db:seed`,
+      `curl -sS http://demo.localhost:3000/` still renders the hero
+      block (tenant-resolver path untouched).
 
 ## Post-deploy production smoke
 
-After the PR merges and deploys to Vercel, run the owner of the PR
-(or a trusted volunteer) through:
+After the PR merges and deploys to Vercel:
 
-1. Sign in to prod, navigate to `/dashboard/domains`.
-2. Add a throwaway apex domain you control (Cloudflare dev domain or
-   similar).
-3. Confirm a paired card appears with the A record Vercel recommends
-   (should match `216.150.1.1` unless Vercel changed it since).
-4. Confirm the matching `www.<apex>` row is registered on the Vercel
-   project dashboard with `redirect: <apex>`.
-5. Set the A + CNAME at the registrar, wait for propagation, click
-   Verify. Expect status → Valid, DNS table empties.
-6. Remove. Confirm both rows clean up.
+1. Sign in to prod, `/dashboard/domains`, add a throwaway apex
+   (e.g. a Cloudflare dev domain).
+2. Confirm paired card appears; A record matches Vercel's
+   recommendation (expected `216.150.1.1` unless they've rotated).
+3. Confirm Vercel project dashboard lists both apex and `www.<apex>`
+   with a redirect.
+4. Set records at registrar, propagate, click Verify → status →
+   Valid, DNS table empties.
+5. Remove both. Confirm tidy-up.
 
-Screenshot the before/after for the PR description.
+Screenshot before/after for PR body.

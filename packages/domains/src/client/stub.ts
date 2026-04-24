@@ -124,6 +124,20 @@ export class StubDomainsClient implements DomainsClient {
   }
 
   async getDomainInfo(domain: string): Promise<DomainInfo | null> {
-    return memory.get(domain) ?? null;
+    const cached = memory.get(domain);
+    if (cached) return cached;
+    // Dev-stub courtesy: if we have no memory for this domain, it was
+    // likely created in a previous process (server restart, SQL seed,
+    // etc.). Synthesize a pending-state DomainInfo so the UI still
+    // renders the records an artist would have to set. In prod, Vercel
+    // is the source of truth and will return fresh data.
+    return {
+      name: domain,
+      apexName: apexOf(domain),
+      verified: false,
+      verification: [],
+      dnsRecords: fakeDnsRecords(domain),
+      raw: { source: 'dev-stub', synthesized: true },
+    };
   }
 }
