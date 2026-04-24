@@ -39,6 +39,7 @@ import { ComponentsPreviewPanel } from './components-preview-panel';
 import { DirtyBanner, type SaveState } from './dirty-banner';
 import { FontPickerCard } from './font-picker-card';
 import { ModeSwitcher, type Mode } from './mode-switcher';
+import { PresetImportCard } from './preset-import-card';
 import { ThemeControlsPanel } from './theme-controls-panel';
 
 type VarMap = Partial<Record<ShadcnVarName, string>>;
@@ -145,6 +146,32 @@ export function ThemeEditor({ initialTheme }: { initialTheme: InitialTheme }) {
   );
 
   /**
+   * Replace (or merge) theme state from a parsed preset. Reuses
+   * the existing debounced-save path: `setTheme` triggers the
+   * save effect, so no special server call is needed here.
+   */
+  const applyPreset = useCallback(
+    (
+      incoming: { light?: VarMap; dark?: VarMap },
+      replace: boolean,
+    ) => {
+      setTheme((prev) => {
+        const base = replace
+          ? { vars: { light: {} as VarMap, dark: {} as VarMap } }
+          : cloneTheme(prev);
+        for (const [k, v] of Object.entries(incoming.light ?? {})) {
+          base.vars.light[k as ShadcnVarName] = v;
+        }
+        for (const [k, v] of Object.entries(incoming.dark ?? {})) {
+          base.vars.dark[k as ShadcnVarName] = v;
+        }
+        return base;
+      });
+    },
+    [],
+  );
+
+  /**
    * Debounced save: any change to `theme` schedules a save 500ms
    * later; every further change resets the timer. On the timer,
    * we diff against `lastSavedRef` and skip the round-trip if the
@@ -205,6 +232,12 @@ export function ThemeEditor({ initialTheme }: { initialTheme: InitialTheme }) {
         <ModeSwitcher mode={mode} onChange={setMode} />
         <DirtyBanner state={saveState} />
       </div>
+
+      <PresetImportCard
+        currentLight={theme.vars.light}
+        currentDark={theme.vars.dark}
+        onApply={applyPreset}
+      />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="space-y-6">
