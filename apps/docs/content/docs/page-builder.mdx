@@ -298,21 +298,87 @@ becomes a near-no-op and Discard still snaps back cleanly.
 
 ---
 
-## 6. Preview route — planned follow-up
+## 6. Preview route
 
-Still planned as a separate slice:
+The builder exposes a sibling route at
+**`/dashboard/pages/[pageId]/preview`** that renders the page using the
+**local draft** — without any builder chrome. It's the "what would
+publishing right now look like?" view, and it's distinct from the
+public URL.
 
-- **Route:** `/dashboard/pages/[pageId]/preview`
-- **Purpose:** show the exact layout a Save would produce on the
-  public site, without actually flushing the draft. Renders the
-  block list via each block's `Render` with the **local-draft**
-  content — no sidebars, no palette, no inspector, no editing
-  affordances. Complements the top-bar **Open live** link, which
-  always shows the **published** state.
-- **Top bar:** same 42px strip pattern as the builder, but with
-  `Previewing: {page title}` in the centre and a **Back to editor**
-  button on the right.
-- **Access gate:** inherits the builder's auth gate.
+**The three states the local-first model distinguishes:**
+
+| State | Where it lives | Rendered by |
+|---|---|---|
+| **Local draft** | `pageBuilderDraftCollection` row in `localStorage` | Builder canvas (with chrome); **the preview route** |
+| **Server canonical** | `pages` + `page_blocks` rows | Builder loader on mount (seeds `synced`) |
+| **Published** | Same DB rows, when `page.status === 'published'` | `/s/[host]/…` — the public tenant site |
+
+Server-canonical and published are the same rows — the distinction is
+just the `status` column. The builder's **Save** button flushes the
+local draft to the server rows; it does not touch `status`. **Publish**
+changes status separately.
+
+Divergence example:
+
+1. Artist publishes page. Server rows = v1; `status = published`.
+   Local draft synced to match. Preview, builder canvas, and
+   `/s/[host]/…` all render v1.
+2. Artist edits blocks. Local draft = v2; server rows still v1
+   (unsaved). `/s/[host]/…` still renders v1. Builder canvas renders
+   v2. **Preview renders v2.**
+3. Save (without Publish). Server rows update to v2; status stays
+   `published`. Preview + builder + `/s/[host]/…` all render v2.
+
+The top bar carries both affordances side by side:
+
+- **Preview** (this route) — what a Save/Publish would produce.
+- **Open live** (public URL, new tab) — what the public sees right now.
+
+**Route shape:**
+
+- **URL:** `/dashboard/pages/[pageId]/preview` — sibling of the
+  builder, reuses the same full-viewport layout.
+- **UI:** 42px top strip matching the builder's, centre pill
+  `Previewing: {title}`, right `← Back to editor` link (same tab).
+  No palette, no inspector, no block toolbar — just the rendered page.
+- **Auth:** inherits the dashboard's signed-in-with-tenant gate.
+
+**Hydration order** (`preview-canvas.tsx`):
+
+1. Subscribe to `pageBuilderDraftCollection` via
+   `useState + subscribeChanges` (same SSR-safe pattern the builder
+   uses — `useLiveQuery` isn't compatible with the
+   `localStorage` sync).
+2. If a row exists for this `pageId`, render `row.draft.blocks` and
+   `row.draft.page.title`. `isDirty` is ignored — a draft is the
+   newest-known state whether dirty or not.
+3. If no row (fresh device, cleared storage, incognito), render the
+   server-canonical fallback the RSC passed down as props.
+
+No banner, no conflict prompt. Preview is read-only and must not
+mutate the collection — doing so would break the separation between
+preview and the draft layer itself.
+
+**Intentional divergences from `/s/[host]/…`:**
+
+- **Draft pages render.** `/s/[host]/…` 404s on `status === 'draft'`;
+  preview always renders.
+- **Tenant-disabled modules still render** (if the module's still in
+  the registry). The public site hides them; preview is the artist's
+  private view and shows the whole draft state.
+- **Orphan blocks are skipped with a `console.warn`** — same handling
+  as the public renderer.
+
+**Seam points on the code side:**
+
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/preview/page.tsx`
+  — RSC loader (tenant resolve + server-canonical fetch).
+- `.../preview/_components/preview-canvas.tsx` — client; subscribes to
+  `pageBuilderDraftCollection`, renders blocks via
+  `MODULE_REGISTRY[slug].blocks[bSlug].Render` with the same
+  `runMigrations` + `safeParse` shape as the public tenant renderer.
+- `.../preview/_components/preview-top-bar.tsx` — 42px strip.
 
 ---
 

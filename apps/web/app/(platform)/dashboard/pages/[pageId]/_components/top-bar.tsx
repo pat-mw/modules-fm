@@ -2,7 +2,7 @@
 
 import { useTransition } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, Eye } from 'lucide-react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import { cn } from '@modules-fm/ui/lib/utils';
@@ -88,11 +88,20 @@ export function TopBar({
         <SaveStatusIndicator status={state.saveStatus} />
       </div>
 
+      <Link
+        href={`/dashboard/pages/${state.page.id}/preview`}
+        className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
+        title="Preview the local draft (what publishing now would show)"
+      >
+        <Eye className="size-3.5" />
+        Preview
+      </Link>
       <a
         href={host.liveUrl}
         target="_blank"
         rel="noreferrer"
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm"
+        title="Open the public URL (what the published page serves)"
       >
         <ExternalLink className="size-3.5" />
         Open live
