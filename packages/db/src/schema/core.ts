@@ -52,11 +52,27 @@ export type ModuleCapabilities = {
   settings?: boolean;
 };
 
+/**
+ * Per-tenant theme = partial overrides of shadcn CSS variables,
+ * split by colour scheme. Keys in each map match `globals.css`'s
+ * vars without the leading `--`; unspecified keys inherit the
+ * shadcn defaults at render time. Shape mirrors shadcn's own
+ * `registry:theme.cssVars` so preset pastes drop straight in.
+ *
+ * The full variable list + Zod validator live in
+ * `@modules-fm/tenant/theme`. The DB schema intentionally types
+ * the JSONB as a wide `Record<string, string>` here to avoid a
+ * cross-package import in the schema file (packages/db must stay
+ * dep-minimal); the oRPC `updateTheme` procedure validates the
+ * narrow shape before write.
+ */
+export type TenantThemeVarMap = Partial<Record<string, string>>;
+
 export type TenantTheme = {
-  colors?: { bg?: string; fg?: string; accent?: string };
-  font?: string;
-  logoAssetId?: string;
-  favicon?: string;
+  vars?: {
+    light?: TenantThemeVarMap;
+    dark?: TenantThemeVarMap;
+  };
 };
 
 /* ─── profiles (extends Supabase auth.users) ──────────────────────── */
