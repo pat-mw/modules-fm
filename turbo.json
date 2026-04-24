@@ -22,6 +22,7 @@
     },
     "lint": { "dependsOn": ["^build"], "cache": true },
     "typecheck": { "dependsOn": ["^build"], "cache": true },
+    "test": { "dependsOn": ["^build"], "cache": true },
     "dev": { "cache": false, "persistent": true },
 
     "db:generate": { "cache": false },

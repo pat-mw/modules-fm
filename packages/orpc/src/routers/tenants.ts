@@ -9,15 +9,62 @@
 
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
-import { tenantMembers, tenants } from '@modules-fm/db/schema/core';
+import {
+  customDomains,
+  tenantMembers,
+  tenants,
+} from '@modules-fm/db/schema/core';
 import {
   RESERVED_SUBDOMAINS,
   SLUG_REGEX,
+  invalidateTenantByHost,
+  invalidateTenantById,
   isValidTenantSlug,
 } from '@modules-fm/tenant';
+import { themeUpdateInputSchema } from '@modules-fm/tenant/theme';
+import { serverEnv } from '@modules-fm/env/server';
 
+import type { BaseContext, TenantContextExtras } from '../context';
 import { authedProcedure, tenantProcedure } from '../procedures';
 import { conflict, notImplemented } from '../errors';
+
+/**
+ * Every host tag that can resolve to this tenant — canonical
+ * subdomain plus every active custom domain. Used by mutations
+ * that change rendered tenant output (theme, modules, etc.) so
+ * that `resolveTenant(host)`'s `unstable_cache` is busted on every
+ * reachable host.
+ *
+ * Duplicated (nearly verbatim) from `tenantModules.ts`,
+ * `admin.ts`, and `pages.ts`. Extracting to a shared helper is
+ * a cross-router refactor deferred to a later pass — see
+ * `scratchpads/theme-editor/update_01.md` follow-ups.
+ */
+async function listTenantHosts(
+  db: BaseContext['db'],
+  tenant: TenantContextExtras['tenant'],
+): Promise<readonly string[]> {
+  const rows = await db
+    .select({ domain: customDomains.domain })
+    .from(customDomains)
+    .where(
+      and(
+        eq(customDomains.tenantId, tenant.id),
+        eq(customDomains.status, 'active'),
+      ),
+    );
+  const subdomain = `${tenant.slug}.${serverEnv.NEXT_PUBLIC_ROOT_DOMAIN}`;
+  return [subdomain, ...rows.map((r) => r.domain)];
+}
+
+async function bustTenantCaches(
+  db: BaseContext['db'],
+  tenant: TenantContextExtras['tenant'],
+): Promise<void> {
+  const hosts = await listTenantHosts(db, tenant);
+  await Promise.all(hosts.map((h) => invalidateTenantByHost(h)));
+  await invalidateTenantById(tenant.id);
+}
 
 const tenantIdInput = z.object({ tenantId: z.string().uuid() });
 
@@ -31,7 +78,6 @@ const createTenantInput = z.object({
 const updateTenantInput = z.object({
   name: z.string().min(1).max(80).optional(),
   primaryDomain: z.string().nullable().optional(),
-  theme: z.record(z.unknown()).optional(),
 });
 
 /**
@@ -182,6 +228,38 @@ export const tenantsRouter = {
       // TODO: split owner vs editor permissions; for now, any member
       // passing tenantProcedure may update. See update_11+.
       throw notImplemented('tenants.update — implementation lands with the dashboard');
+    }),
+
+  /**
+   * Replace the tenant's theme overrides. Writes the full
+   * `{ vars: { light?, dark? } }` map in a single round-trip —
+   * callers pass the whole next state, not a diff. Partial: omit
+   * either `light` or `dark` to clear that scheme; unspecified
+   * individual vars inherit the shadcn defaults at render time.
+   *
+   * Validates against the shared `themeUpdateInputSchema` from
+   * `@modules-fm/tenant/theme`, which rejects unknown var names
+   * and hostile CSS values. On success, busts the
+   * `host:<host>` and `tenant:<id>` caches so tenant-site renders
+   * pick up the new `<style>` block.
+   */
+  updateTheme: tenantProcedure
+    .input(themeUpdateInputSchema)
+    .handler(async ({ context, input }) => {
+      const nextTheme = {
+        vars: {
+          light: input.vars?.light ?? undefined,
+          dark: input.vars?.dark ?? undefined,
+        },
+      };
+
+      await context.db
+        .update(tenants)
+        .set({ theme: nextTheme, updatedAt: new Date() })
+        .where(eq(tenants.id, context.tenant.id));
+
+      await bustTenantCaches(context.db, context.tenant);
+      return { theme: nextTheme };
     }),
 
   /** Suspend a tenant (platform-admin only). Implemented in admin router. */
