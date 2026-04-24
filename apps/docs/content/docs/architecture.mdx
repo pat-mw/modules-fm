@@ -173,13 +173,17 @@ apps/web/app/
 ├── (platform)/                     # all root-domain traffic
 │   ├── layout.tsx
 │   ├── page.tsx                    # marketing
-│   ├── (auth)/ login/ signup/
+│   ├── (auth)/                     # login, signup (step 1), welcome (step 2 — subdomain picker)
+│   │   ├── login/
+│   │   ├── signup/
+│   │   └── welcome/
+│   ├── auth/                       # supabase auth callback / reset-password
 │   ├── dashboard/                  # artist
-│   │   ├── pages/[pageId]/page.tsx
-│   │   ├── modules/                # enable/disable, per-module manager UIs
-│   │   ├── domains/
-│   │   ├── theme/
-│   │   └── settings/
+│   │   ├── layout.tsx              # auth gate + no-tenant redirect → /welcome
+│   │   ├── (shell)/                # sidebar chrome (modules, domains, theme, settings)
+│   │   ├── pages/                  # list + builder (full-viewport, outside (shell))
+│   │   │   └── [pageId]/page.tsx
+│   │   └── modules/[slug]/         # per-module manager UIs
 │   └── admin/                      # platform admin
 │       ├── modules/
 │       └── tenants/
@@ -643,19 +647,24 @@ packages/orpc/src/
 ├── routers/                # one file per core router
 │   ├── health.ts
 │   ├── auth.ts             # me, whoami, signIn/Out, signUp, resetPassword
-│   ├── tenants.ts
+│   ├── tenants.ts          # create, checkSlugAvailability (used by /welcome subdomain picker)
 │   ├── members.ts
-│   ├── pages.ts
-│   ├── pageBlocks.ts
+│   ├── pages.ts            # getById/create/update/publish/unpublish/delete + commit (draft flush)
+│   ├── pageBlocks.ts       # create/update/reorder/remove (seed + admin paths)
 │   ├── tenantModules.ts    # catalog, list, enable, disable, updateSettings
 │   ├── domains.ts          # add/verify/remove/setPrimary/list
 │   ├── assets.ts
+│   ├── editor.ts           # editor-side helpers consumed by block Editors
 │   └── admin.ts            # listTenants/listModules + publish/deprecate/hide/suspend/restore
 ├── server/handler.ts
 └── client/{server,react}.ts
 ```
 
 `tenantModules.enable/disable` are implemented; `updateSettings` is still a stub (deferred until the first module ships a `settingsSchema` — validating per-module settings requires reaching from `orpc` into `modules`, a package-boundary call the scratchpads discuss).
+
+`tenants.checkSlugAvailability` returns a discriminated union `{ available: true } | { available: false; reason: 'invalid' | 'reserved' | 'taken' }`; reserved / invalid slugs short-circuit before any DB query. `tenants.create` wraps the insert in a Drizzle transaction and converts Postgres `23505` on `tenants_slug_idx` into a typed `CONFLICT`. Both power the two-step signup flow at `/signup` → `/welcome` (see [Getting started](/docs/getting-started) §10).
+
+`pages.commit` is the single transactional write path the Page Builder flushes its local-first draft through — see [Page Builder](/docs/page-builder) §5 and [TanStack DB collections](/docs/tanstack-db-collections). The per-field `pageBlocks.*` / `pages.update` procedures stay in place for seed / admin / non-builder callers.
 
 `admin.publishModule / deprecateModule / hideModule` flip `modules.status`. `admin.suspendTenant / restoreTenant` flip `tenants.status` and bust every host tag for the tenant. Hard-delete is not exposed yet.
 
