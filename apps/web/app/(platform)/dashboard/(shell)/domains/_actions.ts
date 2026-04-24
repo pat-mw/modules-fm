@@ -13,34 +13,51 @@ import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
  * and every action here picks it up.
  */
 
-/** Non-fatal outcome of the auto-paired `www.<apex>` add. */
-export type AddDomainActionResult = {
-  /**
-   * `null` when no sibling add was attempted (subdomain input or the
-   * sibling already existed). Otherwise `{ ok: true }` on success or
-   * `{ ok: false, error }` when the sibling add failed — the apex row
-   * is still registered in that case.
-   */
-  sibling: null | { ok: true } | { ok: false; error: string };
-};
+/**
+ * Outcome of an `addDomain` action. Returned as a discriminated union
+ * instead of throwing so Next.js 15 server-action error redaction (which
+ * in production strips `err.message` and surfaces only a digest) doesn't
+ * hide the real reason from the form. Client code checks `result.ok`
+ * and renders `result.error` directly.
+ */
+export type AddDomainActionResult =
+  | {
+      ok: true;
+      /**
+       * `null` when no sibling add was attempted (subdomain input or
+       * `www.<apex>` already present). Otherwise success or the captured
+       * sibling-side error string.
+       */
+      sibling: null | { ok: true } | { ok: false; error: string };
+    }
+  | { ok: false; error: string };
 
 /**
  * Add a custom domain. Called by the `<CustomDomain />` block on Save.
  * When the input is an apex, the server also attempts to register
- * `www.<apex>` with a redirect; the outcome is surfaced so the form
- * can show a non-fatal warning if the sibling add fails.
+ * `www.<apex>` with a redirect; the sibling outcome is surfaced so the
+ * form can show a non-fatal warning if that leg fails.
  */
 export async function addDomain(
   domain: string,
 ): Promise<AddDomainActionResult> {
-  const caller = await callerForTenant();
-  const { sibling } = await caller.domains.add({ domain });
-  if (!sibling.attempted) {
-    return { sibling: null };
+  try {
+    const caller = await callerForTenant();
+    const { sibling } = await caller.domains.add({ domain });
+    return {
+      ok: true,
+      sibling: sibling.attempted
+        ? sibling.ok
+          ? { ok: true }
+          : { ok: false, error: sibling.error }
+        : null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
-  return {
-    sibling: sibling.ok ? { ok: true } : { ok: false, error: sibling.error },
-  };
 }
 
 /**
