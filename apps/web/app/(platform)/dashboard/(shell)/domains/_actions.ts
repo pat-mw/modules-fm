@@ -13,10 +13,34 @@ import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
  * and every action here picks it up.
  */
 
-/** Add a custom domain. Called by the `<CustomDomain />` block on Save. */
-export async function addDomain(domain: string): Promise<void> {
+/** Non-fatal outcome of the auto-paired `www.<apex>` add. */
+export type AddDomainActionResult = {
+  /**
+   * `null` when no sibling add was attempted (subdomain input or the
+   * sibling already existed). Otherwise `{ ok: true }` on success or
+   * `{ ok: false, error }` when the sibling add failed — the apex row
+   * is still registered in that case.
+   */
+  sibling: null | { ok: true } | { ok: false; error: string };
+};
+
+/**
+ * Add a custom domain. Called by the `<CustomDomain />` block on Save.
+ * When the input is an apex, the server also attempts to register
+ * `www.<apex>` with a redirect; the outcome is surfaced so the form
+ * can show a non-fatal warning if the sibling add fails.
+ */
+export async function addDomain(
+  domain: string,
+): Promise<AddDomainActionResult> {
   const caller = await callerForTenant();
-  await caller.domains.add({ domain });
+  const { sibling } = await caller.domains.add({ domain });
+  if (!sibling.attempted) {
+    return { sibling: null };
+  }
+  return {
+    sibling: sibling.ok ? { ok: true } : { ok: false, error: sibling.error },
+  };
 }
 
 /**

@@ -225,6 +225,7 @@ export const CustomDomain = ({
   const [domainId, setDomainId] = useState<string | undefined>(defaultDomainId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [siblingWarning, setSiblingWarning] = useState<string | null>(null);
 
   return (
     <form
@@ -232,6 +233,7 @@ export const CustomDomain = ({
       onSubmit={async (event) => {
         event.preventDefault();
         setError(null);
+        setSiblingWarning(null);
         setSubmitting(true);
         try {
           const data = new FormData(event.currentTarget);
@@ -242,7 +244,12 @@ export const CustomDomain = ({
             setError('Enter a domain name.');
             return;
           }
-          await addDomain(customDomain);
+          const result = await addDomain(customDomain);
+          if (result.sibling && !result.sibling.ok) {
+            setSiblingWarning(
+              `Added ${customDomain}, but auto-registering www.${customDomain} failed: ${result.sibling.error}. You can add it manually.`,
+            );
+          }
           await preloadDomainStatus(customDomain);
           setDomain(customDomain);
           // `addDomain` doesn't currently return the row id; poll once to
@@ -280,6 +287,11 @@ export const CustomDomain = ({
         {error ? (
           <CardFooter className="border-destructive/30 text-destructive border-t pt-4 text-sm">
             {error}
+          </CardFooter>
+        ) : null}
+        {siblingWarning ? (
+          <CardFooter className="border-t pt-4 text-sm text-amber-700 dark:text-amber-400">
+            {siblingWarning}
           </CardFooter>
         ) : null}
         {domain && !error && (
