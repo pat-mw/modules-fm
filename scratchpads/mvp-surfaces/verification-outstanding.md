@@ -31,6 +31,55 @@ The seeded dev user is in `.env.local` as `TEST_USER_EMAIL` /
 
 ---
 
+## PR TBD — update_09: preview route for the Page Builder
+
+Branch: `mvp-surfaces/update-09-preview-route` → `main` (not stacked;
+PR #25 and #26 have already merged).
+
+Scratchpad: `scratchpads/mvp-surfaces/update_09.md`.
+
+File-level checks run in-session:
+
+- [x] `pnpm typecheck` 11/11 green.
+- [x] `pnpm modules:check-mount-paths` — `✓ mount-paths.ts is up-to-date`.
+- [x] `pnpm modules:check-vercel-json` — `✓ vercel.json is up-to-date`.
+- [x] Divergence test canonical path (step 4 + step 8) validated
+      end-to-end in-session via `preview_*` + `curl`. Screenshot of
+      the preview route rendering the DRAFT headline captured.
+
+Outstanding (needs local env):
+
+- [ ] Cold-mount: log in, open Home, confirm clean state (no dirty
+      banner), click **Preview** in the top bar. URL goes to
+      `/dashboard/pages/[pageId]/preview`. Top bar shows
+      `PREVIEWING | Home` + `← Back to editor`. No palette /
+      inspector / block toolbar visible. Headline matches the
+      published state.
+- [ ] Divergence re-establishment (step 10): from a synced
+      Published state, edit the hero headline to
+      `"SECOND DRAFT headline"`. Don't save. `curl
+      http://demo.localhost:3000/` should still serve the prior
+      headline; Preview should show `"SECOND DRAFT headline"`.
+- [ ] Discard snapback (step 11): from the step-10 dirty state,
+      click **Discard** in the banner. Preview reloads → now serves
+      the synced headline (the prior Save's value).
+- [ ] Fresh-device fallback: open DevTools → Application → Local
+      Storage → delete `modules-fm:page-builder-drafts`. Navigate
+      directly to `/dashboard/pages/[pageId]/preview`. Preview should
+      render the server-canonical fallback (no crash, no empty page).
+- [ ] Disabled-module divergence: enable the `links` module, add a
+      links block on a page, save & publish. Then
+      `/dashboard/modules` → disable `links`. Preview should still
+      show the block; `/s/[host]/…` should hide it.
+- [ ] Parity: on a page with ≥ 2 enabled-module blocks in a
+      clean-synced state, spot-check that the preview DOM structure
+      matches what `curl http://demo.localhost:3000/<slug>` returns,
+      modulo the preview top bar.
+- [ ] Back-to-editor returns to the same `[pageId]` builder with
+      dirty state preserved (if any). No navigation stack oddities.
+
+---
+
 ## PR #25 — update_08: local-first drafts for the Page Builder
 
 Branch: `mvp-surfaces/update-08-local-first-drafts` →
