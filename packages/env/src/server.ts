@@ -28,6 +28,14 @@ export const serverEnv = createEnv({
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
+    // Vercel's recommended IPv4 for apex domains. The real client
+    // prefers `recommendedIPv4` from `domains.getDomainConfig`; this
+    // value is (a) the dev stub's default and (b) a defensive fallback
+    // if Vercel's response omits a recommendation. Default tracks the
+    // current Vercel recommendation (216.150.1.1 supersedes the legacy
+    // 76.76.21.21, which still works). Override via env if Vercel
+    // changes it before we ship a code update.
+    VERCEL_APEX_IP: z.string().default('216.150.1.1'),
 
     // ── Node env ────────────────────────────────────────────────────
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

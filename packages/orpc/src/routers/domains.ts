@@ -91,17 +91,21 @@ export const domainsRouter = {
       return toBlockStatus(row, info);
     }),
 
-  /** Register a new custom domain. Returns the inserted row. */
+  /**
+   * Register a new custom domain. When the input is an apex, also
+   * attempts to register `www.<apex>` with a redirect. Returns the
+   * primary row and the sibling outcome (attempted? ok? error?).
+   */
   add: tenantProcedure
     .input(z.object({ domain: domainInput }))
     .handler(async ({ context, input }) => {
       try {
-        const row = await addDomain({
+        const result = await addDomain({
           db: context.db,
           tenantId: context.tenant.id,
           domain: input.domain,
         });
-        return row;
+        return result;
       } catch (err) {
         throw translateDomainsError(err);
       }

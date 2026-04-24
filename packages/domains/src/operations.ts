@@ -56,12 +56,30 @@ function isOwnedByPlatform(domain: string): boolean {
 
 export type AddDomainArgs = OperationDeps & { domain: string };
 
+/**
+ * Outcome of an `addDomain` call. The primary row (the apex or the
+ * subdomain the user typed) is always `row`. When the input was an
+ * apex, we also attempt to register `www.<apex>` with a redirect —
+ * that outcome is reported via `sibling`. The sibling attempt is
+ * best-effort: if it fails, the apex add still succeeds and the caller
+ * surfaces a non-fatal warning.
+ */
+export type AddDomainResult = {
+  row: CustomDomain;
+  sibling: SiblingOutcome;
+};
+
+export type SiblingOutcome =
+  | { attempted: false }
+  | { attempted: true; ok: true; row: CustomDomain }
+  | { attempted: true; ok: false; error: string };
+
 export async function addDomain({
   db,
   tenantId,
   domain: rawDomain,
   client = createDomainsClient(),
-}: AddDomainArgs): Promise<CustomDomain> {
+}: AddDomainArgs): Promise<AddDomainResult> {
   const domain = normaliseDomain(rawDomain);
   if (!isValidDomain(domain)) {
     throw new Error(`Invalid domain: ${rawDomain}`);
@@ -117,11 +135,87 @@ export async function addDomain({
     throw err;
   }
 
-  return inserted;
+  // Apex input → also register `www.<apex>` with a redirect to the
+  // apex, matching Vercel's dashboard behaviour. Best-effort: a
+  // sibling failure does NOT roll back the apex.
+  const sibling: SiblingOutcome = isApex(domain)
+    ? await tryAddSibling({ db, tenantId, client, apex: domain })
+    : { attempted: false };
+
+  return { row: inserted, sibling };
+}
+
+async function tryAddSibling({
+  db,
+  tenantId,
+  client,
+  apex,
+}: {
+  db: DB;
+  tenantId: string;
+  client: DomainsClient;
+  apex: string;
+}): Promise<SiblingOutcome> {
+  const www = `www.${apex}`;
+  // Idempotence: if the tenant already has a non-removed row for
+  // `www.<apex>`, silent skip. Pairing is derived at render-time so
+  // the UI still groups them.
+  const existing = await db
+    .select({ status: customDomains.status })
+    .from(customDomains)
+    .where(
+      and(
+        eq(customDomains.tenantId, tenantId),
+        eq(customDomains.domain, www),
+      ),
+    )
+    .limit(1);
+  if (existing[0] && existing[0].status !== 'removed') {
+    return { attempted: false };
+  }
+
+  try {
+    const siblingInfo = await client.addDomain(www, {
+      redirect: apex,
+      redirectStatusCode: 308,
+    });
+    const rows = await db
+      .insert(customDomains)
+      .values({
+        tenantId,
+        domain: www,
+        isApex: false,
+        status: 'pending',
+        vercelConfig: siblingInfo.raw as never,
+      })
+      .returning();
+    const row = rows[0];
+    if (!row) {
+      throw new Error(
+        `Insert into custom_domains returned no rows for ${www}`,
+      );
+    }
+    return { attempted: true, ok: true, row };
+  } catch (err) {
+    // Best-effort rollback of the Vercel-side add if we got that far.
+    await client.removeDomain(www).catch(() => {});
+    const message = err instanceof Error ? err.message : String(err);
+    // eslint-disable-next-line no-console -- diagnostic
+    console.warn(
+      `[domains] sibling addDomain(${www}) failed after apex(${apex}) success: ${message}`,
+    );
+    return { attempted: true, ok: false, error: message };
+  }
 }
 
 function isApex(domain: string): boolean {
   return domain.split('.').filter(Boolean).length === 2;
+}
+
+function apexOf(domain: string): string {
+  const labels = domain.split('.');
+  if (labels.length <= 2) return domain;
+  return labels.slice(-2).join('.');
 }
 
 /* ─── verify ──────────────────────────────────────────────────────── */
@@ -140,8 +234,10 @@ export async function verifyDomain({
   if (row.status === 'active' || row.status === 'removed') {
     const info: DomainInfo = {
       name: row.domain,
+      apexName: apexOf(row.domain),
       verified: row.status === 'active',
       verification: [],
+      dnsRecords: [],
       raw: row.vercelConfig ?? null,
     };
     return { row, info };

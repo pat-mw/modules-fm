@@ -19,6 +19,7 @@ export {
   DomainsNotFoundError,
 } from './client/types';
 export type {
+  AddDomainOptions,
   DNSRecord,
   DNSRecordType,
   DomainInfo,
