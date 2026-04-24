@@ -124,6 +124,12 @@ function isApex(domain: string): boolean {
   return domain.split('.').filter(Boolean).length === 2;
 }
 
+function apexOf(domain: string): string {
+  const labels = domain.split('.');
+  if (labels.length <= 2) return domain;
+  return labels.slice(-2).join('.');
+}
+
 /* ─── verify ──────────────────────────────────────────────────────── */
 
 export type VerifyDomainArgs = OperationDeps & { domainId: string };
@@ -140,8 +146,10 @@ export async function verifyDomain({
   if (row.status === 'active' || row.status === 'removed') {
     const info: DomainInfo = {
       name: row.domain,
+      apexName: apexOf(row.domain),
       verified: row.status === 'active',
       verification: [],
+      dnsRecords: [],
       raw: row.vercelConfig ?? null,
     };
     return { row, info };

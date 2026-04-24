@@ -35,11 +35,41 @@ export type DNSRecord = {
   reason?: string;
 };
 
+/**
+ * Optional extras for `addDomain`. Currently used to wire Vercel's
+ * redirect option when we auto-pair `www.<apex>` → `<apex>` on apex
+ * registration. Real client forwards to the SDK; stub logs + ignores.
+ */
+export type AddDomainOptions = {
+  /** Target domain the new record should redirect to (e.g. the apex). */
+  redirect?: string;
+  /** HTTP redirect status (defaults to 308 in the real client). */
+  redirectStatusCode?: 301 | 302 | 307 | 308;
+};
+
 /** The wrapper's normalised view of a custom domain. */
 export type DomainInfo = {
   name: string;
+  /**
+   * Apex of `name`. For apex domains `apexName === name`. Populated from
+   * Vercel's response in the real client; derived via the two-label
+   * heuristic in the stub.
+   */
+  apexName: string;
   verified: boolean;
+  /**
+   * TXT ownership challenges from Vercel — usually empty for apex
+   * domains (A-record pointing), present when the domain is already
+   * attached to another Vercel project.
+   */
   verification: DNSRecord[];
+  /**
+   * A/CNAME pointing records the artist must set at their registrar for
+   * the domain to resolve to Vercel. Synthesised from
+   * `domains.getDomainConfig` in the real client; synthesised from
+   * label heuristics in the stub.
+   */
+  dnsRecords: DNSRecord[];
   /**
    * Raw provider response (Vercel SDK body or stub-constructed payload).
    * Stashed on `custom_domains.vercel_config` for debugging and future
@@ -49,7 +79,7 @@ export type DomainInfo = {
 };
 
 export interface DomainsClient {
-  addDomain(domain: string): Promise<DomainInfo>;
+  addDomain(domain: string, options?: AddDomainOptions): Promise<DomainInfo>;
   verifyDomain(domain: string): Promise<DomainInfo>;
   removeDomain(domain: string): Promise<void>;
   getDomainInfo(domain: string): Promise<DomainInfo | null>;

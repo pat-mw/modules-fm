@@ -12,7 +12,10 @@
  * persists across calls within a single deployment.
  */
 
+import { serverEnv } from '@modules-fm/env/server';
+
 import type {
+  AddDomainOptions,
   DNSRecord,
   DNSRecordType,
   DomainInfo,
@@ -30,13 +33,27 @@ function looksApex(domain: string): boolean {
   return domain.split('.').filter(Boolean).length === 2;
 }
 
-function fakeVerification(domain: string): DNSRecord[] {
+/** Apex-of — `www.artist1.com` → `artist1.com`, `artist1.com` → `artist1.com`. */
+function apexOf(domain: string): string {
+  const labels = domain.split('.');
+  if (labels.length <= 2) return domain;
+  return labels.slice(-2).join('.');
+}
+
+/**
+ * Generates the A or CNAME record the artist needs to set. Always a
+ * single-record list (the real client may append TXT challenges via
+ * `verification[]`). Named `fakeDnsRecords` rather than the old
+ * `fakeVerification` because these are A/CNAME pointing records, not
+ * TXT ownership challenges.
+ */
+function fakeDnsRecords(domain: string): DNSRecord[] {
   if (looksApex(domain)) {
     return [
       {
         type: 'A' satisfies DNSRecordType,
         name: '@',
-        value: '76.76.21.21',
+        value: serverEnv.VERCEL_APEX_IP,
       },
     ];
   }
@@ -53,18 +70,30 @@ function fakeVerification(domain: string): DNSRecord[] {
 }
 
 export class StubDomainsClient implements DomainsClient {
-  async addDomain(domain: string): Promise<DomainInfo> {
+  async addDomain(
+    domain: string,
+    options?: AddDomainOptions,
+  ): Promise<DomainInfo> {
     const info: DomainInfo = {
       name: domain,
+      apexName: apexOf(domain),
       verified: false,
-      verification: fakeVerification(domain),
-      raw: { source: 'dev-stub', createdAt: new Date().toISOString() },
+      verification: [],
+      dnsRecords: fakeDnsRecords(domain),
+      raw: {
+        source: 'dev-stub',
+        createdAt: new Date().toISOString(),
+        ...(options?.redirect ? { redirect: options.redirect } : {}),
+        ...(options?.redirectStatusCode
+          ? { redirectStatusCode: options.redirectStatusCode }
+          : {}),
+      },
     };
     memory.set(domain, info);
     // eslint-disable-next-line no-console -- dev-only UX affordance
     console.log(
-      `[dev-stub/domains] addDomain(${domain}) → pending, DNS records:`,
-      info.verification,
+      `[dev-stub/domains] addDomain(${domain}${options?.redirect ? ` → redirect ${options.redirect}` : ''}) → pending, DNS records:`,
+      info.dnsRecords,
     );
     return info;
   }
@@ -73,8 +102,10 @@ export class StubDomainsClient implements DomainsClient {
     const existing = memory.get(domain);
     const info: DomainInfo = {
       name: domain,
+      apexName: existing?.apexName ?? apexOf(domain),
       verified: true,
-      verification: existing?.verification ?? fakeVerification(domain),
+      verification: existing?.verification ?? [],
+      dnsRecords: existing?.dnsRecords ?? fakeDnsRecords(domain),
       raw: {
         source: 'dev-stub',
         verifiedAt: new Date().toISOString(),

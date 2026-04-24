@@ -7,20 +7,30 @@
  * loudly rather than silently falling back.
  *
  * SDK surface used (verified against @vercel/sdk@1.19):
- *   - client.projects.addProjectDomain({ idOrName, teamId, requestBody: { name } })
+ *   - client.projects.addProjectDomain({ idOrName, teamId, requestBody: { name, redirect?, redirectStatusCode? } })
  *   - client.projects.verifyProjectDomain({ idOrName, domain, teamId })
  *   - client.projects.removeProjectDomain({ idOrName, domain, teamId })
  *   - client.projects.getProjectDomain({ idOrName, domain, teamId })
+ *   - client.domains.getDomainConfig({ domain, teamId })
  *
  * `verifyProjectDomain` doesn't echo the verification array on its
  * response body — if the call returns `verified: false` we re-fetch
  * via `getProjectDomain` to keep `DomainInfo.verification` consistent.
+ *
+ * `getDomainConfig` is called alongside `getProjectDomain` on every
+ * read/add so `DomainInfo.dnsRecords` carries the A/CNAME record the
+ * artist needs to set. Vercel's own response supplies
+ * `recommendedIPv4` / `recommendedCNAME` — `serverEnv.VERCEL_APEX_IP`
+ * is only a defensive fallback when the response omits it.
  */
 
 import { Vercel } from '@vercel/sdk';
 
+import { serverEnv } from '@modules-fm/env/server';
+
 import {
   DomainsConfigError,
+  type AddDomainOptions,
   type DNSRecord,
   type DNSRecordType,
   type DomainInfo,
@@ -31,6 +41,12 @@ export type RealClientConfig = {
   token: string;
   teamId: string;
   projectId: string;
+};
+
+type DomainConfig = {
+  misconfigured: boolean;
+  recommendedIPv4: Array<{ rank: number; value: string[] }>;
+  recommendedCNAME: Array<{ rank: number; value: string }>;
 };
 
 /** Vercel's verification entries → our `DNSRecord` shape. */
@@ -53,6 +69,33 @@ function normaliseVerification(
   }));
 }
 
+/**
+ * Turn a domain's `getDomainConfig` response into the single A or CNAME
+ * record the artist needs. Returns `null` when `misconfigured === false`
+ * (Vercel sees the domain as correctly pointed — no action needed).
+ */
+function synthesizeDnsRecord(
+  name: string,
+  apexName: string,
+  config: DomainConfig,
+): DNSRecord | null {
+  if (!config.misconfigured) return null;
+  const isApex = name === apexName;
+  if (isApex) {
+    const ip =
+      config.recommendedIPv4.find((r) => r.rank === 1)?.value[0] ??
+      config.recommendedIPv4[0]?.value[0] ??
+      serverEnv.VERCEL_APEX_IP;
+    return { type: 'A', name: '@', value: ip };
+  }
+  const leading = name.slice(0, name.length - apexName.length - 1);
+  const cname =
+    config.recommendedCNAME.find((r) => r.rank === 1)?.value ??
+    config.recommendedCNAME[0]?.value ??
+    'cname.vercel-dns.com';
+  return { type: 'CNAME', name: leading, value: cname };
+}
+
 export class RealDomainsClient implements DomainsClient {
   private readonly client: Vercel;
   private readonly idOrName: string;
@@ -70,16 +113,30 @@ export class RealDomainsClient implements DomainsClient {
     this.teamId = config.teamId;
   }
 
-  async addDomain(domain: string): Promise<DomainInfo> {
+  async addDomain(
+    domain: string,
+    options?: AddDomainOptions,
+  ): Promise<DomainInfo> {
     const res = await this.client.projects.addProjectDomain({
       idOrName: this.idOrName,
       teamId: this.teamId,
-      requestBody: { name: domain },
+      requestBody: {
+        name: domain,
+        ...(options?.redirect ? { redirect: options.redirect } : {}),
+        ...(options?.redirectStatusCode
+          ? { redirectStatusCode: options.redirectStatusCode }
+          : options?.redirect
+            ? { redirectStatusCode: 308 }
+            : {}),
+      },
     });
+    const dnsRecords = await this.fetchDnsRecords(domain, res.apexName);
     return {
       name: res.name,
+      apexName: res.apexName,
       verified: res.verified,
       verification: normaliseVerification(res.verification),
+      dnsRecords,
       raw: res,
     };
   }
@@ -92,10 +149,16 @@ export class RealDomainsClient implements DomainsClient {
     });
     if (res.verified) {
       // Verified responses don't include a verification array; fine.
+      // Still fetch dnsRecords — a domain can be `verified: true` but
+      // `misconfigured: true` if TXT is set but A/CNAME isn't.
+      const current = await this.getDomainInfo(domain);
+      if (current) return current;
       return {
         name: res.name,
+        apexName: res.name, // fallback — the follow-up fetch should have populated this
         verified: true,
         verification: [],
+        dnsRecords: [],
         raw: res,
       };
     }
@@ -104,8 +167,10 @@ export class RealDomainsClient implements DomainsClient {
     if (current) return current;
     return {
       name: res.name,
+      apexName: res.name,
       verified: false,
       verification: [],
+      dnsRecords: [],
       raw: res,
     };
   }
@@ -125,16 +190,45 @@ export class RealDomainsClient implements DomainsClient {
         teamId: this.teamId,
         domain,
       });
+      const dnsRecords = await this.fetchDnsRecords(domain, res.apexName);
       return {
         name: res.name,
+        apexName: res.apexName,
         verified: res.verified,
         verification: normaliseVerification(res.verification),
+        dnsRecords,
         raw: res,
       };
     } catch (err) {
       // The SDK throws a typed error on 404; we treat that as "not present".
       // Anything else propagates.
       if (isNotFound(err)) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * Pull the A/CNAME record Vercel recommends for this domain. Returns
+   * `[]` when the domain is correctly configured or when the config call
+   * 404s — the block's 20s poll will backfill on the next tick.
+   */
+  private async fetchDnsRecords(
+    domain: string,
+    apexName: string,
+  ): Promise<DNSRecord[]> {
+    try {
+      const config = await this.client.domains.getDomainConfig({
+        domain,
+        teamId: this.teamId,
+      });
+      const record = synthesizeDnsRecord(domain, apexName, {
+        misconfigured: config.misconfigured,
+        recommendedIPv4: config.recommendedIPv4,
+        recommendedCNAME: config.recommendedCNAME,
+      });
+      return record ? [record] : [];
+    } catch (err) {
+      if (isNotFound(err)) return [];
       throw err;
     }
   }

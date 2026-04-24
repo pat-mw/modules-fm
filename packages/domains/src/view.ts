@@ -63,7 +63,12 @@ export function toBlockStatus(
   }
 }
 
-/** Pass-through — field names already align with `<DNSTable />`. */
+/**
+ * Merge the A/CNAME pointing records (`dnsRecords`) with any TXT
+ * ownership challenges (`verification`). A/CNAME first because that's
+ * the one the artist must set to get routing working; TXT challenges
+ * (when Vercel issues them) follow.
+ */
 export function toDNSRecords(info: DomainInfo): DNSRecord[] {
-  return info.verification;
+  return [...info.dnsRecords, ...info.verification];
 }
