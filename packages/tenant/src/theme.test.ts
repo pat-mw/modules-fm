@@ -9,6 +9,7 @@ import {
   SHADCN_VAR_NAMES,
   isShadcnVarName,
   isValidThemeValue,
+  parseThemePreset,
   serializeThemeToCanonicalJson,
   serializeThemeToCss,
   themeUpdateInputSchema,
@@ -238,6 +239,207 @@ function parseDeclarations(block: string): Record<string, string> {
   }
   return out;
 }
+
+/* ─── parseThemePreset ──────────────────────────────────────────── */
+
+describe('parseThemePreset — garbage input', () => {
+  it('rejects empty string with a friendly error', () => {
+    const r = parseThemePreset('');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/empty/i);
+  });
+
+  it('rejects whitespace-only input', () => {
+    const r = parseThemePreset('   \n\t  ');
+    expect(r.ok).toBe(false);
+  });
+
+  it('rejects malformed JSON without throwing', () => {
+    const r = parseThemePreset('{ "cssVars": {');
+    expect(r.ok).toBe(false);
+  });
+
+  it('rejects plain text', () => {
+    const r = parseThemePreset('here is a theme I like');
+    expect(r.ok).toBe(false);
+  });
+
+  it('rejects JSON without cssVars or light/dark', () => {
+    const r = parseThemePreset('{ "hello": "world" }');
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('parseThemePreset — shadcn registry JSON', () => {
+  const paste = JSON.stringify({
+    $schema: 'https://ui.shadcn.com/schema/registry-item.json',
+    name: 'test',
+    type: 'registry:theme',
+    cssVars: {
+      light: {
+        background: 'oklch(1 0 0)',
+        primary: 'oklch(0.55 0.25 260)',
+        'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
+      },
+      dark: {
+        background: 'oklch(0.145 0 0)',
+        primary: 'oklch(0.35 0.2 260)',
+      },
+    },
+  });
+
+  it('parses registry format into light + dark maps', () => {
+    const r = parseThemePreset(paste);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light).toEqual({
+        background: 'oklch(1 0 0)',
+        primary: 'oklch(0.55 0.25 260)',
+        'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
+      });
+      expect(r.vars.dark).toEqual({
+        background: 'oklch(0.145 0 0)',
+        primary: 'oklch(0.35 0.2 260)',
+      });
+      expect(r.warnings).toEqual([]);
+    }
+  });
+});
+
+describe('parseThemePreset — bare { light, dark } JSON', () => {
+  it('tolerance for the bare shape', () => {
+    const r = parseThemePreset(
+      JSON.stringify({
+        light: { primary: 'oklch(0.55 0.25 260)' },
+        dark: { primary: 'oklch(0.35 0.2 260)' },
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light?.primary).toBe('oklch(0.55 0.25 260)');
+      expect(r.vars.dark?.primary).toBe('oklch(0.35 0.2 260)');
+    }
+  });
+
+  it('accepts light-only JSON', () => {
+    const r = parseThemePreset(JSON.stringify({ light: { primary: 'oklch(0.55 0.25 260)' } }));
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light?.primary).toBe('oklch(0.55 0.25 260)');
+      expect(r.vars.dark).toBeUndefined();
+    }
+  });
+});
+
+describe('parseThemePreset — unknown / hostile values', () => {
+  it('drops unknown var names and warns about each', () => {
+    const r = parseThemePreset(
+      JSON.stringify({
+        cssVars: {
+          light: {
+            primary: 'oklch(0.55 0.25 260)',
+            'not-a-real-var': 'red',
+            'tenant-brand-500': 'blue',
+          },
+        },
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light).toEqual({ primary: 'oklch(0.55 0.25 260)' });
+      expect(r.warnings.length).toBe(2);
+      expect(r.warnings.some((w) => /not-a-real-var/.test(w))).toBe(true);
+    }
+  });
+
+  it('drops values that fail the safety regex', () => {
+    const r = parseThemePreset(
+      JSON.stringify({
+        cssVars: {
+          light: {
+            primary: 'red;background:url(bad)',
+            background: 'oklch(1 0 0)',
+          },
+        },
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light).toEqual({ background: 'oklch(1 0 0)' });
+      expect(r.warnings.some((w) => /invalid CSS value/.test(w))).toBe(true);
+    }
+  });
+
+  it('strips leading `--` on keys', () => {
+    const r = parseThemePreset(
+      JSON.stringify({ cssVars: { light: { '--primary': 'oklch(0.5 0 0)' } } }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.vars.light?.primary).toBe('oklch(0.5 0 0)');
+  });
+});
+
+describe('parseThemePreset — CSS blocks', () => {
+  it('parses :root { … } alone', () => {
+    const r = parseThemePreset(
+      ':root { --primary: oklch(0.55 0.25 260); --radius: 0.5rem; }',
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light).toEqual({
+        primary: 'oklch(0.55 0.25 260)',
+        radius: '0.5rem',
+      });
+      expect(r.vars.dark).toBeUndefined();
+    }
+  });
+
+  it('parses :root + .dark', () => {
+    const r = parseThemePreset(
+      `:root { --primary: oklch(0.55 0.25 260); }
+       .dark { --primary: oklch(0.35 0.2 260); --background: oklch(0.145 0 0); }`,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light?.primary).toBe('oklch(0.55 0.25 260)');
+      expect(r.vars.dark?.primary).toBe('oklch(0.35 0.2 260)');
+      expect(r.vars.dark?.background).toBe('oklch(0.145 0 0)');
+    }
+  });
+
+  it('parses :root + @media (prefers-color-scheme: dark)', () => {
+    const r = parseThemePreset(
+      `:root { --primary: oklch(0.55 0.25 260); }
+       @media (prefers-color-scheme: dark) {
+         :root { --primary: oklch(0.35 0.2 260); }
+       }`,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light?.primary).toBe('oklch(0.55 0.25 260)');
+      expect(r.vars.dark?.primary).toBe('oklch(0.35 0.2 260)');
+    }
+  });
+
+  it('rejects CSS without either block', () => {
+    const r = parseThemePreset('body { color: red; }');
+    expect(r.ok).toBe(false);
+  });
+
+  it('handles font-family declarations with quoted names', () => {
+    const r = parseThemePreset(
+      `:root { --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif; }`,
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.vars.light?.['font-sans']).toBe(
+        '"Inter", ui-sans-serif, system-ui, sans-serif',
+      );
+    }
+  });
+});
+
+/* ─── drift ─────────────────────────────────────────────────────── */
 
 describe('drift — SHADCN_VAR_NAMES vs globals.css + preset.css', () => {
   const rootDecls = parseDeclarations(extractRootBlock(globalsCss));

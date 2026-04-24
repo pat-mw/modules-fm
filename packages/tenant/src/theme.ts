@@ -432,3 +432,220 @@ export function serializeThemeToCanonicalJson(theme: SerializableTheme): string 
   }
   return JSON.stringify(out);
 }
+
+/* ─── preset paste parser ────────────────────────────────────────── */
+
+type ParsedVarMap = Partial<Record<ShadcnVarName, string>>;
+
+export type ParseThemePresetResult =
+  | {
+      ok: true;
+      vars: { light?: ParsedVarMap; dark?: ParsedVarMap };
+      warnings: string[];
+    }
+  | { ok: false; error: string };
+
+/**
+ * Parse a pasted theme preset into the editor's var-map shape.
+ *
+ * Accepts:
+ *   1. **shadcn registry JSON** — the canonical format from
+ *      `/create`, tweakcn, shadcn studio, etc.:
+ *      `{ "$schema": "…", "type": "registry:theme",
+ *        "cssVars": { "light": { "primary": "oklch(…)", … },
+ *                     "dark":  { … } } }`.
+ *   2. **Bare `{ light, dark }` JSON** — some third-party tools
+ *      emit the inner shape without the registry wrapper.
+ *   3. **Raw CSS** — a `:root { --foo: …; }` block (light) plus
+ *      optionally a `.dark { … }` block OR a
+ *      `@media (prefers-color-scheme: dark) { :root { … } }`
+ *      wrapper (dark).
+ *
+ * Normalises keys (strip leading `--`, lowercase), drops
+ * unknown var names with a warning, validates values through
+ * the same regex the Zod schema uses, and caps the output size.
+ * Pure-function, no DOM / network.
+ */
+export function parseThemePreset(raw: string): ParseThemePresetResult {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    return { ok: false, error: 'Paste a theme — the input is empty.' };
+  }
+
+  const warnings: string[] = [];
+
+  // 1. JSON fast path.
+  const jsonParsed = tryJsonParse(raw);
+  if (jsonParsed !== undefined) {
+    const source = extractJsonVarMaps(jsonParsed);
+    if (source === null) {
+      return {
+        ok: false,
+        error:
+          'JSON didn\'t contain a `cssVars` or `{ light, dark }` block. Check the format from shadcn/create or tweakcn.',
+      };
+    }
+    return finishParse(source.light, source.dark, warnings);
+  }
+
+  // 2. CSS fast path.
+  const light = extractCssBlock(raw, CSS_ROOT_RE);
+  const dark =
+    extractCssBlock(raw, CSS_DARK_CLASS_RE) ??
+    extractCssBlock(raw, CSS_DARK_MEDIA_RE);
+
+  if (!light && !dark) {
+    return {
+      ok: false,
+      error:
+        'Couldn\'t find a :root { … } or .dark { … } block. Paste the CSS from your theme generator, or the JSON registry format.',
+    };
+  }
+
+  const lightDecls = light ? parseDeclarations(light) : undefined;
+  const darkDecls = dark ? parseDeclarations(dark) : undefined;
+
+  return finishParse(lightDecls, darkDecls, warnings);
+}
+
+const MAX_TOTAL_KEYS = SHADCN_VAR_NAMES.length * 2;
+
+function finishParse(
+  lightInput: Record<string, unknown> | undefined,
+  darkInput: Record<string, unknown> | undefined,
+  warnings: string[],
+): ParseThemePresetResult {
+  const { map: lightMap, warnings: lightW } = normaliseMap(lightInput, 'light');
+  const { map: darkMap, warnings: darkW } = normaliseMap(darkInput, 'dark');
+
+  const allWarnings = [...warnings, ...lightW, ...darkW];
+  const totalKeys = Object.keys(lightMap).length + Object.keys(darkMap).length;
+
+  if (totalKeys === 0) {
+    return {
+      ok: false,
+      error:
+        'No recognised shadcn variables in that paste. Supported names live in ~/packages/tenant/src/theme.ts.',
+    };
+  }
+
+  if (totalKeys > MAX_TOTAL_KEYS) {
+    return {
+      ok: false,
+      error: `Too many variables (${totalKeys}) — theme presets top out at ${MAX_TOTAL_KEYS}.`,
+    };
+  }
+
+  const out: { light?: ParsedVarMap; dark?: ParsedVarMap } = {};
+  if (Object.keys(lightMap).length > 0) out.light = lightMap;
+  if (Object.keys(darkMap).length > 0) out.dark = darkMap;
+
+  return { ok: true, vars: out, warnings: allWarnings };
+}
+
+function normaliseMap(
+  source: Record<string, unknown> | undefined,
+  scheme: 'light' | 'dark',
+): { map: ParsedVarMap; warnings: string[] } {
+  const map: ParsedVarMap = {};
+  const warnings: string[] = [];
+  if (!source) return { map, warnings };
+
+  for (const [rawKey, rawValue] of Object.entries(source)) {
+    // Strip the `--` prefix if present so both `--primary` and
+    // `primary` map to the same canonical name.
+    const key = rawKey.replace(/^--/, '').toLowerCase();
+    if (!isShadcnVarName(key)) {
+      warnings.push(`${scheme}: skipped unknown variable \`${rawKey}\``);
+      continue;
+    }
+    if (typeof rawValue !== 'string') {
+      warnings.push(`${scheme}: skipped non-string value for \`${key}\``);
+      continue;
+    }
+    const value = rawValue.trim();
+    if (!isValidThemeValue(value)) {
+      warnings.push(
+        `${scheme}: skipped invalid CSS value for \`${key}\` (failed safety check)`,
+      );
+      continue;
+    }
+    map[key] = value;
+  }
+
+  return { map, warnings };
+}
+
+function tryJsonParse(raw: string): unknown | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function extractJsonVarMaps(value: unknown): {
+  light: Record<string, unknown> | undefined;
+  dark: Record<string, unknown> | undefined;
+} | null {
+  if (!isPlainObject(value)) return null;
+
+  // Registry shape: { cssVars: { light, dark } }
+  const cssVars = value['cssVars'];
+  if (isPlainObject(cssVars)) {
+    const light = cssVars['light'];
+    const dark = cssVars['dark'];
+    if (isPlainObject(light) || isPlainObject(dark)) {
+      return {
+        light: isPlainObject(light) ? light : undefined,
+        dark: isPlainObject(dark) ? dark : undefined,
+      };
+    }
+  }
+
+  // Bare shape: { light, dark }
+  const light = value['light'];
+  const dark = value['dark'];
+  if (isPlainObject(light) || isPlainObject(dark)) {
+    return {
+      light: isPlainObject(light) ? light : undefined,
+      dark: isPlainObject(dark) ? dark : undefined,
+    };
+  }
+
+  return null;
+}
+
+// CSS extraction regexes. We extract the INNER content of the
+// block so `parseDeclarations` gets a clean list of `--name: value`
+// pairs to iterate. `[\s\S]*?` is lazy so nested braces (unlikely
+// in a CSS var declaration but possible in a `calc()` ) don't
+// grab the closing `}` of an enclosing block.
+const CSS_ROOT_RE = /:root\s*\{([\s\S]*?)\}/;
+const CSS_DARK_CLASS_RE = /\.dark\s*\{([\s\S]*?)\}/;
+const CSS_DARK_MEDIA_RE =
+  /@media\s*\([^)]*prefers-color-scheme\s*:\s*dark[^)]*\)\s*\{\s*(?::root|\.dark)?\s*\{([\s\S]*?)\}/;
+
+function extractCssBlock(
+  source: string,
+  re: RegExp,
+): string | undefined {
+  const match = source.match(re);
+  return match ? match[1] : undefined;
+}
+
+function parseDeclarations(block: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const re = /--([a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(block)) !== null) {
+    const key = m[1]!.trim().toLowerCase();
+    out[key] = m[2]!.trim();
+  }
+  return out;
+}
