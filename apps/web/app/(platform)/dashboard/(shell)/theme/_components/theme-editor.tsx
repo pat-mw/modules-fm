@@ -40,6 +40,8 @@ import { DirtyBanner, type SaveState } from './dirty-banner';
 import { FontPickerCard } from './font-picker-card';
 import { ModeSwitcher, type Mode } from './mode-switcher';
 import { PresetImportCard } from './preset-import-card';
+import { PreviewTabs, type PreviewTab } from './preview-tabs';
+import { SitePreviewPanel, type PreviewPage } from './site-preview-panel';
 import { ThemeControlsPanel } from './theme-controls-panel';
 
 type VarMap = Partial<Record<ShadcnVarName, string>>;
@@ -93,9 +95,21 @@ function withCleaned(map: VarMap): VarMap {
   return out;
 }
 
-export function ThemeEditor({ initialTheme }: { initialTheme: InitialTheme }) {
+export function ThemeEditor({
+  initialTheme,
+  pages,
+  tenantOrigin,
+}: {
+  initialTheme: InitialTheme;
+  pages: PreviewPage[];
+  /** Origin the live-preview iframe points at, e.g. `http://demo.localhost:3000`. */
+  tenantOrigin: string;
+}) {
   const [theme, setTheme] = useState(() => cloneTheme(initialTheme));
   const [mode, setMode] = useState<Mode>('light');
+  const [previewTab, setPreviewTab] = useState<PreviewTab>(
+    pages.length > 0 ? 'live' : 'components',
+  );
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
 
   const lastSavedRef = useRef(cloneTheme(initialTheme));
@@ -255,8 +269,20 @@ export function ThemeEditor({ initialTheme }: { initialTheme: InitialTheme }) {
             resetVar={resetVar}
           />
         </div>
-        <div className="lg:sticky lg:top-6 lg:self-start">
-          <ComponentsPreviewPanel theme={theme} mode={mode} />
+        <div className="space-y-3 lg:sticky lg:top-6 lg:self-start">
+          {pages.length > 0 ? (
+            <PreviewTabs tab={previewTab} onChange={setPreviewTab} />
+          ) : null}
+          {previewTab === 'live' && pages.length > 0 ? (
+            <SitePreviewPanel
+              pages={pages}
+              tenantOrigin={tenantOrigin}
+              theme={theme}
+              mode={mode}
+            />
+          ) : (
+            <ComponentsPreviewPanel theme={theme} mode={mode} />
+          )}
         </div>
       </div>
     </div>

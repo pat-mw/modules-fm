@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
+import { Suspense } from 'react';
 
+import { clientEnv } from '@modules-fm/env/client';
 import { resolveTenant } from '@modules-fm/tenant';
 import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
 import { serializeThemeToCss } from '@modules-fm/tenant/theme';
+
+import { ThemePreviewBridge } from './_components/theme-preview-bridge';
 
 /**
  * Tenant microsite layout. Reached via the middleware rewrite from
@@ -58,6 +62,12 @@ export default async function TenantSiteLayout({
         // one of those layers being defeated.
         <style dangerouslySetInnerHTML={{ __html: css }} />
       ) : null}
+      {/* Client-side bridge for the theme editor's live iframe
+          preview. No-op when `?theme-preview=1` isn't on the
+          URL — regular visitors are unaffected. */}
+      <Suspense fallback={null}>
+        <ThemePreviewBridge appUrl={clientEnv.NEXT_PUBLIC_APP_URL} />
+      </Suspense>
       {children}
     </>
   );
