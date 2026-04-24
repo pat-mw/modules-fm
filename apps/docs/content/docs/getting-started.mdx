@@ -321,6 +321,15 @@ If `http://demo.localhost:3000` doesn't resolve, check your browser: **Safari on
 
 Sign in with the seeded user at `http://localhost:3000/login`. You should land on `/dashboard`.
 
+### Signing up a fresh user (two-step flow)
+
+The seeded user already has a tenant, so it goes straight to `/dashboard`. A brand-new signup goes through two steps:
+
+1. **`/signup`** — email + password + confirm-password. On success with a session (the local default, `enable_confirmations = false`), redirects to `/welcome`.
+2. **`/welcome`** — subdomain picker with live availability. Powered by `tenants.checkSlugAvailability` (reserved / invalid slugs short-circuit before any DB query; only well-formed candidates run a single `SELECT ... LIMIT 1` for collision). Submitting calls `tenants.create` and lands the user on `/dashboard`.
+
+Both `dashboard/layout.tsx` and `admin/layout.tsx` redirect session-but-no-tenant users back to `/welcome`, so a partial signup can resume instead of hitting a broken shell.
+
 ---
 
 ## 9. Test a Custom Domain Locally
@@ -356,9 +365,9 @@ Visit `/dashboard/modules` — every module in `MODULE_REGISTRY` shows up as a r
 2. Busts every host tag the tenant is reachable on (subdomain + any active custom domains) + the `tenant:{id}` tag
 3. Reveals a **Manage** link — `/dashboard/modules/<slug>` renders the module's `dashboard.Manager` + `dashboard.Settings` components if it ships them
 
-Today only the `hero` module is shipped — it's block-only, so `/dashboard/modules/hero` shows a "No manager UI" card plus a Disable control. Click Disable → `curl http://demo.localhost:3000/` no longer renders the hero. Click Enable → it comes back.
+Today the `hero` and `links` modules ship (both block-only). `/dashboard/modules/<slug>` shows a "No manager UI" card plus a Disable control for each. Click Disable → `curl http://demo.localhost:3000/` no longer renders that module's blocks. Click Enable → they come back.
 
-Once the `links` and `shows` modules land (per [Modules](/docs/modules)), the same flow exercises dedicated routes + CRUD + cache invalidation end-to-end.
+Once the full-feature `shows` module lands (per [Modules](/docs/modules)), the same flow exercises dedicated routes + CRUD + cache invalidation end-to-end.
 
 ### Platform admin surfaces
 
@@ -426,10 +435,9 @@ Module schemas must be re-exported from `packages/db/src/schema/index.ts`. If yo
 
 ## What's Next
 
-The local stack currently runs the `hero` module end-to-end with `/dashboard/modules`, `/dashboard/domains`, and the `/admin/*` surfaces wired up. Next:
+The local stack currently runs the `hero` + `links` modules end-to-end, the full [Page Builder](/docs/page-builder) with local-first drafts (see [TanStack DB collections](/docs/tanstack-db-collections)), two-step signup with subdomain claim (`/signup` → `/welcome`), `/dashboard/modules`, `/dashboard/domains`, and the `/admin/*` surfaces. Next:
 
-- Ship the `links` and `shows` modules per [Modules](/docs/modules)
-- Build out the page builder UI (drag, drop, reorder, edit block config)
+- Ship the full-feature `shows` module per [Modules](/docs/modules) — exercises module routes, an owned DB table, per-tenant settings, and a dashboard Manager UI
 - Design the tenant theme editor
 - Implement `tenantModules.updateSettings` — deferred until the first module ships a `settingsSchema` (architectural call about the `orpc → modules` package boundary)
 - Then, and only then, start thinking about Vercel deployment. The architecture is already deployment-ready; what changes is swapping `DEV_STUB_VERCEL` off and adding real Vercel/Supabase cloud credentials.
