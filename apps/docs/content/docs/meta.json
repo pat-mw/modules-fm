@@ -7,6 +7,7 @@
     "monorepo",
     "modules",
     "page-builder",
+    "theme",
     "tanstack-db-collections"
   ]
 }
