@@ -88,10 +88,18 @@ The wildcard requires `modules.fm` to use Vercel's nameservers so Vercel can sol
 
 Added to the same Vercel project at runtime via the Vercel SDK. Vercel provisions per-domain SSL automatically once DNS is verified.
 
-DNS instructions shown to the artist:
+DNS instructions shown to the artist are sourced live from Vercel's `domains.getDomainConfig` (`recommendedIPv4` / `recommendedCNAME`), not hardcoded — Vercel's recommended IP changes over time and the artist gets whatever Vercel currently advises:
 
-- Apex (`artist1.com`): `A @ 76.76.21.21`
+- Apex (`artist1.com`): `A @ 216.150.1.1` (current Vercel recommendation; `76.76.21.21` still resolves)
 - `www` or subdomain: `CNAME www cname.vercel-dns.com`
+
+The `VERCEL_APEX_IP` env var overrides the fallback used when Vercel's response is empty (and seeds the dev stub). Default `216.150.1.1`.
+
+### Apex auto-pairs with `www`
+
+When the artist enters an apex (`moodflow.ai`), `operations.addDomain` registers `www.moodflow.ai` alongside it as a 308 redirect to the apex — matching what Vercel's own dashboard does silently. Sibling failure is non-fatal: the apex row stays, the form surfaces an amber warning. Idempotent skip if `www.<apex>` is already attached.
+
+The `/dashboard/domains` list groups apex + `www.<apex>` rows into a **single paired card** with one combined `<DNSTable />` (A record + CNAME together) and one Remove action that tears down both rows. Subdomains and bare apexes without a www sibling render as solo cards. Grouping is render-time over the existing rows; no schema change.
 
 ### Local development — no Vercel involvement
 
@@ -694,9 +702,12 @@ Module routers live in `packages/modules/src/<slug>/server/orpc.ts` and are merg
 
 Production cron re-verifies pending/verifying domains every 10 min.
 
+The real client also calls `domains.getDomainConfig` alongside `getProjectDomain` so the UI can synthesise A/CNAME records from `recommendedIPv4` / `recommendedCNAME` — TXT ownership challenges from `getProjectDomain` are kept and rendered in the same DNS table.
+
 **In dev**, the SDK wrapper in `packages/domains` switches to a stub when `DEV_STUB_VERCEL=true`. The stub:
 
 - `addProjectDomain` → logs + returns fake DNS instructions
+- `getDomainConfig` → returns a synthesised pending-state config seeded by `VERCEL_APEX_IP`, so DNS records still render for rows added via SQL seed or prior process
 - `verifyProjectDomain` → always returns `{ verified: true }`
 - `removeProjectDomain` → no-op
 
@@ -766,6 +777,7 @@ Production:
 | `VERCEL_TOKEN`                       | Scoped PAT for domain ops                       |
 | `VERCEL_TEAM_ID`                     | Vercel team                                     |
 | `VERCEL_PROJECT_ID`                  | For all domain SDK calls                        |
+| `VERCEL_APEX_IP`                     | Fallback A-record IP when `getDomainConfig` returns empty (default `216.150.1.1`) |
 
 Dev overrides (in addition to the above with local values):
 
