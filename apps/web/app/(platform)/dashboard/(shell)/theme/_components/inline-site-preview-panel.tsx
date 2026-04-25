@@ -44,12 +44,13 @@ import {
   type SerializableTheme,
 } from '@modules-fm/tenant/theme';
 
-import { client } from '../../../../../orpc';
 import { BlockListRenderer } from '../../../../../../lib/block-rendering/block-list-renderer';
 import type {
   BuilderBlock,
   PageMeta,
 } from '../../../pages/[pageId]/_components/builder-types';
+
+import { loadPagePreview } from '../_actions';
 
 import type { Mode } from './mode-switcher';
 
@@ -96,52 +97,28 @@ export function InlineSitePreviewPanel({
   const [, setCacheTick] = useState(0);
 
   // Fetch page + blocks for the active page if not in cache yet.
-  // Fires once per uncached pageId. Cached entries return synchronously.
+  // Fires once per uncached pageId. Goes through the `loadPagePreview`
+  // server action so `x-tenant-id` is resolved server-side (the
+  // browser oRPC client doesn't carry tenant headers).
   useEffect(() => {
     if (cacheRef.current[activePageId]) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
     (async () => {
-      try {
-        const [page, blocks] = await Promise.all([
-          client.pages.getById({ pageId: activePageId }),
-          client.pageBlocks.listForPage({ pageId: activePageId }),
-        ]);
-        if (cancelled) return;
-        const meta: PageMeta = {
-          id: page.id,
-          slug: page.slug,
-          title: page.title,
-          status: page.status,
-          publishedAt: page.publishedAt
-            ? new Date(page.publishedAt).toISOString()
-            : null,
-          updatedAt: new Date(page.updatedAt).toISOString(),
-        };
-        const sortedBlocks: BuilderBlock[] = blocks
-          .map((b) => ({
-            id: b.id,
-            pageId: b.pageId,
-            moduleSlug: b.moduleSlug,
-            blockSlug: b.blockSlug,
-            moduleVersion: b.moduleVersion,
-            position: b.position,
-            config: b.config as Record<string, unknown>,
-          }))
-          .sort((a, b) => a.position - b.position);
-        cacheRef.current[activePageId] = { page: meta, blocks: sortedBlocks };
-        setCacheTick((n) => n + 1);
-      } catch (err) {
-        if (cancelled) return;
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Failed to load page preview',
-        );
-      } finally {
-        if (!cancelled) setLoading(false);
+      const result = await loadPagePreview(activePageId);
+      if (cancelled) return;
+      if (!result.ok) {
+        setError(result.error);
+        setLoading(false);
+        return;
       }
+      cacheRef.current[activePageId] = {
+        page: result.page,
+        blocks: result.blocks,
+      };
+      setCacheTick((n) => n + 1);
+      setLoading(false);
     })();
     return () => {
       cancelled = true;
