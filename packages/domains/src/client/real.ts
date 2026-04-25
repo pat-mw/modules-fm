@@ -176,11 +176,20 @@ export class RealDomainsClient implements DomainsClient {
   }
 
   async removeDomain(domain: string): Promise<void> {
-    await this.client.projects.removeProjectDomain({
-      idOrName: this.idOrName,
-      teamId: this.teamId,
-      domain,
-    });
+    try {
+      await this.client.projects.removeProjectDomain({
+        idOrName: this.idOrName,
+        teamId: this.teamId,
+        domain,
+      });
+    } catch (err) {
+      // 404 = Vercel doesn't have this domain on the project anymore
+      // (typically because the user removed it directly via the Vercel
+      // dashboard). The DB-side soft-delete should still proceed — the
+      // two systems converge to "removed" rather than getting stuck.
+      if (isNotFound(err)) return;
+      throw err;
+    }
   }
 
   async getDomainInfo(domain: string): Promise<DomainInfo | null> {

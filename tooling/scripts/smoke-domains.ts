@@ -165,11 +165,42 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    name: 'conflict: re-adding a non-removed row throws DomainsAlreadyRegisteredError',
+    name: 'same-tenant refresh: re-adding a non-removed row in the same tenant resurrects (no conflict)',
     run: async () => {
-      const APEX = 'conflict.test';
+      const APEX = 'refresh.test';
       await withCleanRows([APEX, `www.${APEX}`], async () => {
-        await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        const first = await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        // Simulate the user's "I removed it from Vercel manually but my
+        // DB still says pending" state — leave the row as-is, just
+        // re-call addDomain.
+        const second = await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        assert(
+          second.row.id === first.row.id,
+          `same-tenant refresh should reuse row id: expected ${first.row.id}, got ${second.row.id}`,
+        );
+        assert(second.row.status === 'pending', 'refreshed row status should be pending');
+        const apexRows = await db
+          .select()
+          .from(customDomains)
+          .where(eq(customDomains.domain, APEX));
+        assert(apexRows.length === 1, `only one apex row should exist; got ${apexRows.length}`);
+      });
+    },
+  },
+  {
+    name: 'cross-tenant conflict: a non-removed row in a different tenant blocks the add',
+    run: async () => {
+      const APEX = 'cross-tenant.test';
+      const OTHER_TENANT = '414a55f2-b434-4ed6-96f3-84e3047b112d'; // luna-test-site
+      await withCleanRows([APEX, `www.${APEX}`], async () => {
+        // Pre-seed a non-removed row owned by the OTHER tenant.
+        await db.insert(customDomains).values({
+          tenantId: OTHER_TENANT,
+          domain: APEX,
+          isApex: true,
+          status: 'pending',
+          vercelConfig: { source: 'smoke-cross-tenant' },
+        });
         let threw = false;
         try {
           await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
@@ -178,7 +209,32 @@ const scenarios: Scenario[] = [
           const msg = err instanceof Error ? err.message : String(err);
           assert(msg.includes('already registered'), `expected 'already registered' in: ${msg}`);
         }
-        assert(threw, 'second addDomain on active row should throw');
+        assert(threw, 'cross-tenant non-removed row should throw');
+      });
+    },
+  },
+  {
+    name: 'cross-tenant takeover: a removed row in a different tenant is taken over by the new caller',
+    run: async () => {
+      const APEX = 'takeover.test';
+      const OTHER_TENANT = '414a55f2-b434-4ed6-96f3-84e3047b112d';
+      await withCleanRows([APEX, `www.${APEX}`], async () => {
+        // Pre-seed a soft-removed row owned by the OTHER tenant.
+        const seeded = await db
+          .insert(customDomains)
+          .values({
+            tenantId: OTHER_TENANT,
+            domain: APEX,
+            isApex: true,
+            status: 'removed',
+            vercelConfig: { source: 'smoke-takeover' },
+          })
+          .returning();
+        const seededId = seeded[0].id;
+        const result = await addDomain({ db, tenantId: TENANT_ID, domain: APEX });
+        assert(result.row.id === seededId, 'takeover should reuse the existing row id');
+        assert(result.row.tenantId === TENANT_ID, 'takeover should re-assign tenantId to the new caller');
+        assert(result.row.status === 'pending', 'taken-over row status should be pending');
       });
     },
   },
