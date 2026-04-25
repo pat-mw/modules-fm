@@ -38,7 +38,7 @@ export function Sidebar({
   moduleCount,
 }: SidebarProps) {
   return (
-    <aside className="bg-card flex h-screen w-60 shrink-0 flex-col border-r">
+    <aside className="bg-card fixed top-0 left-0 z-30 flex h-dvh w-60 shrink-0 flex-col border-r">
       <div className="border-b px-5 py-4">
         <Link href="/dashboard" className="block">
           <div className="text-sm font-semibold tracking-tight">modules.fm</div>
