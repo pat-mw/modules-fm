@@ -90,18 +90,32 @@ export async function addDomain({
     );
   }
 
-  // Preflight: if a non-removed row for this domain exists, it's a
-  // real conflict (someone already registered it). A soft-removed row
-  // is different — the artist previously removed the domain and now
-  // wants it back, which we'll resurrect in place below. We only hit
-  // Vercel if the DB lookup says the slot is free to fill.
+  // Preflight: the unique index on `custom_domains.domain` is global
+  // (tenant-agnostic), so we look up by domain alone. The decision tree:
+  //
+  //   - no row             → fresh insert
+  //   - same tenant, any status → resurrect/refresh (user re-saved their
+  //     own domain; could be a soft-removed row coming back, an out-of-
+  //     sync row whose Vercel side was deleted manually, or a deliberate
+  //     re-pull of a pending/active row)
+  //   - different tenant, status='removed' → take over (the prior owner
+  //     soft-deleted it; first claimant wins)
+  //   - different tenant, non-removed → real conflict; cannot co-own
+  //
+  // Calling Vercel addDomain on a domain that's already attached to
+  // this project is idempotent on Vercel's side, so the same-tenant
+  // refresh case stays safe.
   const existing = await db
     .select()
     .from(customDomains)
     .where(eq(customDomains.domain, domain))
     .limit(1);
   const existingRow = existing[0];
-  if (existingRow && existingRow.status !== 'removed') {
+  if (
+    existingRow &&
+    existingRow.tenantId !== tenantId &&
+    existingRow.status !== 'removed'
+  ) {
     throw new DomainsAlreadyRegisteredError(domain);
   }
 
@@ -183,19 +197,32 @@ async function tryAddSibling({
   apex: string;
 }): Promise<SiblingOutcome> {
   const www = `www.${apex}`;
-  // Look up any existing row (including soft-removed) by the global
-  // domain uniqueness slot — the unique index on `custom_domains.domain`
-  // is tenant-agnostic.
+  // Same decision tree as the apex preflight, with one difference:
+  // when the same tenant already has a non-removed www row, we silently
+  // skip rather than refresh. The user explicitly added the apex; they
+  // didn't ask us to touch the www sibling that's already healthy.
   const existing = await db
     .select()
     .from(customDomains)
     .where(eq(customDomains.domain, www))
     .limit(1);
   const existingRow = existing[0];
-  if (existingRow && existingRow.status !== 'removed') {
-    // Active-ish row already exists; silent skip — pairing at render-
-    // time will still group them if they share a tenant.
-    return { attempted: false };
+  if (existingRow) {
+    if (existingRow.tenantId === tenantId && existingRow.status !== 'removed') {
+      // Same-tenant healthy sibling already present → idempotent skip.
+      return { attempted: false };
+    }
+    if (existingRow.tenantId !== tenantId && existingRow.status !== 'removed') {
+      // Owned by someone else; can't co-own. Surface a non-fatal sibling
+      // failure so the apex add still lands but the user gets context.
+      return {
+        attempted: true,
+        ok: false,
+        error: `www.${apex} is registered to another tenant`,
+      };
+    }
+    // Otherwise: same-tenant 'removed' or different-tenant 'removed' →
+    // resurrect / take over below.
   }
 
   try {
