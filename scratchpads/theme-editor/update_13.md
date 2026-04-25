@@ -85,43 +85,59 @@ preview.
    package) for a low-chrome look — colour categories provide
    the visual interest, tab strip stays subdued.
 
-## Open questions / blockers
+## Resolved during this session
 
-1. **Hex doesn't apply through the new picker (user-reported).**
-   I traced the value path end-to-end (`commit` → `onChange` →
-   `setVar` → `mutateDraft` → `serializeThemeToCss`) and
-   `VALUE_REGEX` accepts `#`, the serializer echoes hex
-   verbatim, and the currently-saved CSS already contains
-   `--shadow-color:#000000` so the round-trip works for at
-   least one hex value. **Need user to confirm**: does the
-   dirty banner appear after picking? Does the trigger swatch
-   update? Is it specific to certain vars (`--background`,
-   `--primary`) where the wrapper chrome doesn't visibly
-   change vs vars used by the rendered blocks? Holding fix
-   until repro narrows.
-2. **Auto-derive categories vs hardcoded?** User asked whether
-   `CATEGORIES` should derive from the var-name prefix
-   (`--muted-foreground` → "Muted") so new shadcn vars surface
-   automatically. My recommendation: hybrid — derive groups
-   from prefix, overlay map for friendly labels + ordering +
-   "Base" bucket for prefix-less vars (`background`,
-   `foreground`, `border`, `input`, `ring`, `radius`).
-   ~40 lines, surfaces unknown vars in a fallback bucket
-   instead of dropping them. Awaiting user answer.
+- **"Hex doesn't apply" was a misclick.** User was editing
+  `Primary` expecting it to be the page-level Background /
+  Foreground (which lived under `Base`). No actual bug in the
+  pick → save → render path — every gate accepts hex
+  (`VALUE_REGEX` includes `#`, serializer echoes verbatim,
+  currently-saved CSS already contains `--shadow-color:#000000`).
+  The fix was the category reorder below.
+
+## Followup edit — category reorder
+
+`CATEGORIES` reordered so the bare/untagged surface vars come
+first:
+
+1. **Base** (`background`, `foreground`) — default-open
+2. **Border & Input** (`border`, `input`, `ring`)
+3. Primary
+4. Secondary
+5. Accent
+6. Muted
+7. Card
+8. Popover
+9. Destructive
+10. Data viz
+11. Sidebar
+
+Default-open changed from `primary` → `base`. The new top-of-list
+matches what most artists expect to edit first (page background
++ text colour) instead of the shadcn primary token, which
+applies only to elements styled with `bg-primary` /
+`text-primary-foreground`.
+
+## Open questions
+
+- **Auto-derive categories vs hardcoded?** Recommendation
+  (still standing): hybrid — derive groups from var-name prefix,
+  overlay map for friendly labels + ordering + "Base" bucket for
+  prefix-less vars. ~40 lines, surfaces new shadcn vars
+  automatically instead of dropping them. Hardcoded list is
+  shippable now; refactor can land as `update_14` if the user
+  wants future-proofing.
 
 ## State
 
-in progress — pushed for review. Layout fix is verified via
-typecheck + dev compile. Two open items above need user input
+in progress — pushed (PR #45). Layout + reorder verified via
+typecheck + dev compile. One open item above needs user input
 before close-out.
 
 ## For the next session
 
-- If user wants the categories refactor: do it inside this PR
-  (small surface) before merge, OR stack it as `update_14` if
-  the repro work for the hex bug pulls in more code.
-- The hex repro details should land here as comments in this
-  update once the user confirms — fix follows.
+- If user wants the categories auto-derivation: do it as
+  `update_14` (small surface, ~40 lines).
 - Branch is `theme-editor/update-13-editor-layout`, base
   `theme-editor/update-12-inline-preview` (PR #44). Don't close
   out parent PRs — same preservation rule as previous slices.

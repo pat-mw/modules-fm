@@ -59,7 +59,26 @@ type Category = {
   varLabels?: Partial<Record<ShadcnVarName, string>>;
 };
 
+// Order: untagged/base vars first (background, foreground, border,
+// input, ring) — these are the page-level surface most artists
+// expect to edit first. Tagged groups (Primary, Secondary, …)
+// follow. Sidebar + Data viz sit at the bottom because they apply
+// to specific surfaces only.
 const CATEGORIES: readonly Category[] = [
+  {
+    id: 'base',
+    label: 'Base',
+    vars: ['background', 'foreground'],
+    varLabels: {
+      background: 'Background',
+      foreground: 'Foreground',
+    },
+  },
+  {
+    id: 'border-input',
+    label: 'Border & Input',
+    vars: ['border', 'input', 'ring'],
+  },
   {
     id: 'primary',
     label: 'Primary',
@@ -88,12 +107,12 @@ const CATEGORIES: readonly Category[] = [
     },
   },
   {
-    id: 'base',
-    label: 'Base',
-    vars: ['background', 'foreground'],
+    id: 'muted',
+    label: 'Muted',
+    vars: ['muted', 'muted-foreground'],
     varLabels: {
-      background: 'Background',
-      foreground: 'Foreground',
+      muted: 'Background',
+      'muted-foreground': 'Foreground',
     },
   },
   {
@@ -115,15 +134,6 @@ const CATEGORIES: readonly Category[] = [
     },
   },
   {
-    id: 'muted',
-    label: 'Muted',
-    vars: ['muted', 'muted-foreground'],
-    varLabels: {
-      muted: 'Background',
-      'muted-foreground': 'Foreground',
-    },
-  },
-  {
     id: 'destructive',
     label: 'Destructive',
     vars: ['destructive', 'destructive-foreground'],
@@ -131,11 +141,6 @@ const CATEGORIES: readonly Category[] = [
       destructive: 'Background',
       'destructive-foreground': 'Foreground',
     },
-  },
-  {
-    id: 'border-input',
-    label: 'Border & Input',
-    vars: ['border', 'input', 'ring'],
   },
   {
     id: 'chart',
@@ -165,7 +170,7 @@ const CATEGORIES: readonly Category[] = [
   },
 ];
 
-const DEFAULT_OPEN: CategoryId[] = ['primary'];
+const DEFAULT_OPEN: CategoryId[] = ['base'];
 
 export function ColorCategoriesPanel({
   mode,
