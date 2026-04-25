@@ -29,6 +29,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   MODE_SHARED_VAR_SET,
+  type AcceptedVarName,
   type ShadcnVarName,
   type ThemeUpdateInput,
 } from '@modules-fm/tenant/theme';
@@ -44,7 +45,12 @@ import { PreviewTabs, type PreviewTab } from './preview-tabs';
 import { SitePreviewPanel, type PreviewPage } from './site-preview-panel';
 import { ThemeControlsPanel } from './theme-controls-panel';
 
-type VarMap = Partial<Record<ShadcnVarName, string>>;
+// Storage map widens to AcceptedVarName so paste imports of
+// tweakcn-shaped vars (shadow scale, font-serif/mono, tracking,
+// spacing) round-trip losslessly. The editor's controls panel +
+// font picker still operate on the strict ShadcnVarName set —
+// extras flow through storage and the serializer untouched.
+type VarMap = Partial<Record<AcceptedVarName, string>>;
 
 export type InitialTheme = {
   vars?: {
@@ -81,7 +87,7 @@ function stableJson(map: VarMap): string {
   const keys = Object.keys(map).sort();
   const out: Record<string, string> = {};
   for (const k of keys) {
-    const v = map[k as ShadcnVarName];
+    const v = map[k as AcceptedVarName];
     if (typeof v === 'string') out[k] = v;
   }
   return JSON.stringify(out);
@@ -90,7 +96,7 @@ function stableJson(map: VarMap): string {
 function withCleaned(map: VarMap): VarMap {
   const out: VarMap = {};
   for (const [k, v] of Object.entries(map)) {
-    if (typeof v === 'string' && v.length > 0) out[k as ShadcnVarName] = v;
+    if (typeof v === 'string' && v.length > 0) out[k as AcceptedVarName] = v;
   }
   return out;
 }
@@ -174,10 +180,10 @@ export function ThemeEditor({
           ? { vars: { light: {} as VarMap, dark: {} as VarMap } }
           : cloneTheme(prev);
         for (const [k, v] of Object.entries(incoming.light ?? {})) {
-          base.vars.light[k as ShadcnVarName] = v;
+          base.vars.light[k as AcceptedVarName] = v;
         }
         for (const [k, v] of Object.entries(incoming.dark ?? {})) {
-          base.vars.dark[k as ShadcnVarName] = v;
+          base.vars.dark[k as AcceptedVarName] = v;
         }
         return base;
       });

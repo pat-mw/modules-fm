@@ -81,6 +81,78 @@ export function isShadcnVarName(name: string): name is ShadcnVarName {
   return SHADCN_VAR_NAME_SET.has(name);
 }
 
+/**
+ * Variables we accept on paste / store / serialise but DO NOT
+ * surface in the editor UI. Real-world tweakcn / shadcn-studio
+ * pastes routinely include the v4 shadow scale, secondary
+ * typography slots, the tracking scale, and the spacing token —
+ * even though our `<ThemeControlsPanel>` only exposes the curated
+ * `SHADCN_VAR_NAMES` set.
+ *
+ * Accepting them losslessly means a paste from
+ * [tweakcn](https://tweakcn.com) round-trips with zero "skipped
+ * unknown variable" warnings and every var lands on the
+ * `<style>` tag at tenant render time. Whether shadcn primitives
+ * actually consume e.g. `--shadow-2xs` is a separate rendering
+ * concern (the `@theme inline` block in `globals.css` would need
+ * to map them); the storage path is independent and deliberately
+ * additive.
+ */
+export const ACCEPTED_EXTRA_VAR_NAMES = [
+  // secondary typography slots (tweakcn / shadcn-studio standard)
+  'font-serif',
+  'font-mono',
+
+  // tracking scale (Tailwind v4 standard)
+  'tracking-tighter',
+  'tracking-tight',
+  'tracking-normal',
+  'tracking-wide',
+  'tracking-wider',
+  'tracking-widest',
+
+  // spacing token (Tailwind v4 base unit)
+  'spacing',
+
+  // shadow sub-component vars (tweakcn-shaped configs)
+  'shadow-x',
+  'shadow-y',
+  'shadow-blur',
+  'shadow-spread',
+  'shadow-opacity',
+  'shadow-color',
+
+  // shadow scale (Tailwind v4 standard)
+  'shadow-2xs',
+  'shadow-xs',
+  'shadow-sm',
+  'shadow',
+  'shadow-md',
+  'shadow-lg',
+  'shadow-xl',
+  'shadow-2xl',
+] as const;
+
+export type AcceptedExtraVarName = (typeof ACCEPTED_EXTRA_VAR_NAMES)[number];
+
+/**
+ * Curated editor-exposed names PLUS the extras we accept on paste.
+ * Used by the Zod gate, the preset parser, and the serialiser.
+ * `ShadcnVarName` is the strict (UI-curated) subset.
+ */
+export const ACCEPTED_VAR_NAMES = [
+  ...SHADCN_VAR_NAMES,
+  ...ACCEPTED_EXTRA_VAR_NAMES,
+] as const;
+
+export type AcceptedVarName = (typeof ACCEPTED_VAR_NAMES)[number];
+
+const ACCEPTED_VAR_NAME_SET = new Set<string>(ACCEPTED_VAR_NAMES);
+
+export function isAcceptedVarName(name: string): name is AcceptedVarName {
+  return ACCEPTED_VAR_NAME_SET.has(name);
+}
+
 /* ─── value validation ───────────────────────────────────────────── */
 
 /**
@@ -107,7 +179,7 @@ export function isValidThemeValue(raw: string): boolean {
 /* ─── Zod schema ─────────────────────────────────────────────────── */
 
 const varNameSchema = z.enum(
-  SHADCN_VAR_NAMES as unknown as [ShadcnVarName, ...ShadcnVarName[]],
+  ACCEPTED_VAR_NAMES as unknown as [AcceptedVarName, ...AcceptedVarName[]],
 );
 
 const valueSchema = z
@@ -340,8 +412,8 @@ export const MODE_SHARED_VAR_SET = new Set<ShadcnVarName>(MODE_SHARED_VARS);
  */
 export type SerializableTheme = {
   vars?: {
-    light?: Partial<Record<ShadcnVarName, string>> | null;
-    dark?: Partial<Record<ShadcnVarName, string>> | null;
+    light?: Partial<Record<AcceptedVarName, string>> | null;
+    dark?: Partial<Record<AcceptedVarName, string>> | null;
   } | null;
 } | null | undefined;
 
@@ -351,20 +423,20 @@ export type SerializeMode =
   | 'dark-only'
   | 'dark-as-root';
 
-type VarEntry = readonly [ShadcnVarName, string];
+type VarEntry = readonly [AcceptedVarName, string];
 
 function collectEntries(
-  map: Partial<Record<ShadcnVarName, string>> | null | undefined,
+  map: Partial<Record<AcceptedVarName, string>> | null | undefined,
 ): VarEntry[] {
   if (!map) return [];
   const entries: VarEntry[] = [];
-  for (const name of SHADCN_VAR_NAMES) {
+  for (const name of ACCEPTED_VAR_NAMES) {
     const value = map[name];
     if (typeof value !== 'string') continue;
     if (!isValidThemeValue(value)) continue;
     entries.push([name, value]);
   }
-  // Stable alphabetical order — `SHADCN_VAR_NAMES` is a semantic
+  // Stable alphabetical order — `ACCEPTED_VAR_NAMES` is a semantic
   // ordering, not alphabetical. Sort explicitly for deterministic
   // output so hashes / cache keys match across runs.
   return entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -435,7 +507,7 @@ export function serializeThemeToCanonicalJson(theme: SerializableTheme): string 
 
 /* ─── preset paste parser ────────────────────────────────────────── */
 
-type ParsedVarMap = Partial<Record<ShadcnVarName, string>>;
+type ParsedVarMap = Partial<Record<AcceptedVarName, string>>;
 
 export type ParseThemePresetResult =
   | {
@@ -507,7 +579,7 @@ export function parseThemePreset(raw: string): ParseThemePresetResult {
   return finishParse(lightDecls, darkDecls, warnings);
 }
 
-const MAX_TOTAL_KEYS = SHADCN_VAR_NAMES.length * 2;
+const MAX_TOTAL_KEYS = ACCEPTED_VAR_NAMES.length * 2;
 
 function finishParse(
   lightInput: Record<string, unknown> | undefined,
@@ -554,7 +626,7 @@ function normaliseMap(
     // Strip the `--` prefix if present so both `--primary` and
     // `primary` map to the same canonical name.
     const key = rawKey.replace(/^--/, '').toLowerCase();
-    if (!isShadcnVarName(key)) {
+    if (!isAcceptedVarName(key)) {
       warnings.push(`${scheme}: skipped unknown variable \`${rawKey}\``);
       continue;
     }
