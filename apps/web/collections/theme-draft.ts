@@ -96,6 +96,12 @@ const themeShapeSchema = z.object({
       dark: varMapSchema.optional(),
     })
     .optional(),
+  /**
+   * Which scheme the live tenant site renders. Persisted on Save.
+   * Editor's mode toggle = published mode; v1 emits `light-only`
+   * or `dark-only` unconditionally (no `@media` fallback).
+   */
+  defaultMode: z.enum(['light', 'dark']).optional(),
 });
 
 export const themeDraftRowSchema = z.object({
@@ -141,6 +147,7 @@ export function canonicalThemeJson(theme: ThemeDraftShape): string {
   return JSON.stringify({
     light: sortMap(theme.vars?.light),
     dark: sortMap(theme.vars?.dark),
+    defaultMode: theme.defaultMode ?? 'light',
   });
 }
 

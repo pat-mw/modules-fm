@@ -68,11 +68,20 @@ export type ModuleCapabilities = {
  */
 export type TenantThemeVarMap = Partial<Record<string, string>>;
 
+export type TenantThemeDefaultMode = 'light' | 'dark';
+
 export type TenantTheme = {
   vars?: {
     light?: TenantThemeVarMap;
     dark?: TenantThemeVarMap;
   };
+  /**
+   * Which scheme the live tenant site renders. Set on save by the
+   * editor's mode toggle. Absent → treated as `'light'`. v1 emits
+   * the chosen scheme unconditionally (`light-only` / `dark-only`)
+   * — no `@media (prefers-color-scheme)` fallback.
+   */
+  defaultMode?: TenantThemeDefaultMode;
 };
 
 /* ─── profiles (extends Supabase auth.users) ──────────────────────── */

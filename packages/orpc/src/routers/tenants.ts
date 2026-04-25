@@ -251,7 +251,8 @@ export const tenantsRouter = {
           light: input.vars?.light ?? undefined,
           dark: input.vars?.dark ?? undefined,
         },
-      };
+        defaultMode: input.defaultMode ?? 'light',
+      } as const;
 
       await context.db
         .update(tenants)
