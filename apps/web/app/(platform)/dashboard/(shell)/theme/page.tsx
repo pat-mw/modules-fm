@@ -132,15 +132,7 @@ export default async function DashboardTheme() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-8 py-10">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-semibold tracking-tight">Theme</h1>
-        <p className="text-muted-foreground text-sm">
-          Override any shadcn variable. Unspecified keys inherit the defaults.
-          Edits stay on this device until you click Save.
-        </p>
-      </header>
-
+    <div className="mx-auto flex h-full w-full max-w-[110rem] min-h-0 flex-col px-6 py-4">
       <ThemeEditor
         tenantId={first.tenant.id}
         initialTheme={initialTheme}

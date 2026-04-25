@@ -57,6 +57,14 @@ import {
 
 import { commitTheme } from '../_actions';
 
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@modules-fm/ui/components/tabs';
+
+import { ColorCategoriesPanel } from './color-categories-panel';
 import { ComponentsPreviewPanel } from './components-preview-panel';
 import { DirtyBanner, type SaveState } from './dirty-banner';
 import { FontPickerCard } from './font-picker-card';
@@ -66,9 +74,9 @@ import {
   type PreviewPageData,
 } from './inline-site-preview-panel';
 import { ModeSwitcher, type Mode } from './mode-switcher';
+import { OtherControlsPanel } from './other-controls-panel';
 import { PresetImportCard } from './preset-import-card';
 import { PreviewTabs, type PreviewTab } from './preview-tabs';
-import { ThemeControlsPanel } from './theme-controls-panel';
 
 // In-memory storage map widens to AcceptedVarName so paste imports
 // of tweakcn extras (shadow scale, font-serif/mono, tracking,
@@ -336,37 +344,68 @@ export function ThemeEditor({
   }, [isDirty]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <ModeSwitcher mode={mode} onChange={setMode} />
-      </div>
-
-      <PresetImportCard
-        currentLight={lightMap}
-        currentDark={darkMap}
-        onApply={applyPreset}
-      />
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <div className="space-y-6">
-          <FontPickerCard
-            lightVars={lightMap}
-            darkVars={darkMap}
-            setVar={setVar}
-            resetVar={resetVar}
-          />
-          <ThemeControlsPanel
-            mode={mode}
-            lightVars={lightMap}
-            darkVars={darkMap}
-            setVar={setVar}
-            resetVar={resetVar}
+    <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      {/* Left column: title, mode switcher, preset import, and the
+          scrollable controls tabs. Everything previously above the
+          editor lives here so the right column is preview-only. */}
+      <div className="flex min-h-0 flex-col gap-3">
+        <header className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight">Theme</h1>
+          <p className="text-muted-foreground text-xs">
+            Override any shadcn variable. Edits stay on this device until you
+            click Save.
+          </p>
+        </header>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <ModeSwitcher mode={mode} onChange={setMode} />
+          <PresetImportCard
+            currentLight={lightMap}
+            currentDark={darkMap}
+            onApply={applyPreset}
           />
         </div>
-        <div className="space-y-3 lg:sticky lg:top-6 lg:self-start">
-          {defaultPageId && defaultPageData ? (
-            <PreviewTabs tab={previewTab} onChange={setPreviewTab} />
-          ) : null}
+        <Tabs defaultValue="colors" className="flex min-h-0 flex-1 flex-col">
+          <TabsList variant="line" className="w-full justify-start">
+            <TabsTrigger value="colors">Colors</TabsTrigger>
+            <TabsTrigger value="typography">Typography</TabsTrigger>
+            <TabsTrigger value="other">Other</TabsTrigger>
+          </TabsList>
+          <div className="-mr-2 mt-2 min-h-0 flex-1 overflow-y-auto pr-2">
+            <TabsContent value="colors">
+              <ColorCategoriesPanel
+                mode={mode}
+                lightVars={lightMap}
+                darkVars={darkMap}
+                setVar={setVar}
+                resetVar={resetVar}
+              />
+            </TabsContent>
+            <TabsContent value="typography">
+              <FontPickerCard
+                lightVars={lightMap}
+                darkVars={darkMap}
+                setVar={setVar}
+                resetVar={resetVar}
+              />
+            </TabsContent>
+            <TabsContent value="other">
+              <OtherControlsPanel
+                lightVars={lightMap}
+                setVar={setVar}
+                resetVar={resetVar}
+              />
+            </TabsContent>
+          </div>
+        </Tabs>
+      </div>
+
+      {/* Right column: preview tabs + the preview itself, filling
+          the entire column height. No page chrome above it. */}
+      <div className="flex min-h-0 flex-col gap-2">
+        {defaultPageId && defaultPageData ? (
+          <PreviewTabs tab={previewTab} onChange={setPreviewTab} />
+        ) : null}
+        <div className="flex min-h-0 flex-1 flex-col">
           {previewTab === 'live' && defaultPageId && defaultPageData ? (
             <InlineSitePreviewPanel
               pages={pages}
