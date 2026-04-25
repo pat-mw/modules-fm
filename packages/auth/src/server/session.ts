@@ -53,3 +53,16 @@ export async function requireUser(redirectTo = '/login'): Promise<User> {
   if (!user) redirect(redirectTo);
   return user;
 }
+
+/**
+ * Inverse of {@link requireSession} — redirects authenticated callers AWAY
+ * from a page (default: `/dashboard`). Intended for the marketing landing
+ * page and the auth surfaces (`/login`, `/signup`, `/reset-password`)
+ * where a signed-in visitor has nothing to do. Uses cookie-derived
+ * `getSession` so the check is fast (no Auth round-trip); the destination
+ * page can re-verify with `requireUser` if it needs the trusted identity.
+ */
+export async function redirectIfAuthed(destination = '/dashboard'): Promise<void> {
+  const session = await getSession();
+  if (session) redirect(destination);
+}

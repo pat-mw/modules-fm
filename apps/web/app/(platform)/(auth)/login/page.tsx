@@ -1,11 +1,13 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 
+import { redirectIfAuthed } from '@modules-fm/auth/server';
 import { LoginForm } from '@modules-fm/auth/components/LoginForm';
 
 export const metadata = { title: 'Sign in · modules.fm' };
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  await redirectIfAuthed();
   return (
     <div className="space-y-6">
       <div className="space-y-1">

@@ -2,6 +2,7 @@ export { createServerSupabaseClient } from './client';
 export {
   getSession,
   getUser,
+  redirectIfAuthed,
   requireSession,
   requireUser,
 } from './session';
