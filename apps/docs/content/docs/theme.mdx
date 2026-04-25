@@ -52,11 +52,16 @@ Three non-negotiable consequences:
 // packages/db/src/schema/core.ts
 export type TenantThemeVarMap = Partial<Record<string, string>>;
 
+export type TenantThemeDefaultMode = 'light' | 'dark';
+
 export type TenantTheme = {
   vars?: {
     light?: TenantThemeVarMap;
     dark?: TenantThemeVarMap;
   };
+  // Which scheme the published tenant site renders.
+  // `'light'` when absent.
+  defaultMode?: TenantThemeDefaultMode;
 };
 ```
 
@@ -74,18 +79,46 @@ a narrow regex on the Zod side catches `<`, `{`, `;`, `@`,
 backslashes, and other characters that could break out of a
 declaration.
 
+### tweakcn / Tailwind-v4 extras pass through
+
+`vars.light` and `vars.dark` accept (and round-trip) keys the
+editor doesn't yet ship UI for: shadow scale (`shadow-color`,
+`shadow-opacity`, `shadow-blur`, `shadow-spread`,
+`shadow-offset-x/y`, `shadow-2xs`…`shadow-2xl`),
+`font-serif` / `font-mono`, `tracking-normal`, and `spacing`.
+The Zod schema validates these the same way as known shadcn vars;
+the serialiser emits them; only the dedicated controls don't yet
+exist. A tweakcn paste → live site round-trip is lossless even
+for keys that don't appear in any panel.
+
 ---
 
 ## 3. Rendering path
 
 The tenant layout resolves the tenant once per request (shared
 with the page RSC via `unstable_cache`), serialises the theme,
-and emits a `<style>` tag before `children`:
+and emits a `<style>` tag before `children`. Two structural
+choices fall out of `defaultMode`:
 
 ```tsx
 // apps/web/app/s/[host]/layout.tsx
 const tenant = await resolveTenant(decodeURIComponent(host));
-const css = tenant ? serializeThemeToCss(tenant.theme) : '';
+const isDark = tenant?.theme.defaultMode === 'dark';
+const mode: 'light' | 'dark' = isDark ? 'dark' : 'light';
+
+// Layer SHADCN_DEFAULTS UNDER user vars so every shadcn
+// variable is set in the active mode — keys the artist hasn't
+// customised would otherwise fall through to the dashboard's
+// own light-mode `:root` defaults.
+const userVars = (tenant?.theme.vars?.[mode] ?? {}) as Record<string, string>;
+const fullVars = { ...SHADCN_DEFAULTS[mode], ...userVars };
+
+const css = tenant
+  ? serializeThemeToCss(
+      { vars: { [mode]: fullVars } },
+      { mode: isDark ? 'dark-only' : 'light-only' },
+    )
+  : '';
 const fontsHref = tenant
   ? googleFontsHref(extractFontFamilies(tenant.theme))
   : null;
@@ -94,25 +127,23 @@ return (
   <>
     {fontsHref ? <link rel="stylesheet" href={fontsHref} /> : null}
     {css ? <style dangerouslySetInnerHTML={{ __html: css }} /> : null}
-    <ThemePreviewBridge appUrl={clientEnv.NEXT_PUBLIC_APP_URL} />
-    {children}
+    {isDark ? <div className="dark">{children}</div> : children}
   </>
 );
 ```
 
-`serializeThemeToCss` produces, by default:
+`serializeThemeToCss` produces, for the active mode only:
 
 ```css
-:root{--primary:oklch(0.55 0.25 260);--radius:0.5rem;}
-@media (prefers-color-scheme:dark){:root{--primary:oklch(0.35 0.2 260);}}
+:root{--primary:oklch(0.55 0.25 260);--background:oklch(1 0 0);--radius:0.5rem;}
 ```
 
-Light vars under `:root`, dark vars behind the
-`prefers-color-scheme: dark` media query. An empty theme
-emits the empty string — no `<style>` tag at all. Dark-mode
-activation is preference-driven in v1; a future slice can layer
-a `.dark`-class toggle on the tenant chrome without reshaping
-storage.
+The other mode is omitted entirely — the saved `defaultMode`
+is the single source of truth for what the public site renders.
+For dark mode the layout additionally wraps `children` in a
+`<div className="dark">` so shadcn's class-variant `dark:`
+Tailwind utilities engage on the same render. An empty theme
+emits the empty string — no `<style>` tag at all.
 
 ### Fonts
 
@@ -138,29 +169,84 @@ families keep the CDN path.
 
 ## 4. Editor at `/dashboard/theme`
 
-Four surfaces stack in the page:
+The editor is a two-column grid. The left column owns title,
+mode toggle, preset import, and the controls; the right column
+is preview-only and fills the available height.
 
-1. **Preset paste importer** — accepts shadcn registry JSON
-   (`{ cssVars: { light, dark } }`), bare `{ light, dark }` JSON,
-   or raw CSS (`:root { … } .dark { … }` / `@media
-   (prefers-color-scheme: dark)`). Shows a diff against the
-   current state, warns about skipped unknown / hostile keys,
-   merges or replaces (opt-in).
-2. **Fonts picker** — curated Google Fonts grouped by category
-   with a free-form custom fallback. Writes to both `vars.light`
-   and `vars.dark`.
-3. **Controls panel** — grouped variable rows (Surface /
-   Actions / Data viz / Sidebar / Radius). Per-var Reset;
-   placeholders show the shadcn default for the active mode.
-   `--radius` writes to both modes in one call.
-4. **Preview panel** — tabbed between:
-   - **Live site** (default when the tenant has published
-     pages): an iframe of the tenant site with a page
-     switcher. In-progress theme changes propagate into the
-     iframe via `postMessage` to a `<ThemePreviewBridge>`
-     inside the tenant layout. Pre-save preview.
-   - **Components**: the update_03 scoped shadcn-primitive
-     preview surface for a quick-look colour check.
+### Left column — controls
+
+Stacked, top to bottom:
+
+1. **Header** — `<h1>Theme</h1>` plus a one-line helper note
+   ("Override any shadcn variable. Edits stay on this device
+   until you click Save.").
+2. **Mode switcher + preset import** — a single row.
+   `<ModeSwitcher>` toggles the editor between **Light** and
+   **Dark** (also drives `draft.defaultMode`, so toggling
+   dirties the row and Save persists the chosen mode as the
+   published render). `<PresetImportCard>` is a button that
+   opens a Dialog (see below).
+3. **Tabs panel** — three tabs, scrollable internally so the
+   page doesn't scroll:
+   - **Colors** — `<ColorCategoriesPanel>`. Eleven accordion
+     buckets, ordered Base → Border & Input → Primary →
+     Secondary → Accent → Muted → Card → Popover →
+     Destructive → Data viz → Sidebar. Default-open: Base.
+     Each row uses a swatch-trigger popover picker
+     (`<ColorSwatchPicker>`) with: a curated preset palette,
+     recent colours (localStorage `modules-fm:theme-color-history`,
+     last 8), a native `<input type="color">` for sRGB hex, and
+     a free-form text input that accepts `oklch(...)`, `#hex`,
+     or `rgb(...)`. Bucket headers show a 3-swatch stack so
+     the artist can scan palettes without expanding each.
+     Friendly per-var labels (Border & Input rows show
+     "Border" / "Input" / "Ring"; Sidebar rows show
+     "Primary foreground" etc.); hover title surfaces the raw
+     `--<name>` for inspection.
+   - **Typography** — `<FontPickerCard>`. Curated Google
+     Fonts grouped by category with a free-form custom
+     fallback. Writes to both `vars.light` and `vars.dark`
+     (fonts are mode-shared).
+   - **Other** — `<OtherControlsPanel>`. Currently
+     `--radius` on a slider; placeholder for shadow + spacing
+     scales (planned for `update_15`).
+
+### Right column — preview
+
+Two preview tabs (`<PreviewTabs>`), defaulting to the live
+preview when the tenant has at least one published page:
+
+- **Live site** (`<InlineSitePreviewPanel>`) — the artist's
+  actual blocks rendered inline inside the dashboard origin
+  under a `data-theme-preview` scope, with the in-progress
+  theme CSS vars applied. Same render path as the page
+  builder's preview canvas. A page picker dropdown switches
+  between the tenant's published pages; **Open live** in the
+  corner is a `target="_blank"` link to the saved-theme
+  tenant URL (last-published, not the in-progress draft).
+- **Components** (`<ComponentsPreviewPanel>`) — the scoped
+  shadcn-primitive sampler, surviving from the original
+  update_03 surface for a quick-look colour check.
+
+### Preset paste importer (Dialog)
+
+The **Paste preset** button opens a shadcn `<Dialog>` modal
+containing a textarea, a diff preview, warnings about
+skipped / unknown / hostile keys, and Apply / Clear / Close
+controls. Accepts:
+
+- Shadcn registry JSON (`{ cssVars: { light, dark } }` —
+  the format `/create`, tweakcn, and shadcn studio emit).
+- Bare `{ light, dark }` JSON.
+- Raw CSS with a `:root { … }` block + optional `.dark { … }`
+  or `@media (prefers-color-scheme: dark) { :root { … } }`.
+
+Apply can either **merge** the parsed vars on top of the
+current draft (preserving existing keys not mentioned in the
+paste) or **replace** the draft (drops unrelated overrides).
+Parsing is entirely client-side via `parseThemePreset`; the
+server round-trip happens only on Save through the same
+validation as typed edits.
 
 ### Save model — local-first draft + explicit Save / Discard
 
@@ -170,54 +256,86 @@ The editor uses the same local-first pattern as the page builder:
   [`apps/web/collections/theme-draft.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/collections/theme-draft.ts)
   backs the draft in localStorage (one row per `tenantId`,
   cross-tab synchronised via storage events).
-- Edits land in the draft synchronously. The dashboard and the
-  iframe preview read from the draft, so changes feel instant.
+- Edits land in the draft synchronously. The editor and the
+  inline preview read from the draft, so changes feel instant.
 - A floating dirty banner appears bottom-centre with **Save**
   and **Discard** buttons. **Save** calls the `commitTheme`
-  server action, which wraps `tenants.updateTheme` and returns
-  the synced theme; the collection's `synced` snapshot updates
-  and `isDirty` clears. **Discard** reverts the draft to the
-  last-synced state without a server round-trip.
+  server action, which wraps `tenants.updateTheme` (passing
+  `vars` AND `defaultMode`) and returns the synced theme; the
+  collection's `synced` snapshot updates and `isDirty` clears.
+  **Discard** reverts the draft to the last-synced state
+  without a server round-trip.
 - A `beforeunload` warning fires if the user tries to navigate
   away with unsaved changes.
 
-**Isolation**: the local draft is read ONLY by the theme editor.
-Page-builder canvas, modules list, settings, and the live tenant
-site all read theme via the server-side `resolveTenant` path —
-they always see the last-saved theme, never the unsaved draft.
-This guarantees an experimental theme can't bleed into unrelated
-workflows. See the comment at the top of
+**Isolation**: the local draft is read ONLY by the theme editor
+and its direct children (controls panel, font picker, inline
+preview). Page-builder canvas, modules list, settings, and the
+live tenant site all read theme via the server-side
+`resolveTenant` path — they always see the last-saved theme,
+never the unsaved draft. This guarantees an experimental theme
+can't bleed into unrelated workflows. See the comment at the top of
 [`theme-draft.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/collections/theme-draft.ts)
 for the three layers that enforce isolation.
 
 ---
 
-## 5. Live-preview bridge
+## 5. Inline preview architecture
 
-The `<ThemePreviewBridge>` in the tenant layout is a `'use client'`
-component that only activates when `?theme-preview=1` is on the
-URL. Every other visitor sees the component as a no-op.
+The live preview renders the artist's blocks **inline** in the
+same React tree as the editor — there's no iframe, no
+`postMessage` bridge, no cross-origin handshake. State flows
+through React props, so edits to `theme` / `mode` re-render
+synchronously.
 
-When active:
+```tsx
+// inline-site-preview-panel.tsx (excerpt)
+const css = useMemo(() => {
+  const fullVars = {
+    ...SHADCN_DEFAULTS[mode],
+    ...((theme?.vars?.[mode] ?? {}) as Record<string, string>),
+  };
+  return serializeThemeToCss(
+    { vars: { [mode]: fullVars } },
+    { scope: '[data-theme-preview]', mode: mode === 'dark' ? 'dark-as-root' : 'light-only' },
+  );
+}, [theme, mode]);
 
-1. Posts `{ type: '__modules-fm-theme-preview-ready' }` to
-   `window.parent` on mount.
-2. Listens for `{ type: '__modules-fm-theme-preview', css,
-   mode }` messages from an **origin allowlist** (prod:
-   `NEXT_PUBLIC_APP_URL` origin; dev: `localhost:*` /
-   `127.0.0.1:*`). Anything else is silently dropped.
-3. Applies the CSS via a singleton
-   `<style id="__modules-fm-theme-preview-override">` node in
-   `<head>`, reusing the node on each message (no flicker).
-4. Toggles `document.documentElement.classList` for `.dark`
-   per the `mode` field so shadcn class-variant dark styles
-   engage immediately.
-5. Removes both on unmount.
+return (
+  <>
+    {css ? <style dangerouslySetInnerHTML={{ __html: css }} /> : null}
+    <div data-theme-preview="" className={cn('bg-background text-foreground …', mode === 'dark' && 'dark')}>
+      <BlockListRenderer blocks={blocks} tenant={tenant} logTag="theme-preview" />
+    </div>
+  </>
+);
+```
 
-Security: the CSS payload has already been validated twice
-before reaching the DOM (Zod on editor write, serialiser regex
-on read). The bridge never `eval`s, never runs `innerHTML` on
-attacker-provided values.
+Three things make this safe inside the dashboard:
+
+- **Scoped selector.** The serialised CSS targets
+  `[data-theme-preview]` (not `:root`). Dashboard chrome
+  outside the wrapper is unaffected even if the override sets
+  `--background: black` for dark-mode preview.
+- **Defaults layered under user vars.** `SHADCN_DEFAULTS[mode]`
+  fills in every shadcn variable the artist hasn't touched, so
+  the dashboard's own light-mode `:root` defaults can't leak
+  into the preview through unset keys (a particular trap in
+  dark mode).
+- **`.dark` class on the wrapper, not `<html>`.** shadcn's
+  `dark:` Tailwind variants engage inside the wrapper; the
+  rest of `/dashboard/theme` keeps its own light/dark state.
+
+Pages other than the default are loaded on demand via the
+`loadPagePreview` server action, so the page-picker dropdown
+fans out to the artist's whole published catalogue without a
+build-time payload. Results are cached in-memory keyed by
+`pageId` so toggling away and back is free.
+
+The fonts the artist picks are injected into the dashboard's
+own `<head>` by the `useFontsPreviewLink` hook (mounted by
+`<FontPickerCard>`); the inline blocks pick them up via
+`var(--font-sans)` / `var(--font-display)` on the scope wrapper.
 
 ---
 
@@ -235,21 +353,28 @@ via the shared `bustTenantCaches` pattern.
 
 The v1 surface is deliberately narrow. Open extensions:
 
-- **Class-based dark-mode toggle on tenant sites.** v1 uses
-  `prefers-color-scheme`; a tenant-chrome slice can add a
-  user-facing Light / Dark button that sets `.dark` on the
-  tenant's `<html>`. The serialiser already emits the `.dark`
-  shape when requested.
+- **Shadow controls (`update_15`).** A `ShadowControlsCard` in
+  the **Other** tab — sliders for offset / blur / spread /
+  opacity + a swatch picker for `shadow-color`, auto-computing
+  the 8-step scale (`shadow-2xs`…`shadow-2xl`) from the
+  components, the tweakcn pattern. Storage already round-trips
+  the keys; this is purely an editor surface.
+- **Font picker rebuild (`update_14`).** Replace the curated
+  36-family `DropdownMenu` with a `cmdk`-based combobox over
+  the full Google Fonts catalogue, using a static metadata
+  snapshot bundled at `packages/tenant/src/google-fonts.ts`.
+  The curated 36 stay as a "Featured" group at the top.
+- **Spacing + tracking + secondary fonts (`update_16`).**
+  `--spacing` slider, tracking, and extending the picker to
+  Sans / Display / Serif / Mono.
+- **User-toggleable dark mode on tenant sites.** v1 burns the
+  artist's chosen `defaultMode` into the published render. A
+  tenant-chrome slice can add a visitor-facing Light / Dark
+  button that flips the `.dark` wrapper at runtime; the
+  serialiser already emits the `.dark` shape on demand.
 - **Logo + favicon picker.** Gated on the asset-handling slice;
   `tenants.theme` has room for a `logoAssetId` / `favicon` key
   once the asset store exists.
-- **OKLCH colour picker.** v1 ships a plain text input for
-  colour values. A lightweight picker is a nice polish layer.
-- **Build-time Google Fonts optimisation.** The curated list
-  could drive `next/font/google` imports at build time for the
-  common case; free-text families keep the runtime CDN path.
 - **Theme preset gallery.** Pre-bundle a handful of
-  shadcn-compatible themes as one-click buttons above the paste
-  box. Same Apply path.
-- **Typography scale.** Font sizes, line heights, and tracking
-  beyond the two family variables.
+  shadcn-compatible themes as one-click buttons inside the
+  Paste-preset Dialog. Same Apply path.
