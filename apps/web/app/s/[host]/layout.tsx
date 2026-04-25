@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { resolveTenant } from '@modules-fm/tenant';
 import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
-import { serializeThemeToCss } from '@modules-fm/tenant/theme';
+import { SHADCN_DEFAULTS, serializeThemeToCss } from '@modules-fm/tenant/theme';
 
 /**
  * Tenant microsite layout. Reached via the middleware rewrite from
@@ -16,11 +16,17 @@ import { serializeThemeToCss } from '@modules-fm/tenant/theme';
  *      family referenced by the theme.
  *   3. Serialise the tenant's theme overrides into a `<style>` tag,
  *      under `:root`, in the scheme the artist saved (`light-only`
- *      or `dark-only`). The editor's mode toggle is the source of
- *      truth — v1 emits one scheme unconditionally; the dual-mode
- *      `@media (prefers-color-scheme:dark)` path is reserved for
- *      a future class-based dark-toggle slice.
- *   4. Forward children unchanged for real rendering.
+ *      or `dark-only`). Layers `SHADCN_DEFAULTS[mode]` UNDER user
+ *      vars so EVERY shadcn variable is authoritative — even keys
+ *      the artist hasn't customised (e.g. dark `--background` when
+ *      the saved `vars.dark` map only contains tweakcn extras).
+ *      Without this, missing keys fall back to the dashboard's
+ *      light-mode `:root` defaults from `globals.css`, which on
+ *      dark mode produces a light/dark mash-up.
+ *   4. Add `.dark` class to a wrapper when `defaultMode === 'dark'`
+ *      so shadcn primitives' `dark:` Tailwind variants and any
+ *      `.dark .foo` rules also resolve correctly.
+ *   5. Forward children unchanged for real rendering.
  *
  * Deliberately does NOT mount `AuthProvider` — tenant microsites are
  * fully public and never read auth state.
@@ -34,9 +40,23 @@ export default async function TenantSiteLayout({
 }) {
   const { host } = await params;
   const tenant = await resolveTenant(decodeURIComponent(host));
-  const renderMode =
-    tenant?.theme.defaultMode === 'dark' ? 'dark-only' : 'light-only';
-  const css = tenant ? serializeThemeToCss(tenant.theme, { mode: renderMode }) : '';
+
+  const isDark = tenant?.theme.defaultMode === 'dark';
+  const mode: 'light' | 'dark' = isDark ? 'dark' : 'light';
+
+  // Layer shadcn defaults UNDER user vars so every shadcn variable
+  // is set in the active mode. Otherwise vars the artist hasn't
+  // customised fall through to globals.css's light-mode `:root`
+  // defaults — a particular problem in dark mode where the user's
+  // `vars.dark` map may only carry tweakcn extras.
+  const userVars = (tenant?.theme.vars?.[mode] ?? {}) as Record<string, string>;
+  const fullVars = { ...SHADCN_DEFAULTS[mode], ...userVars };
+  const css = tenant
+    ? serializeThemeToCss(
+        { vars: { [mode]: fullVars } },
+        { mode: isDark ? 'dark-only' : 'light-only' },
+      )
+    : '';
   const fontsHref = tenant
     ? googleFontsHref(extractFontFamilies(tenant.theme))
     : null;
@@ -58,7 +78,9 @@ export default async function TenantSiteLayout({
         // one of those layers being defeated.
         <style dangerouslySetInnerHTML={{ __html: css }} />
       ) : null}
-      {children}
+      {/* `.dark` wrapper so shadcn `dark:` variants apply. Children
+          are unchanged for the light path. */}
+      {isDark ? <div className="dark">{children}</div> : children}
     </>
   );
 }

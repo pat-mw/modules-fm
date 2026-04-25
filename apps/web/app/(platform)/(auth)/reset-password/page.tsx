@@ -1,10 +1,12 @@
 import Link from 'next/link';
 
+import { redirectIfAuthed } from '@modules-fm/auth/server';
 import { ResetPasswordForm } from '@modules-fm/auth/components/ResetPasswordForm';
 
 export const metadata = { title: 'Reset password · modules.fm' };
 
-export default function ResetPasswordPage() {
+export default async function ResetPasswordPage() {
+  await redirectIfAuthed();
   return (
     <div className="space-y-6">
       <div className="space-y-1">
