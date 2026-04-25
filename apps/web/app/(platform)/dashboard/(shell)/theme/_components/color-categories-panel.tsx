@@ -78,6 +78,11 @@ const CATEGORIES: readonly Category[] = [
     id: 'border-input',
     label: 'Border & Input',
     vars: ['border', 'input', 'ring'],
+    varLabels: {
+      border: 'Border',
+      input: 'Input',
+      ring: 'Ring',
+    },
   },
   {
     id: 'primary',
@@ -167,6 +172,16 @@ const CATEGORIES: readonly Category[] = [
       'sidebar-border',
       'sidebar-ring',
     ],
+    varLabels: {
+      sidebar: 'Background',
+      'sidebar-foreground': 'Foreground',
+      'sidebar-primary': 'Primary',
+      'sidebar-primary-foreground': 'Primary foreground',
+      'sidebar-accent': 'Accent',
+      'sidebar-accent-foreground': 'Accent foreground',
+      'sidebar-border': 'Border',
+      'sidebar-ring': 'Ring',
+    },
   },
 ];
 
