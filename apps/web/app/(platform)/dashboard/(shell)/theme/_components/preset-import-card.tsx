@@ -13,12 +13,27 @@
  * parent editor's debounced save handles it through the normal
  * path, so unknown-variable / hostile-value handling is identical
  * to typed edits.
+ *
+ * UI surface: a Card with the trigger button stays in the editor's
+ * top stack; clicking opens a shadcn Dialog modal containing the
+ * textarea + diff preview + warnings + Apply / Clear / Close. The
+ * dialog scrolls vertically so long pastes / large diffs don't
+ * spill off-screen.
  */
 
 import { AlertCircle, ClipboardPaste, FileDown, Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@modules-fm/ui/components/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@modules-fm/ui/components/dialog';
 import { Label } from '@modules-fm/ui/components/label';
 import { Textarea } from '@modules-fm/ui/components/textarea';
 import { cn } from '@modules-fm/ui/lib/utils';
@@ -55,8 +70,14 @@ export function PresetImportCard({
     return parseThemePreset(raw);
   }, [raw]);
 
-  if (!open) {
-    return (
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    // Don't keep stale input around between sessions.
+    if (!next) setRaw('');
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <section className="bg-card text-card-foreground rounded-lg border p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
@@ -83,103 +104,95 @@ export function PresetImportCard({
               , or any shadcn-compatible generator.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setOpen(true)}
-          >
-            <ClipboardPaste className="size-3.5" />
-            Paste preset
-          </Button>
+          <DialogTrigger asChild>
+            <Button type="button" variant="outline" size="sm">
+              <ClipboardPaste className="size-3.5" />
+              Paste preset
+            </Button>
+          </DialogTrigger>
         </div>
       </section>
-    );
-  }
 
-  return (
-    <section className="bg-card text-card-foreground space-y-3 rounded-lg border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-sm font-semibold">Import a preset</h2>
-          <p className="text-muted-foreground text-xs">
-            Paste the JSON registry format or a <code>:root { '{…}' }</code> CSS
+      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Import a preset</DialogTitle>
+          <DialogDescription>
+            Paste the JSON registry format or a <code>:root {'{…}'}</code> CSS
             block. Unknown variables and unsafe values are skipped with a
             warning.
-          </p>
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <Label htmlFor="preset-textarea" className="sr-only">
+              Preset paste input
+            </Label>
+            <Textarea
+              id="preset-textarea"
+              value={raw}
+              onChange={(e) => setRaw(e.currentTarget.value)}
+              placeholder='Paste here — e.g. { "cssVars": { "light": { "primary": "oklch(…)", … }, "dark": { … } } }'
+              className="min-h-[12rem] font-mono text-xs"
+              spellCheck={false}
+              autoFocus
+            />
+          </div>
+
+          {preview ? (
+            <PreviewPanel
+              result={preview}
+              currentLight={currentLight}
+              currentDark={currentDark}
+            />
+          ) : null}
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setOpen(false);
-            setRaw('');
-          }}
-        >
-          Close
-        </Button>
-      </div>
 
-      <div className="space-y-2">
-        <Label htmlFor="preset-textarea" className="sr-only">
-          Preset paste input
-        </Label>
-        <Textarea
-          id="preset-textarea"
-          value={raw}
-          onChange={(e) => setRaw(e.currentTarget.value)}
-          placeholder='Paste here — e.g. { "cssVars": { "light": { "primary": "oklch(…)", … }, "dark": { … } } }'
-          className="h-40 font-mono text-xs"
-          spellCheck={false}
-        />
-      </div>
-
-      {preview ? (
-        <PreviewPanel
-          result={preview}
-          currentLight={currentLight}
-          currentDark={currentDark}
-        />
-      ) : null}
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="text-muted-foreground inline-flex cursor-pointer items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={replace}
-            onChange={(e) => setReplace(e.currentTarget.checked)}
-            className="size-3.5"
-          />
-          Replace existing overrides (don&apos;t merge)
-        </label>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setRaw('')}
-            disabled={raw.length === 0}
-          >
-            Clear
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!preview?.ok}
-            onClick={() => {
-              if (!preview?.ok) return;
-              onApply(preview.vars, replace);
-              setOpen(false);
-              setRaw('');
-            }}
-          >
-            <FileDown className="size-3.5" />
-            Apply
-          </Button>
-        </div>
-      </div>
-    </section>
+        <DialogFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <label className="text-muted-foreground inline-flex cursor-pointer items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={replace}
+              onChange={(e) => setReplace(e.currentTarget.checked)}
+              className="size-3.5"
+            />
+            Replace existing overrides (don&apos;t merge)
+          </label>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setRaw('')}
+              disabled={raw.length === 0}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => handleOpenChange(false)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!preview?.ok}
+              onClick={() => {
+                if (!preview?.ok) return;
+                onApply(preview.vars, replace);
+                handleOpenChange(false);
+              }}
+            >
+              <FileDown className="size-3.5" />
+              Apply
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
