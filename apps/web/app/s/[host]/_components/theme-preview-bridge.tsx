@@ -160,9 +160,19 @@ function applyOverride(css: string): void {
   if (!style) {
     style = document.createElement('style');
     style.id = STYLE_ID;
-    // Append to head AFTER any server-rendered <style> so cascade
-    // order puts the preview override last.
-    document.head.appendChild(style);
+    // Append to BODY (not head) at the very end, so this style wins
+    // CSS cascade against ALL other stylesheets — including the
+    // server-rendered tenant theme `<style>` that the layout
+    // fragment emits inside body. Putting the override in head
+    // (the previous behaviour) lost the cascade because head styles
+    // come before body styles in source order, and CSS variables
+    // declared at `:root` follow the standard "last declaration
+    // wins" rule across stylesheets of equal specificity.
+    document.body.appendChild(style);
+  } else if (style.parentElement !== document.body) {
+    // Bridge re-mount edge case — relocate to body so we keep
+    // winning the cascade.
+    document.body.appendChild(style);
   }
   if (style.textContent !== css) {
     style.textContent = css;
