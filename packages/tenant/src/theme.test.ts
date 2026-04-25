@@ -4,9 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ACCEPTED_EXTRA_VAR_NAMES,
+  ACCEPTED_VAR_NAMES,
   SHADCN_DARK_DEFAULTS,
   SHADCN_LIGHT_DEFAULTS,
   SHADCN_VAR_NAMES,
+  isAcceptedVarName,
   isShadcnVarName,
   isValidThemeValue,
   parseThemePreset,
@@ -485,4 +488,206 @@ describe('drift — SHADCN_DARK_DEFAULTS matches globals.css .dark', () => {
       expect(SHADCN_DARK_DEFAULTS[name]).toBe(expected);
     });
   }
+});
+
+/* ─── ACCEPTED_VAR_NAMES (curated + tweakcn extras) ─────────────── */
+
+describe('isAcceptedVarName', () => {
+  it('accepts every curated name', () => {
+    for (const name of SHADCN_VAR_NAMES) {
+      expect(isAcceptedVarName(name)).toBe(true);
+    }
+  });
+
+  it('accepts the tweakcn extras', () => {
+    expect(isAcceptedVarName('font-serif')).toBe(true);
+    expect(isAcceptedVarName('font-mono')).toBe(true);
+    expect(isAcceptedVarName('shadow-2xs')).toBe(true);
+    expect(isAcceptedVarName('shadow-2xl')).toBe(true);
+    expect(isAcceptedVarName('shadow')).toBe(true);
+    expect(isAcceptedVarName('shadow-color')).toBe(true);
+    expect(isAcceptedVarName('shadow-x')).toBe(true);
+    expect(isAcceptedVarName('tracking-normal')).toBe(true);
+    expect(isAcceptedVarName('tracking-widest')).toBe(true);
+    expect(isAcceptedVarName('spacing')).toBe(true);
+  });
+
+  it('rejects names outside curated + extras', () => {
+    expect(isAcceptedVarName('not-a-real-var')).toBe(false);
+    expect(isAcceptedVarName('font-handwriting')).toBe(false);
+    expect(isAcceptedVarName('shadow-3xl')).toBe(false);
+    expect(isAcceptedVarName('--primary')).toBe(false);
+  });
+
+  it('curated set is a subset of accepted set', () => {
+    const accepted = new Set<string>(ACCEPTED_VAR_NAMES);
+    for (const name of SHADCN_VAR_NAMES) {
+      expect(accepted.has(name)).toBe(true);
+    }
+  });
+
+  it('extras are disjoint from curated', () => {
+    const curated = new Set<string>(SHADCN_VAR_NAMES);
+    for (const extra of ACCEPTED_EXTRA_VAR_NAMES) {
+      expect(curated.has(extra)).toBe(false);
+    }
+  });
+});
+
+/* ─── parseThemePreset — tweakcn fixture (lossless paste) ───────── */
+
+describe('parseThemePreset — tweakcn fixture', () => {
+  const fixturePath = fileURLToPath(
+    new URL(
+      '../../../scratchpads/theme-editor/fixtures/tweakcn-paste.css',
+      import.meta.url,
+    ),
+  );
+  const fixture = readFileSync(fixturePath, 'utf8');
+  const result = parseThemePreset(fixture);
+
+  it('parses successfully', () => {
+    expect(result.ok).toBe(true);
+  });
+
+  it('emits zero warnings (every var lands in storage)', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('captures both light and dark schemes', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.vars.light).toBeDefined();
+    expect(result.vars.dark).toBeDefined();
+  });
+
+  it('preserves curated colour vars under both schemes', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.vars.light?.primary).toBe('oklch(0.6657 0.1050 118.9078)');
+    expect(result.vars.dark?.primary).toBe('oklch(0.6762 0.0567 132.4479)');
+    expect(result.vars.light?.background).toBe('oklch(0.8798 0.0534 91.7893)');
+    expect(result.vars.dark?.background).toBe('oklch(0.3303 0.0214 88.0737)');
+  });
+
+  it('preserves font extras (font-serif, font-mono) under both schemes', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.vars.light?.['font-serif']).toBe('Source Serif 4, serif');
+    expect(result.vars.dark?.['font-serif']).toBe('Source Serif 4, serif');
+    expect(result.vars.light?.['font-mono']).toBe('JetBrains Mono, monospace');
+    expect(result.vars.dark?.['font-mono']).toBe('JetBrains Mono, monospace');
+  });
+
+  it('preserves shadow scale under both schemes', () => {
+    if (!result.ok) throw new Error('parser failed');
+    for (const scheme of ['light', 'dark'] as const) {
+      const map = result.vars[scheme];
+      expect(map?.['shadow-2xs']).toBeDefined();
+      expect(map?.['shadow-xs']).toBeDefined();
+      expect(map?.['shadow-sm']).toBeDefined();
+      expect(map?.['shadow']).toBeDefined();
+      expect(map?.['shadow-md']).toBeDefined();
+      expect(map?.['shadow-lg']).toBeDefined();
+      expect(map?.['shadow-xl']).toBeDefined();
+      expect(map?.['shadow-2xl']).toBeDefined();
+    }
+  });
+
+  it('preserves shadow sub-component vars', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.vars.light?.['shadow-x']).toBe('3px');
+    expect(result.vars.light?.['shadow-y']).toBe('3px');
+    expect(result.vars.light?.['shadow-blur']).toBe('2px');
+    expect(result.vars.light?.['shadow-spread']).toBe('0px');
+    expect(result.vars.light?.['shadow-opacity']).toBe('0.15');
+    expect(result.vars.light?.['shadow-color']).toBe('hsl(88 22% 35% / 0.15)');
+  });
+
+  it('preserves tracking and spacing in light (only block they appear in)', () => {
+    if (!result.ok) throw new Error('parser failed');
+    expect(result.vars.light?.['tracking-normal']).toBe('0em');
+    expect(result.vars.light?.spacing).toBe('0.25rem');
+  });
+
+  it('every parsed var serialises into the emitted CSS', () => {
+    if (!result.ok) throw new Error('parser failed');
+    const css = serializeThemeToCss({ vars: result.vars });
+    // Spot-check a few extras to confirm they survived the
+    // serialiser's whatever's-stored walk.
+    expect(css).toContain('--shadow-2xl:');
+    expect(css).toContain('--font-serif:');
+    expect(css).toContain('--tracking-normal:');
+    expect(css).toContain('--spacing:');
+  });
+});
+
+/* ─── soft drift — accepted extras vs CSS-declared tokens ───────── */
+
+describe('drift — accepted extras vs CSS-declared tokens', () => {
+  // Pull every name declared anywhere in the canonical CSS sources:
+  // globals.css's :root block, .dark block, and @theme inline block,
+  // plus the Tailwind preset's @theme block. An extra is considered
+  // "rendered" if it appears in any of these — which means
+  // shadcn primitives can read it via Tailwind v4's `@theme inline`
+  // mapping or via the `:root` cascade.
+  function extractAllThemeBlocks(css: string): string {
+    // `extractThemeBlock` only returns the FIRST @theme block; for
+    // globals.css we want both `@theme` and `@theme inline` if
+    // present. Use a non-greedy global match.
+    const matches = css.matchAll(/@theme(?:\s+inline)?\s*\{([\s\S]*?)\}/g);
+    return Array.from(matches, (m) => m[1] ?? '').join('\n');
+  }
+
+  const renderedNames = new Set<string>([
+    ...Object.keys(parseDeclarations(extractRootBlock(globalsCss))),
+    ...Object.keys(parseDeclarations(extractDarkBlock(globalsCss))),
+    ...Object.keys(parseDeclarations(extractAllThemeBlocks(globalsCss))),
+    ...Object.keys(parseDeclarations(extractThemeBlock(presetCss))),
+  ]);
+
+  // Every accepted-extra that's NOT in any rendered block is
+  // "storage-only" — losslessly round-tripped through `tenants.theme`
+  // but not yet consumed by any shadcn primitive. Tracked here as
+  // a known list so a future slice extending `globals.css`
+  // `@theme inline` (e.g. wiring `--shadow-2xs` into shadcn shadow
+  // utilities) reduces the list visibly. New accepted-extras must
+  // either ship rendering wiring at the same time OR be added here.
+  const expectedStorageOnly = [
+    'font-serif',
+    'font-mono',
+    'tracking-tighter',
+    'tracking-tight',
+    'tracking-normal',
+    'tracking-wide',
+    'tracking-wider',
+    'tracking-widest',
+    'spacing',
+    'shadow-x',
+    'shadow-y',
+    'shadow-blur',
+    'shadow-spread',
+    'shadow-opacity',
+    'shadow-color',
+    'shadow-2xs',
+    'shadow-xs',
+    'shadow-sm',
+    'shadow',
+    'shadow-md',
+    'shadow-lg',
+    'shadow-xl',
+    'shadow-2xl',
+  ].sort();
+
+  it('storage-only extras match the documented gap', () => {
+    const storageOnly = ACCEPTED_EXTRA_VAR_NAMES.filter(
+      (name) => !renderedNames.has(name),
+    ).sort();
+    expect(storageOnly).toEqual(expectedStorageOnly);
+  });
+
+  it('every accepted-extra is in ACCEPTED_VAR_NAMES', () => {
+    const accepted = new Set<string>(ACCEPTED_VAR_NAMES);
+    for (const extra of ACCEPTED_EXTRA_VAR_NAMES) {
+      expect(accepted.has(extra)).toBe(true);
+    }
+  });
 });

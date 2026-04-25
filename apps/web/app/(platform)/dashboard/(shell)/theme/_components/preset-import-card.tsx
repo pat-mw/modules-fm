@@ -25,11 +25,11 @@ import { cn } from '@modules-fm/ui/lib/utils';
 
 import {
   parseThemePreset,
+  type AcceptedVarName,
   type ParseThemePresetResult,
-  type ShadcnVarName,
 } from '@modules-fm/tenant/theme';
 
-type VarMap = Partial<Record<ShadcnVarName, string>>;
+type VarMap = Partial<Record<AcceptedVarName, string>>;
 
 export function PresetImportCard({
   currentLight,
@@ -265,10 +265,10 @@ function DiffSummary({
 
   const added = entries.filter(([k]) => !(k in current));
   const changed = entries.filter(
-    ([k, v]) => k in current && current[k as ShadcnVarName] !== v,
+    ([k, v]) => k in current && current[k as AcceptedVarName] !== v,
   );
   const unchanged = entries.filter(
-    ([k, v]) => k in current && current[k as ShadcnVarName] === v,
+    ([k, v]) => k in current && current[k as AcceptedVarName] === v,
   );
 
   return (
