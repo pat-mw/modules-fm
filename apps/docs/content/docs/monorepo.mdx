@@ -285,7 +285,6 @@ Import as `@modules-fm/ui/components/button` from anywhere in the monorepo.
     "utils":      "@modules-fm/ui/lib/utils"
   },
   "registries": {
-    "@shadcn":     "https://ui.shadcn.com/r/{name}.json",
     "@magicui":    "https://magicui.design/r/{name}.json",
     "@originui":   "https://originui.com/r/{name}.json",
     "@aceternity": "https://ui.aceternity.com/registry/{name}.json"
@@ -293,12 +292,41 @@ Import as `@modules-fm/ui/components/button` from anywhere in the monorepo.
 }
 ```
 
+`@shadcn` is a built-in registry — **don't redeclare it** in `registries`. Adding `"@shadcn": "https://ui.shadcn.com/r/{name}.json"` makes the CLI fail validation with `Invalid configuration found in components.json`. Only list third-party registries here.
+
 Install from any of them with the namespaced syntax:
 
 ```bash
 pnpm dlx shadcn@latest add @shadcn/button
 pnpm dlx shadcn@latest add @magicui/bento-grid
 ```
+
+#### Required tsconfig paths
+
+The CLI's `getProjectInfo` needs at least one tsconfig `paths` entry pointing at `./`, `./src/`, `./app/`, or `./resources/js/` to detect the framework. Both consumer tsconfigs must declare them:
+
+```jsonc
+// apps/web/tsconfig.json
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "@modules-fm/ui/*": ["../../packages/ui/src/*"]
+    }
+  }
+}
+
+// packages/ui/tsconfig.json
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": { "@modules-fm/ui/*": ["./src/*"] }
+  }
+}
+```
+
+Without these, the CLI exits with `Invalid configuration` even if `components.json` is well-formed. The package-name imports (`@modules-fm/ui/...`) keep resolving via `package.json` `exports` at runtime — the tsconfig paths only exist so the CLI's `tsconfig-paths` resolver can map aliases back to source files.
 
 #### The caveat
 

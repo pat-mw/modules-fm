@@ -65,10 +65,13 @@ Non-obvious decisions/gotchas that would otherwise be re-discovered:
 - **Blocks that import app-level server actions live in `apps/web`, not
   `packages/ui`** (bootstrap/update_17). Lifting them to `packages/ui`
   forces a DI shape that upstream registries don't use.
-- **Vercel Platforms blocks were fetched from the registry by hand**
-  (bootstrap/update_17). Our Tailwind-v4 / empty `tailwind.config`
-  shape in `packages/ui/components.json` trips the shadcn CLI. Same
-  pattern applies for any future shadcn block install.
+- **Vercel Platforms blocks live in `apps/web`, not `packages/ui`**
+  (bootstrap/update_17). They import app-specific server actions —
+  lifting them to `packages/ui` would force a DI shape that upstream
+  registries don't use. The bootstrap-era CLI workaround
+  (handrolled fetches from the registry JSON) is no longer needed:
+  the shadcn CLI works in this repo as of `shadcn-cli/update_02`.
+  See `apps/docs/content/docs/monorepo.mdx` "Initialising shadcn".
 - **Single-tenant server-action convention** (bootstrap/update_17).
   Server actions re-resolve the user's primary tenant via
   `tenants.listMine`; there's no tenant-switcher UI yet. When one
