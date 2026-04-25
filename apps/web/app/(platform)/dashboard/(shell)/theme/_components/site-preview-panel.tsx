@@ -94,22 +94,48 @@ export function SitePreviewPanel({
     [theme, mode],
   );
 
-  // Push the current snapshot to the iframe. Called whenever the
-  // bridge becomes ready OR the css/mode change while it's
-  // already ready.
+  // ---------------------------------------------------------------
+  // Live-preview bug fix (update_11):
+  //
+  // Pre-fix, `pushSnapshot` was a `useCallback` with deps
+  // `[css, mode, tenantOrigin]`. Every css change recreated it,
+  // which TORE DOWN AND RE-ATTACHED the message listener (its dep
+  // array included `pushSnapshot`). When edits arrived faster than
+  // the listener could re-bind, ready handshakes from a freshly-
+  // navigated iframe could land in the gap and never reach the
+  // post-snapshot path — leaving the iframe stuck on the
+  // last-pushed CSS until the user toggled tabs (which forced a
+  // remount + fresh ready handshake).
+  //
+  // The fix: stash the latest CSS / mode / origin in refs and make
+  // `pushSnapshot` reference-stable. The message listener never
+  // rebinds; the push effect still fires on every css/mode change.
+  // ---------------------------------------------------------------
+
+  const cssRef = useRef(css);
+  const modeRef = useRef(mode);
+  const tenantOriginRef = useRef(tenantOrigin);
+  useEffect(() => {
+    cssRef.current = css;
+    modeRef.current = mode;
+    tenantOriginRef.current = tenantOrigin;
+  }, [css, mode, tenantOrigin]);
+
+  // Stable across renders — closes only over refs.
   const pushSnapshot = useCallback(
     (target: Window | null = iframeRef.current?.contentWindow ?? null) => {
       if (!target) return;
       target.postMessage(
-        { type: MESSAGE_TYPE, css, mode },
-        new URL(tenantOrigin).origin,
+        { type: MESSAGE_TYPE, css: cssRef.current, mode: modeRef.current },
+        new URL(tenantOriginRef.current).origin,
       );
     },
-    [css, mode, tenantOrigin],
+    [],
   );
 
-  // Listen for the bridge's ready signal. Coming from the iframe
-  // at `tenantOrigin`.
+  // Listen for the bridge's ready signal. Bound ONCE per
+  // tenantOrigin change (effectively for the lifetime of this
+  // component, since tenantOrigin is a stable prop).
   useEffect(() => {
     const expected = new URL(tenantOrigin).origin;
     const handler = (event: MessageEvent) => {
@@ -121,11 +147,11 @@ export function SitePreviewPanel({
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  }, [pushSnapshot, tenantOrigin]);
+  }, [tenantOrigin, pushSnapshot]);
 
-  // Reset ready state + push when the iframe navigates (page
-  // change). The new document mounts a fresh bridge, which will
-  // post `ready` again.
+  // Reset ready state when the iframe navigates (page change).
+  // The new document mounts a fresh bridge, which will post
+  // `ready` again.
   useEffect(() => {
     setBridgeReady(false);
   }, [src]);

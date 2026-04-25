@@ -162,8 +162,33 @@ Four surfaces stack in the page:
    - **Components**: the update_03 scoped shadcn-primitive
      preview surface for a quick-look colour check.
 
-Saves are auto-triggered on blur, debounced 500ms. A dirty-banner
-pill shows Saving / Saved / Failed.
+### Save model — local-first draft + explicit Save / Discard
+
+The editor uses the same local-first pattern as the page builder:
+
+- A TanStack DB collection at
+  [`apps/web/collections/theme-draft.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/collections/theme-draft.ts)
+  backs the draft in localStorage (one row per `tenantId`,
+  cross-tab synchronised via storage events).
+- Edits land in the draft synchronously. The dashboard and the
+  iframe preview read from the draft, so changes feel instant.
+- A floating dirty banner appears bottom-centre with **Save**
+  and **Discard** buttons. **Save** calls the `commitTheme`
+  server action, which wraps `tenants.updateTheme` and returns
+  the synced theme; the collection's `synced` snapshot updates
+  and `isDirty` clears. **Discard** reverts the draft to the
+  last-synced state without a server round-trip.
+- A `beforeunload` warning fires if the user tries to navigate
+  away with unsaved changes.
+
+**Isolation**: the local draft is read ONLY by the theme editor.
+Page-builder canvas, modules list, settings, and the live tenant
+site all read theme via the server-side `resolveTenant` path —
+they always see the last-saved theme, never the unsaved draft.
+This guarantees an experimental theme can't bleed into unrelated
+workflows. See the comment at the top of
+[`theme-draft.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/collections/theme-draft.ts)
+for the three layers that enforce isolation.
 
 ---
 
