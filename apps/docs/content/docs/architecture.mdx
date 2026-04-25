@@ -370,10 +370,15 @@ export type ModuleCapabilities = {
 };
 
 export type TenantTheme = {
-  colors?: { bg?: string; fg?: string; accent?: string };
-  font?: string;
-  logoAssetId?: string;
-  favicon?: string;
+  // Partial overrides of shadcn CSS variables, split by colour
+  // scheme. See [Theme](/docs/theme) for the full surface + the
+  // tenant-layout injection path. Mirrors shadcn's
+  // `registry:theme.cssVars` shape so pastes from shadcn/create
+  // or tweakcn drop straight in.
+  vars?: {
+    light?: Partial<Record<string, string>>;
+    dark?: Partial<Record<string, string>>;
+  };
 };
 ```
 

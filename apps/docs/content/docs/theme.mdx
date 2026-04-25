@@ -1,0 +1,230 @@
+---
+title: Theme
+description: Tenant themes are partial overrides of shadcn CSS variables, injected into the DOM at tenant render time.
+---
+
+Tenants can customise their microsite's colours, radius, and fonts
+via `/dashboard/theme`. The implementation is intentionally thin: a
+theme **is** the set of shadcn CSS variables, and the editor is a
+surface for overriding any subset of them.
+
+This doc captures the shape as shipped. For the architectural context
+on where `tenants.theme` fits alongside the rest of the schema, see
+[Architecture](/docs/architecture).
+
+---
+
+## 1. The load-bearing premise
+
+The theme is not a new abstraction. It IS the shadcn CSS variable
+surface from [`packages/ui/src/styles/globals.css`](https://github.com/pat-mw/modules-fm/blob/main/packages/ui/src/styles/globals.css)
+plus the two typography vars (`--font-sans`, `--font-display`) from
+[`tooling/tailwind-config/preset.css`](https://github.com/pat-mw/modules-fm/blob/main/tooling/tailwind-config/preset.css).
+
+Every key the artist can edit maps 1:1 to a variable defined in
+those files. There's no custom colour-token layer, no renaming.
+shadcn is the primitive; the theme is the **override set**.
+
+Three non-negotiable consequences:
+
+- **Partial overrides are normal.** A tenant sets the keys it
+  cares about; unspecified keys inherit the shadcn defaults at
+  render time. Never round-trip the full map.
+- **DOM injection at tenant render is the canonical write
+  path.** The resolved theme serialises to a `<style>` tag
+  inside the tenant layout at
+  [`apps/web/app/s/[host]/layout.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/s/%5Bhost%5D/layout.tsx).
+- **Dashboard chrome is NOT themed.** The platform dashboard
+  (`/dashboard/...`) keeps the shadcn defaults; injection only
+  happens on tenant routes (`/s/<host>/...`). A rogue theme that
+  sets `--background` to black must not affect `/dashboard`.
+
+---
+
+## 2. Storage shape
+
+`tenants.theme` is a JSONB column. The shape mirrors shadcn's own
+`registry:theme.cssVars`, so pastes from
+[shadcn/create](https://ui.shadcn.com/create) and
+[tweakcn](https://tweakcn.com) drop straight in:
+
+```ts
+// packages/db/src/schema/core.ts
+export type TenantThemeVarMap = Partial<Record<string, string>>;
+
+export type TenantTheme = {
+  vars?: {
+    light?: TenantThemeVarMap;
+    dark?: TenantThemeVarMap;
+  };
+};
+```
+
+The full variable list + the Zod validator live in
+`@modules-fm/tenant/theme`. The DB schema intentionally types
+the JSONB as a wide `Record<string, string>` — keeping the `db`
+package dependency-minimal — and the narrow shape is enforced
+at the `tenants.updateTheme` oRPC boundary.
+
+Values are stored as the exact CSS string the `<style>` emission
+will produce — e.g. `"oklch(0.55 0.20 270)"` for a colour,
+`"0.5rem"` for `--radius`, `'"Inter", sans-serif'` for a font
+stack. Raw strings trade validation sharpness for flexibility;
+a narrow regex on the Zod side catches `<`, `{`, `;`, `@`,
+backslashes, and other characters that could break out of a
+declaration.
+
+---
+
+## 3. Rendering path
+
+The tenant layout resolves the tenant once per request (shared
+with the page RSC via `unstable_cache`), serialises the theme,
+and emits a `<style>` tag before `children`:
+
+```tsx
+// apps/web/app/s/[host]/layout.tsx
+const tenant = await resolveTenant(decodeURIComponent(host));
+const css = tenant ? serializeThemeToCss(tenant.theme) : '';
+const fontsHref = tenant
+  ? googleFontsHref(extractFontFamilies(tenant.theme))
+  : null;
+
+return (
+  <>
+    {fontsHref ? <link rel="stylesheet" href={fontsHref} /> : null}
+    {css ? <style dangerouslySetInnerHTML={{ __html: css }} /> : null}
+    <ThemePreviewBridge appUrl={clientEnv.NEXT_PUBLIC_APP_URL} />
+    {children}
+  </>
+);
+```
+
+`serializeThemeToCss` produces, by default:
+
+```css
+:root{--primary:oklch(0.55 0.25 260);--radius:0.5rem;}
+@media (prefers-color-scheme:dark){:root{--primary:oklch(0.35 0.2 260);}}
+```
+
+Light vars under `:root`, dark vars behind the
+`prefers-color-scheme: dark` media query. An empty theme
+emits the empty string — no `<style>` tag at all. Dark-mode
+activation is preference-driven in v1; a future slice can layer
+a `.dark`-class toggle on the tenant chrome without reshaping
+storage.
+
+### Fonts
+
+`--font-sans` and `--font-display` are shared across modes
+(per-mode fonts aren't a real-world need). The tenant layout
+emits a consolidated Google Fonts CDN link:
+
+```html
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:wght@400;500;600;700&display=swap"
+/>
+```
+
+`next/font/google` isn't usable — it requires family names as
+build-time literals. The artist can pick any Google Fonts
+family at runtime (curated dropdown + free-text fallback), so
+the CDN is the pragmatic choice. A future slice can pre-bundle
+the curated list via `next/font` for optimisation; free-text
+families keep the CDN path.
+
+---
+
+## 4. Editor at `/dashboard/theme`
+
+Four surfaces stack in the page:
+
+1. **Preset paste importer** — accepts shadcn registry JSON
+   (`{ cssVars: { light, dark } }`), bare `{ light, dark }` JSON,
+   or raw CSS (`:root { … } .dark { … }` / `@media
+   (prefers-color-scheme: dark)`). Shows a diff against the
+   current state, warns about skipped unknown / hostile keys,
+   merges or replaces (opt-in).
+2. **Fonts picker** — curated Google Fonts grouped by category
+   with a free-form custom fallback. Writes to both `vars.light`
+   and `vars.dark`.
+3. **Controls panel** — grouped variable rows (Surface /
+   Actions / Data viz / Sidebar / Radius). Per-var Reset;
+   placeholders show the shadcn default for the active mode.
+   `--radius` writes to both modes in one call.
+4. **Preview panel** — tabbed between:
+   - **Live site** (default when the tenant has published
+     pages): an iframe of the tenant site with a page
+     switcher. In-progress theme changes propagate into the
+     iframe via `postMessage` to a `<ThemePreviewBridge>`
+     inside the tenant layout. Pre-save preview.
+   - **Components**: the update_03 scoped shadcn-primitive
+     preview surface for a quick-look colour check.
+
+Saves are auto-triggered on blur, debounced 500ms. A dirty-banner
+pill shows Saving / Saved / Failed.
+
+---
+
+## 5. Live-preview bridge
+
+The `<ThemePreviewBridge>` in the tenant layout is a `'use client'`
+component that only activates when `?theme-preview=1` is on the
+URL. Every other visitor sees the component as a no-op.
+
+When active:
+
+1. Posts `{ type: '__modules-fm-theme-preview-ready' }` to
+   `window.parent` on mount.
+2. Listens for `{ type: '__modules-fm-theme-preview', css,
+   mode }` messages from an **origin allowlist** (prod:
+   `NEXT_PUBLIC_APP_URL` origin; dev: `localhost:*` /
+   `127.0.0.1:*`). Anything else is silently dropped.
+3. Applies the CSS via a singleton
+   `<style id="__modules-fm-theme-preview-override">` node in
+   `<head>`, reusing the node on each message (no flicker).
+4. Toggles `document.documentElement.classList` for `.dark`
+   per the `mode` field so shadcn class-variant dark styles
+   engage immediately.
+5. Removes both on unmount.
+
+Security: the CSS payload has already been validated twice
+before reaching the DOM (Zod on editor write, serialiser regex
+on read). The bridge never `eval`s, never runs `innerHTML` on
+attacker-provided values.
+
+---
+
+## 6. Custom domain routing
+
+Themes apply on every host that resolves to the tenant — the
+canonical `<slug>.modules.fm` subdomain AND every verified
+custom domain. The `tenants.updateTheme` oRPC procedure
+invalidates caches for each reachable host + the tenant-id tag
+via the shared `bustTenantCaches` pattern.
+
+---
+
+## 7. Flagged follow-ups
+
+The v1 surface is deliberately narrow. Open extensions:
+
+- **Class-based dark-mode toggle on tenant sites.** v1 uses
+  `prefers-color-scheme`; a tenant-chrome slice can add a
+  user-facing Light / Dark button that sets `.dark` on the
+  tenant's `<html>`. The serialiser already emits the `.dark`
+  shape when requested.
+- **Logo + favicon picker.** Gated on the asset-handling slice;
+  `tenants.theme` has room for a `logoAssetId` / `favicon` key
+  once the asset store exists.
+- **OKLCH colour picker.** v1 ships a plain text input for
+  colour values. A lightweight picker is a nice polish layer.
+- **Build-time Google Fonts optimisation.** The curated list
+  could drive `next/font/google` imports at build time for the
+  common case; free-text families keep the runtime CDN path.
+- **Theme preset gallery.** Pre-bundle a handful of
+  shadcn-compatible themes as one-click buttons above the paste
+  box. Same Apply path.
+- **Typography scale.** Font sizes, line heights, and tracking
+  beyond the two family variables.
