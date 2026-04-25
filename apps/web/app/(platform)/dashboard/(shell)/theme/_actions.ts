@@ -19,7 +19,13 @@ import type { ThemeUpdateInput } from '@modules-fm/tenant/theme';
  */
 
 export type CommitThemeResult =
-  | { ok: true; theme: { vars: { light: Record<string, string>; dark: Record<string, string> } } }
+  | {
+      ok: true;
+      theme: {
+        vars: { light: Record<string, string>; dark: Record<string, string> };
+        defaultMode: 'light' | 'dark';
+      };
+    }
   | { ok: false; error: string };
 
 export async function commitTheme(
@@ -29,9 +35,9 @@ export async function commitTheme(
   try {
     const result = await caller.tenants.updateTheme(input);
     revalidatePath('/dashboard/theme');
-    // The oRPC procedure returns `{ theme: { vars: { light?, dark? } } }`.
-    // Coerce the optional schemes into present-but-possibly-empty maps
-    // so the client can blanket-replace its `synced` snapshot without
+    // The oRPC procedure returns the persisted theme. Coerce the
+    // optional schemes into present-but-possibly-empty maps so the
+    // client can blanket-replace its `synced` snapshot without
     // worrying about undefined branches.
     return {
       ok: true,
@@ -40,6 +46,7 @@ export async function commitTheme(
           light: result.theme.vars.light ?? {},
           dark: result.theme.vars.dark ?? {},
         },
+        defaultMode: result.theme.defaultMode,
       },
     };
   } catch (err) {

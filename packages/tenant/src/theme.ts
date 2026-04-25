@@ -202,13 +202,19 @@ export const themeVarsSchema = z
   })
   .optional();
 
+/** Which scheme the live tenant site renders unconditionally. */
+export const themeDefaultModeSchema = z.enum(['light', 'dark']);
+export type ThemeDefaultMode = z.infer<typeof themeDefaultModeSchema>;
+
 /**
  * Input shape for `tenants.updateTheme`. Accepts the full
  * `{ vars: { light?, dark? } }` tree so one round-trip writes
- * both modes.
+ * both modes. `defaultMode` records which scheme the live site
+ * renders; absent on call → treated as `'light'` at write time.
  */
 export const themeUpdateInputSchema = z.object({
   vars: themeVarsSchema,
+  defaultMode: themeDefaultModeSchema.optional(),
 });
 
 export type ThemeVars = z.infer<typeof themeVarsSchema>;
@@ -415,6 +421,7 @@ export type SerializableTheme = {
     light?: Partial<Record<AcceptedVarName, string>> | null;
     dark?: Partial<Record<AcceptedVarName, string>> | null;
   } | null;
+  defaultMode?: ThemeDefaultMode | null;
 } | null | undefined;
 
 export type SerializeMode =

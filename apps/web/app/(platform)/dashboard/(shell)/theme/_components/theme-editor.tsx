@@ -6,18 +6,19 @@
  *     TanStack DB collection (`themeDraftCollection`) backed by
  *     localStorage. The artist's edits land here first; the server
  *     is only touched on explicit Save.
- *   - active light / dark mode (shared between controls panel and
- *     preview iframe).
+ *   - active light / dark mode — derived from `draft.defaultMode`
+ *     so toggling Light/Dark dirties the row, and Save persists the
+ *     chosen mode as the published render.
  *   - explicit Save / Discard via a floating dirty banner.
  *   - `beforeunload` warning when the draft is dirty.
  *
- * Save model (changed in update_11):
+ * Save model (update_11; updated update_12):
  *   - Edits flow through `mutateDraft()` → `themeDraftCollection.update`.
  *     `isDirty` is recomputed against the synced snapshot on every
  *     mutation (so editing back to the original clears it).
- *   - Save calls the `commitTheme` server action; on success, both
- *     `draft` and `synced` move to the persisted theme and `isDirty`
- *     clears.
+ *   - Save calls the `commitTheme` server action with the current
+ *     vars AND `defaultMode`; on success, both `draft` and `synced`
+ *     move to the persisted theme and `isDirty` clears.
  *   - Discard reverts `draft` to `synced` without a server round-trip.
  *
  * Write semantics:
@@ -26,6 +27,8 @@
  *   - `MODE_SHARED_VARS` (radius, font-sans, font-display) write to
  *     BOTH maps in one call.
  *   - An empty value after trim resets the override for that key.
+ *   - `defaultMode` is the editor's mode toggle. Saved value =
+ *     what the live tenant site renders.
  *
  * Isolation:
  *   - The local draft is read ONLY by this component and its direct
@@ -38,6 +41,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import type { ResolvedTenant } from '@modules-fm/orpc';
 import {
   MODE_SHARED_VAR_SET,
   type AcceptedVarName,
@@ -56,10 +60,14 @@ import { commitTheme } from '../_actions';
 import { ComponentsPreviewPanel } from './components-preview-panel';
 import { DirtyBanner, type SaveState } from './dirty-banner';
 import { FontPickerCard } from './font-picker-card';
+import {
+  InlineSitePreviewPanel,
+  type PreviewPage,
+  type PreviewPageData,
+} from './inline-site-preview-panel';
 import { ModeSwitcher, type Mode } from './mode-switcher';
 import { PresetImportCard } from './preset-import-card';
 import { PreviewTabs, type PreviewTab } from './preview-tabs';
-import { SitePreviewPanel, type PreviewPage } from './site-preview-panel';
 import { ThemeControlsPanel } from './theme-controls-panel';
 
 // In-memory storage map widens to AcceptedVarName so paste imports
@@ -74,6 +82,7 @@ export type InitialTheme = {
     light?: VarMap;
     dark?: VarMap;
   } | null;
+  defaultMode?: Mode | null;
 };
 
 const SAVED_FLASH_MS = 1600;
@@ -84,6 +93,7 @@ function normaliseTheme(theme: InitialTheme | null | undefined): ThemeDraftShape
       light: { ...(theme?.vars?.light ?? {}) } as Record<string, string>,
       dark: { ...(theme?.vars?.dark ?? {}) } as Record<string, string>,
     },
+    defaultMode: theme?.defaultMode ?? 'light',
   };
 }
 
@@ -91,18 +101,26 @@ export function ThemeEditor({
   tenantId,
   initialTheme,
   pages,
-  tenantOrigin,
+  defaultPageId,
+  defaultPageData,
+  tenant,
+  liveUrl,
 }: {
   tenantId: string;
   initialTheme: InitialTheme;
   pages: PreviewPage[];
-  /** Origin the live-preview iframe points at, e.g. `http://demo.localhost:3000`. */
-  tenantOrigin: string;
+  /** First published page's id — used to seed the inline preview. */
+  defaultPageId: string | null;
+  /** Server-loaded blocks for `defaultPageId`. Null when no published pages. */
+  defaultPageData: PreviewPageData | null;
+  /** Resolved tenant (full RSC shape) — passed to block renderers. */
+  tenant: ResolvedTenant;
+  /** Tenant URL the "Open live" link points at — saved theme only. */
+  liveUrl: string;
 }) {
   const [row, setRow] = useState<ThemeDraftRow | undefined>(undefined);
-  const [mode, setMode] = useState<Mode>('light');
   const [previewTab, setPreviewTab] = useState<PreviewTab>(
-    pages.length > 0 ? 'live' : 'components',
+    pages.length > 0 && defaultPageId && defaultPageData ? 'live' : 'components',
   );
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
 
@@ -158,6 +176,7 @@ export function ThemeEditor({
 
   const lightMap = (theme.vars?.light ?? {}) as VarMap;
   const darkMap = (theme.vars?.dark ?? {}) as VarMap;
+  const mode: Mode = (theme.defaultMode ?? 'light') as Mode;
 
   /**
    * Atomic mutation helper. Reads the current row from the
@@ -174,6 +193,15 @@ export function ThemeEditor({
       });
     },
     [tenantId],
+  );
+
+  const setMode = useCallback(
+    (next: Mode) => {
+      mutateDraft((draft) => {
+        draft.defaultMode = next;
+      });
+    },
+    [mutateDraft],
   );
 
   const setVar = useCallback(
@@ -254,6 +282,7 @@ export function ThemeEditor({
           light: current.draft.vars?.light ?? {},
           dark: current.draft.vars?.dark ?? {},
         },
+        defaultMode: current.draft.defaultMode ?? 'light',
       });
     } catch (err) {
       result = {
@@ -272,6 +301,7 @@ export function ThemeEditor({
         light: result.theme.vars.light,
         dark: result.theme.vars.dark,
       },
+      defaultMode: result.theme.defaultMode,
     };
     themeDraftCollection.update(tenantId, (r) => {
       r.draft = synced;
@@ -334,15 +364,18 @@ export function ThemeEditor({
           />
         </div>
         <div className="space-y-3 lg:sticky lg:top-6 lg:self-start">
-          {pages.length > 0 ? (
+          {defaultPageId && defaultPageData ? (
             <PreviewTabs tab={previewTab} onChange={setPreviewTab} />
           ) : null}
-          {previewTab === 'live' && pages.length > 0 ? (
-            <SitePreviewPanel
+          {previewTab === 'live' && defaultPageId && defaultPageData ? (
+            <InlineSitePreviewPanel
               pages={pages}
-              tenantOrigin={tenantOrigin}
+              defaultPageId={defaultPageId}
+              defaultPageData={defaultPageData}
+              tenant={tenant}
               theme={theme}
               mode={mode}
+              liveUrl={liveUrl}
             />
           ) : (
             <ComponentsPreviewPanel theme={theme} mode={mode} />

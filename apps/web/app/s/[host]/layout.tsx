@@ -1,12 +1,8 @@
 import type { ReactNode } from 'react';
-import { Suspense } from 'react';
 
-import { clientEnv } from '@modules-fm/env/client';
 import { resolveTenant } from '@modules-fm/tenant';
 import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
 import { serializeThemeToCss } from '@modules-fm/tenant/theme';
-
-import { ThemePreviewBridge } from './_components/theme-preview-bridge';
 
 /**
  * Tenant microsite layout. Reached via the middleware rewrite from
@@ -17,19 +13,17 @@ import { ThemePreviewBridge } from './_components/theme-preview-bridge';
  *      `unstable_cache` entry the child page also uses — no extra
  *      DB hit in the common path).
  *   2. Emit a `<link rel="stylesheet">` for each Google Fonts
- *      family referenced by the theme (so `--font-sans` /
- *      `--font-display` actually render in the picked face, not
- *      just in the CSS variable).
- *   3. Serialise the tenant's theme overrides into a `<style>` tag.
- *      Emits `:root { --foo: x }` for light vars and
- *      `@media (prefers-color-scheme: dark) { :root { --foo: y } }`
- *      for dark vars. Empty overrides → no tag emitted.
+ *      family referenced by the theme.
+ *   3. Serialise the tenant's theme overrides into a `<style>` tag,
+ *      under `:root`, in the scheme the artist saved (`light-only`
+ *      or `dark-only`). The editor's mode toggle is the source of
+ *      truth — v1 emits one scheme unconditionally; the dual-mode
+ *      `@media (prefers-color-scheme:dark)` path is reserved for
+ *      a future class-based dark-toggle slice.
  *   4. Forward children unchanged for real rendering.
  *
  * Deliberately does NOT mount `AuthProvider` — tenant microsites are
- * fully public and never read auth state. Future additions (logo /
- * favicon asset, preview bridge) layer onto this same layout in
- * later slices of the theme-editor workstream.
+ * fully public and never read auth state.
  */
 export default async function TenantSiteLayout({
   children,
@@ -40,7 +34,9 @@ export default async function TenantSiteLayout({
 }) {
   const { host } = await params;
   const tenant = await resolveTenant(decodeURIComponent(host));
-  const css = tenant ? serializeThemeToCss(tenant.theme) : '';
+  const renderMode =
+    tenant?.theme.defaultMode === 'dark' ? 'dark-only' : 'light-only';
+  const css = tenant ? serializeThemeToCss(tenant.theme, { mode: renderMode }) : '';
   const fontsHref = tenant
     ? googleFontsHref(extractFontFamilies(tenant.theme))
     : null;
@@ -62,12 +58,6 @@ export default async function TenantSiteLayout({
         // one of those layers being defeated.
         <style dangerouslySetInnerHTML={{ __html: css }} />
       ) : null}
-      {/* Client-side bridge for the theme editor's live iframe
-          preview. No-op when `?theme-preview=1` isn't on the
-          URL — regular visitors are unaffected. */}
-      <Suspense fallback={null}>
-        <ThemePreviewBridge appUrl={clientEnv.NEXT_PUBLIC_APP_URL} />
-      </Suspense>
       {children}
     </>
   );

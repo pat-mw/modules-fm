@@ -24,10 +24,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { runMigrations } from '@modules-fm/module-kit';
-import { getModule } from '@modules-fm/modules/registry';
 import type { ResolvedTenant } from '@modules-fm/orpc';
 
+import { BlockListRenderer } from '../../../../../../../lib/block-rendering/block-list-renderer';
 import {
   pageBuilderDraftCollection,
   type PageBuilderDraftRow,
@@ -96,48 +95,11 @@ export function PreviewCanvas({
     <>
       <PreviewTopBar pageId={pageId} title={title} pickerEntries={pickerEntries} />
       <main className="bg-background flex-1 overflow-y-auto">
-        {blocks.map((block) => {
-          const mod = getModule(block.moduleSlug);
-          if (!mod) {
-            console.warn(
-              `[preview] unknown module on block ${block.id}: ${block.moduleSlug}`,
-            );
-            return null;
-          }
-          const blockDef = mod.blocks[block.blockSlug];
-          if (!blockDef) {
-            console.warn(
-              `[preview] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
-            );
-            return null;
-          }
-
-          const migratedConfig = runMigrations(
-            block.moduleVersion,
-            mod.manifest.version,
-            block.config,
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            ((blockDef as any).migrations ?? []) as [],
-          );
-
-          const parsed = blockDef.schema.safeParse(migratedConfig);
-          if (!parsed.success) {
-            console.warn(
-              `[preview] invalid config for block ${block.id}:`,
-              parsed.error.flatten(),
-            );
-            return null;
-          }
-
-          const Render = blockDef.Render;
-          return (
-            <Render
-              key={block.id}
-              config={parsed.data}
-              tenant={tenant}
-            />
-          );
-        })}
+        <BlockListRenderer
+          blocks={blocks}
+          tenant={tenant}
+          logTag="preview"
+        />
       </main>
     </>
   );
