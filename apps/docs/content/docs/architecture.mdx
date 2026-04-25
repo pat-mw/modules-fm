@@ -379,6 +379,11 @@ export type TenantTheme = {
     light?: Partial<Record<string, string>>;
     dark?: Partial<Record<string, string>>;
   };
+  // Which colour scheme the tenant's published site renders.
+  // Drives the `<style>`-emitted scope (`light-only` vs
+  // `dark-only`) and the `.dark` wrapper on the tenant layout.
+  // Defaults to `'light'` when absent.
+  defaultMode?: 'light' | 'dark';
 };
 ```
 

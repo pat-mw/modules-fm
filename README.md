@@ -31,15 +31,16 @@ Every feature ships as a **module**. Modules can contribute any combination of:
 
 ## Monorepo Overview
 
-Planned structure (see `apps/docs/content/docs/monorepo.mdx` for full details):
+See [`apps/docs/content/docs/monorepo.mdx`](apps/docs/content/docs/monorepo.mdx) for full details.
 
 - `apps/web` - platform app (marketing, dashboard, admin, tenant sites)
 - `apps/docs` - docs site (canonical documentation, Fumadocs)
+- `apps/ui-smoke` - Next.js sandbox for shadcn primitives and brand components
 - `packages/db` - Drizzle schema, client, migrations
 - `packages/env` - typed env validation
 - `packages/auth` - Supabase auth helpers and forms
 - `packages/ui` - shadcn primitives and shared UI
-- `packages/tenant` - host parsing and tenant resolution
+- `packages/tenant` - host parsing, tenant resolution, theme serializer
 - `packages/orpc` - procedures, core routers, clients
 - `packages/module-kit` - SDK/types for module authors
 - `packages/modules` - module catalog and registry
@@ -48,7 +49,7 @@ Planned structure (see `apps/docs/content/docs/monorepo.mdx` for full details):
 
 ## First Modules
 
-Defined in `apps/docs/content/docs/modules.mdx`:
+Defined in [`apps/docs/content/docs/modules.mdx`](apps/docs/content/docs/modules.mdx):
 
 1. `hero` - minimal block-only module
 2. `links` - block-only module with richer editor UX
@@ -65,7 +66,7 @@ Everything is designed to run locally first:
 - Custom domain operations are stubbed in dev with `DEV_STUB_VERCEL=true`
 - No cloud accounts are required for initial development
 
-Read `apps/docs/content/docs/getting-started.mdx` for the full bootstrap flow.
+Read [`apps/docs/content/docs/getting-started.mdx`](apps/docs/content/docs/getting-started.mdx) for the full bootstrap flow.
 
 ## Tenant & Security Model
 
@@ -77,13 +78,12 @@ Read `apps/docs/content/docs/getting-started.mdx` for the full bootstrap flow.
 
 ## Recommended Reading Order
 
-The canonical docs live in the Fumadocs app under `apps/docs/content/docs/`. Read the raw MDX there, or run `pnpm -F docs dev` and visit `http://localhost:3001/docs`:
+The canonical docs live in the Fumadocs app under [`apps/docs/content/docs/`](apps/docs/content/docs/). Read the raw MDX there, or run `pnpm -F docs dev` and visit `http://localhost:3001/docs`:
 
-1. `apps/docs/content/docs/architecture.mdx` - end-to-end system design
-2. `apps/docs/content/docs/monorepo.mdx` - packages, boundaries, conventions
-3. `apps/docs/content/docs/getting-started.mdx` - local setup and bootstrap sequence
-4. `apps/docs/content/docs/modules.mdx` - implementation targets for the first modules
-
-## Notes
-
-This repository currently documents the implementation plan and target architecture. Build work should follow the docs and record incremental progress in `scratchpads/`.
+1. [`getting-started.mdx`](apps/docs/content/docs/getting-started.mdx) - local setup and bootstrap sequence
+2. [`architecture.mdx`](apps/docs/content/docs/architecture.mdx) - end-to-end system design (routing, modules, DB, oRPC, caching, auth, custom domains)
+3. [`monorepo.mdx`](apps/docs/content/docs/monorepo.mdx) - packages, boundaries, conventions
+4. [`modules.mdx`](apps/docs/content/docs/modules.mdx) - implementation targets for the first modules
+5. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview)
+6. [`theme.mdx`](apps/docs/content/docs/theme.mdx) - tenant theme editor (shadcn variable overrides, inline preview)
+7. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
