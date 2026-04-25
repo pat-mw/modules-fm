@@ -1,10 +1,16 @@
 {
   "extends": "@modules-fm/typescript-config/nextjs.json",
   "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "@modules-fm/ui/*": ["../../packages/ui/src/*"]
+    },
     "plugins": [{ "name": "next" }]
   },
   "include": [
     "next-env.d.ts",
+    "next.config.ts",
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts"
