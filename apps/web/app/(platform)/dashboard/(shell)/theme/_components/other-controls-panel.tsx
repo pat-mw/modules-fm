@@ -1,14 +1,15 @@
 'use client';
 
 /**
- * "Other" tab — non-colour, non-typography controls. Today: just the
- * radius slider. Reserved space for the spacing scale and the shadow
- * scale once we expose them in the editor (current approach: tweakcn
- * pastes round-trip these losslessly via `ACCEPTED_EXTRA_VAR_NAMES`,
- * but there are no UI controls yet).
+ * "Other" tab — non-colour, non-typography controls. Today: the
+ * radius slider + the shadow controls. Spacing / tracking
+ * controls are still future work (round-trip through
+ * `ACCEPTED_EXTRA_VAR_NAMES` for tweakcn paste compatibility,
+ * but no UI yet).
  *
- * Radius is one of the `MODE_SHARED_VARS` — writes to both light and
- * dark maps in one `setVar` call, so the slider is mode-agnostic.
+ * Radius and the shadow components are all `MODE_SHARED_VARS` —
+ * writes to both light and dark maps in one `setVar` call, so
+ * the controls are mode-agnostic.
  */
 
 import { RotateCcw } from 'lucide-react';
@@ -20,8 +21,11 @@ import { cn } from '@modules-fm/ui/lib/utils';
 
 import {
   SHADCN_DEFAULTS,
+  type AcceptedVarName,
   type ShadcnVarName,
 } from '@modules-fm/tenant/theme';
+
+import { ShadowControlsCard } from './shadow-controls-card';
 
 const REM_REGEX = /^([\d.]+)rem$/;
 
@@ -38,8 +42,9 @@ export function OtherControlsPanel({
   resetVar,
 }: {
   lightVars: Partial<Record<ShadcnVarName, string>>;
-  setVar: (name: ShadcnVarName, value: string) => void;
-  resetVar: (name: ShadcnVarName) => void;
+  /** Wider than ShadcnVarName so the shadow card can clear paste-imported scale entries. */
+  setVar: (name: AcceptedVarName, value: string) => void;
+  resetVar: (name: AcceptedVarName) => void;
 }) {
   // Radius is mode-shared; reading from light is fine.
   const defaultRadius = parseRem(SHADCN_DEFAULTS.light.radius, 0.625);
@@ -87,6 +92,12 @@ export function OtherControlsPanel({
           via <code className="font-mono">--radius</code>.
         </p>
       </section>
+
+      <ShadowControlsCard
+        lightVars={lightVars}
+        setVar={setVar}
+        resetVar={resetVar}
+      />
     </div>
   );
 }

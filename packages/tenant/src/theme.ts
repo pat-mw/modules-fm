@@ -71,6 +71,17 @@ export const SHADCN_VAR_NAMES = [
   // typography (from tooling/tailwind-config/preset.css)
   'font-sans',
   'font-display',
+
+  // shadow components — drive the 8-step scale via calc()
+  // templates in globals.css. The scale entries (--shadow-2xs
+  // through --shadow-2xl) stay in ACCEPTED_EXTRA so tweakcn
+  // pastes that ship explicit values still round-trip.
+  'shadow-x',
+  'shadow-y',
+  'shadow-blur',
+  'shadow-spread',
+  'shadow-opacity',
+  'shadow-color',
 ] as const;
 
 export type ShadcnVarName = (typeof SHADCN_VAR_NAMES)[number];
@@ -114,15 +125,10 @@ export const ACCEPTED_EXTRA_VAR_NAMES = [
   // spacing token (Tailwind v4 base unit)
   'spacing',
 
-  // shadow sub-component vars (tweakcn-shaped configs)
-  'shadow-x',
-  'shadow-y',
-  'shadow-blur',
-  'shadow-spread',
-  'shadow-opacity',
-  'shadow-color',
-
-  // shadow scale (Tailwind v4 standard)
+  // shadow scale (Tailwind v4 standard) — left in ACCEPTED_EXTRA
+  // so tweakcn pastes ship through, but the editor doesn't
+  // surface controls for them: the calc() templates in
+  // globals.css derive the scale from the components.
   'shadow-2xs',
   'shadow-xs',
   'shadow-sm',
@@ -271,6 +277,13 @@ export const SHADCN_LIGHT_DEFAULTS: Record<ShadcnVarName, string> = {
 
   'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
   'font-display': '"Inter", ui-sans-serif, system-ui, sans-serif',
+
+  'shadow-x': '0px',
+  'shadow-y': '1px',
+  'shadow-blur': '3px',
+  'shadow-spread': '0px',
+  'shadow-opacity': '0.1',
+  'shadow-color': 'oklch(0 0 0)',
 };
 
 export const SHADCN_DARK_DEFAULTS: Record<ShadcnVarName, string> = {
@@ -315,6 +328,13 @@ export const SHADCN_DARK_DEFAULTS: Record<ShadcnVarName, string> = {
 
   'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
   'font-display': '"Inter", ui-sans-serif, system-ui, sans-serif',
+
+  'shadow-x': '0px',
+  'shadow-y': '1px',
+  'shadow-blur': '3px',
+  'shadow-spread': '0px',
+  'shadow-opacity': '0.1',
+  'shadow-color': 'oklch(0 0 0)',
 };
 
 export const SHADCN_DEFAULTS = {
@@ -405,6 +425,15 @@ export const MODE_SHARED_VARS: readonly ShadcnVarName[] = [
   'radius',
   'font-sans',
   'font-display',
+
+  // shadow components — typically the same across modes; the
+  // editor exposes a single set of sliders that writes both.
+  'shadow-x',
+  'shadow-y',
+  'shadow-blur',
+  'shadow-spread',
+  'shadow-opacity',
+  'shadow-color',
 ];
 
 export const MODE_SHARED_VAR_SET = new Set<ShadcnVarName>(MODE_SHARED_VARS);

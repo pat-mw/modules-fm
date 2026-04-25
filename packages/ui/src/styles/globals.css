@@ -55,6 +55,18 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* Shadow components — user-tunable in the theme editor's Other tab.
+     The 8-step scale (--shadow-2xs … --shadow-2xl) is declared
+     inside the `@theme` block below as calc() templates over
+     these components, so a slider tick cascades to all eight
+     utility classes via lazy var() resolution at use site. */
+  --shadow-x: 0px;
+  --shadow-y: 1px;
+  --shadow-blur: 3px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.1;
+  --shadow-color: oklch(0 0 0);
 }
 
 .dark {
@@ -92,6 +104,15 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+
+  /* Shadow components share dark/light by default. The 8-step
+     scale above is defined in `:root` and inherits unchanged. */
+  --shadow-x: 0px;
+  --shadow-y: 1px;
+  --shadow-blur: 3px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.1;
+  --shadow-color: oklch(0 0 0);
 }
 
 @theme inline {
@@ -142,6 +163,58 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+}
+
+/*
+ * Shadow scale — derived from the user-tunable `--shadow-*`
+ * components in `:root` above via calc() templates. Declared in
+ * a non-`inline` `@theme` block so Tailwind both:
+ *   - generates the `shadow-2xs` … `shadow-2xl` utility classes
+ *   - emits each scale entry as a CSS variable whose `var()`
+ *     references resolve LAZILY at the use site, picking up
+ *     the closest scope's `--shadow-y` / `--shadow-blur` /
+ *     etc. Matters for the dashboard preview: edits inside
+ *     `[data-theme-preview]` cascade to the 8 utilities used
+ *     by shadcn primitives.
+ *
+ * A tweakcn paste that ships explicit `--shadow-md` etc.
+ * overrides these calc templates per cascade. The editor
+ * clears such paste-imported scale entries when the artist
+ * touches a component, so sliders consistently drive the
+ * scale.
+ */
+@theme {
+  --shadow-2xs: var(--shadow-x) var(--shadow-y) 0px var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 50%), transparent);
+  --shadow-xs: var(--shadow-x) var(--shadow-y) calc(var(--shadow-blur) * 0.67)
+    var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 50%), transparent);
+  --shadow-sm: var(--shadow-x) var(--shadow-y) var(--shadow-blur)
+    var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 100%), transparent);
+  --shadow: var(--shadow-x) var(--shadow-y) var(--shadow-blur)
+    var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 100%), transparent);
+  --shadow-md: var(--shadow-x) calc(var(--shadow-y) * 4)
+    calc(var(--shadow-blur) * 2) var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 100%), transparent);
+  --shadow-lg: var(--shadow-x) calc(var(--shadow-y) * 10)
+    calc(var(--shadow-blur) * 5) var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 100%), transparent);
+  --shadow-xl: var(--shadow-x) calc(var(--shadow-y) * 20)
+    calc(var(--shadow-blur) * 8.333) var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 100%), transparent);
+  --shadow-2xl: var(--shadow-x) calc(var(--shadow-y) * 25)
+    calc(var(--shadow-blur) * 16.667) var(--shadow-spread)
+    color-mix(in srgb, var(--shadow-color)
+      calc(var(--shadow-opacity) * 250%), transparent);
 }
 
 @layer base {
