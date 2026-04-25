@@ -182,6 +182,11 @@
  * clears such paste-imported scale entries when the artist
  * touches a component, so sliders consistently drive the
  * scale.
+ *
+ * The same `@theme` block also wires the Tailwind v4
+ * `--spacing` base unit and `--tracking-normal` so the
+ * artist's `Other` tab sliders flow through to every
+ * `p-*` / `m-*` / `tracking-*` utility.
  */
 @theme {
   --shadow-2xs: var(--shadow-x) var(--shadow-y) 0px var(--shadow-spread)
