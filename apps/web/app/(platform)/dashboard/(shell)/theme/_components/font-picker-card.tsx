@@ -7,11 +7,18 @@
  * call (mirrors the radius shared-mode pattern).
  *
  * Two rows: Sans and Display, each with:
- *   - A grouped dropdown combobox of curated Google Fonts
- *     families. Selecting writes the stack.
- *   - A "Custom…" item that flips the row to a free-text input
- *     for brand fonts that aren't in the curated list.
+ *   - A `cmdk`-based searchable combobox over the FULL Google
+ *     Fonts catalogue (~1900 families). The curated 31 lead as a
+ *     "Featured" group; the rest are grouped by category.
+ *   - A "Custom…" row that flips to a free-text input for brand
+ *     fonts that aren't on Google Fonts.
  *   - A Reset icon-button that clears the override.
+ *
+ * Lazy preview-rendering: items render in their own font-family
+ * ONLY if that family is currently loaded by `useFontsPreviewLink`
+ * (i.e., currently selected in the theme). Loading 1900
+ * stylesheets to preview every option is exactly the failure the
+ * `googleFontsHref` 5-cap is designed to prevent.
  *
  * The actual font load (Google Fonts CDN `<link>`) is emitted on
  * the TENANT side by the layout at `apps/web/app/s/[host]/layout.tsx`;
@@ -26,24 +33,33 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@modules-fm/ui/components/dropdown-menu';
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from '@modules-fm/ui/components/command';
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@modules-fm/ui/components/popover';
 import { cn } from '@modules-fm/ui/lib/utils';
 
 import {
-  CURATED_GOOGLE_FONTS_BY_CATEGORY,
+  buildFontStack,
+  CURATED_GOOGLE_FONTS,
   extractFontFamilies,
+  type FontCategory,
   findCuratedByFamily,
   googleFontsHref,
   parseFontFamily,
 } from '@modules-fm/tenant/fonts';
+import { ALL_GOOGLE_FONTS } from '@modules-fm/tenant/google-fonts';
 import type { ShadcnVarName } from '@modules-fm/tenant/theme';
 
 type FontVar = Extract<ShadcnVarName, 'font-sans' | 'font-display'>;
@@ -61,6 +77,34 @@ const ROWS: { name: FontVar; label: string; helper: string }[] = [
   },
 ];
 
+const CURATED_FAMILY_SET = new Set(CURATED_GOOGLE_FONTS.map((f) => f.family));
+
+const CATEGORY_HEADINGS: { category: FontCategory; heading: string }[] = [
+  { category: 'sans-serif', heading: 'Sans serif' },
+  { category: 'serif', heading: 'Serif' },
+  { category: 'display', heading: 'Display' },
+  { category: 'monospace', heading: 'Monospace' },
+  { category: 'handwriting', heading: 'Handwriting' },
+];
+
+const ALL_BY_CATEGORY: Record<
+  FontCategory,
+  { family: string; category: FontCategory }[]
+> = (() => {
+  const out: Record<FontCategory, { family: string; category: FontCategory }[]> = {
+    'sans-serif': [],
+    serif: [],
+    display: [],
+    monospace: [],
+    handwriting: [],
+  };
+  for (const font of ALL_GOOGLE_FONTS) {
+    if (CURATED_FAMILY_SET.has(font.family)) continue;
+    out[font.category].push({ family: font.family, category: font.category });
+  }
+  return out;
+})();
+
 export function FontPickerCard({
   lightVars,
   darkVars,
@@ -76,6 +120,23 @@ export function FontPickerCard({
   // The tenant site handles its own loading via the layout.
   useFontsPreviewLink({ vars: { light: lightVars, dark: darkVars } });
 
+  // The trigger button's `style={{ fontFamily: value }}` only renders
+  // in-family because the current value is always in `extractFontFamilies`
+  // and therefore loaded by the preview link above. If anyone splits
+  // "selected" from "loaded" later, the trigger silently falls back.
+  const loadedFamilies = useMemo(() => {
+    return new Set(
+      extractFontFamilies({
+        vars: { light: lightVars, dark: darkVars },
+      }),
+    );
+  }, [
+    lightVars['font-sans'],
+    lightVars['font-display'],
+    darkVars['font-sans'],
+    darkVars['font-display'],
+  ]);
+
   return (
     <section
       aria-labelledby="font-picker"
@@ -86,7 +147,7 @@ export function FontPickerCard({
           Fonts
         </h2>
         <p className="text-muted-foreground text-xs">
-          Pick a Google Font or type any custom family. Shared across
+          Search any Google Font, or type a custom family. Shared across
           light and dark modes.
         </p>
       </header>
@@ -98,6 +159,7 @@ export function FontPickerCard({
             label={row.label}
             helper={row.helper}
             value={lightVars[row.name] ?? darkVars[row.name] ?? ''}
+            loadedFamilies={loadedFamilies}
             setVar={setVar}
             resetVar={resetVar}
           />
@@ -112,6 +174,7 @@ function FontRow({
   label,
   helper,
   value,
+  loadedFamilies,
   setVar,
   resetVar,
 }: {
@@ -119,6 +182,7 @@ function FontRow({
   label: string;
   helper: string;
   value: string;
+  loadedFamilies: Set<string>;
   setVar: (name: ShadcnVarName, value: string) => void;
   resetVar: (name: ShadcnVarName) => void;
 }) {
@@ -127,8 +191,24 @@ function FontRow({
   const [customMode, setCustomMode] = useState<boolean>(() =>
     Boolean(primary && !isCurated),
   );
+  const [open, setOpen] = useState(false);
 
   const displayName = primary ?? 'Default';
+
+  const handlePickCurated = (family: string, stack: string) => {
+    setVar(name, stack);
+    setOpen(false);
+  };
+
+  const handlePickGoogle = (family: string, category: FontCategory) => {
+    setVar(name, buildFontStack(family, category));
+    setOpen(false);
+  };
+
+  const handleCustom = () => {
+    setCustomMode(true);
+    setOpen(false);
+  };
 
   return (
     <div className="space-y-1.5">
@@ -172,11 +252,13 @@ function FontRow({
         </div>
       ) : (
         <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
               <Button
                 type="button"
                 variant="outline"
+                role="combobox"
+                aria-expanded={open}
                 className="h-9 flex-1 justify-between"
               >
                 <span
@@ -187,39 +269,88 @@ function FontRow({
                 </span>
                 <ChevronDown className="size-3.5 opacity-60" />
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="max-h-80 w-64 overflow-auto">
-              {(
-                ['sans-serif', 'serif', 'display', 'monospace'] as const
-              ).map((category) => (
-                <div key={category}>
-                  <DropdownMenuLabel className="text-muted-foreground text-xs uppercase tracking-wide">
-                    {categoryLabel(category)}
-                  </DropdownMenuLabel>
-                  {CURATED_GOOGLE_FONTS_BY_CATEGORY[category].map((font) => (
-                    <DropdownMenuItem
-                      key={font.family}
-                      onSelect={() => setVar(name, font.stack)}
-                    >
-                      <span
-                        className={cn(
-                          'truncate',
-                          primary === font.family && 'font-medium',
-                        )}
-                        style={{ fontFamily: font.stack }}
+            </PopoverTrigger>
+            <PopoverContent
+              align="start"
+              className="w-80 p-0"
+              // Match the trigger's width when reasonable; cap at 320px
+              // so very wide cards don't get a stretched popover.
+            >
+              <Command>
+                <CommandInput placeholder="Search fonts…" />
+                <CommandList className="max-h-[24rem]">
+                  <CommandEmpty>No fonts.</CommandEmpty>
+                  <CommandGroup heading="Featured">
+                    {CURATED_GOOGLE_FONTS.map((font) => (
+                      <CommandItem
+                        key={`featured-${font.family}`}
+                        value={font.family}
+                        onSelect={() =>
+                          handlePickCurated(font.family, font.stack)
+                        }
                       >
-                        {font.label}
-                      </span>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                </div>
-              ))}
-              <DropdownMenuItem onSelect={() => setCustomMode(true)}>
-                <span className="italic">Custom…</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                        <span
+                          className={cn(
+                            'truncate',
+                            primary === font.family && 'font-medium',
+                          )}
+                          style={
+                            loadedFamilies.has(font.family)
+                              ? { fontFamily: font.stack }
+                              : undefined
+                          }
+                        >
+                          {font.label}
+                        </span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                  {CATEGORY_HEADINGS.map(({ category, heading }) => {
+                    const fonts = ALL_BY_CATEGORY[category];
+                    if (fonts.length === 0) return null;
+                    return (
+                      <CommandGroup key={category} heading={heading}>
+                        {fonts.map((font) => (
+                          <CommandItem
+                            key={`${category}-${font.family}`}
+                            value={font.family}
+                            onSelect={() =>
+                              handlePickGoogle(font.family, font.category)
+                            }
+                          >
+                            <span
+                              className={cn(
+                                'truncate',
+                                primary === font.family && 'font-medium',
+                              )}
+                              style={
+                                loadedFamilies.has(font.family)
+                                  ? {
+                                      fontFamily: buildFontStack(
+                                        font.family,
+                                        font.category,
+                                      ),
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {font.family}
+                            </span>
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    );
+                  })}
+                  <CommandSeparator />
+                  <CommandGroup>
+                    <CommandItem value="__custom__" onSelect={handleCustom}>
+                      <span className="italic">Custom…</span>
+                    </CommandItem>
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
           <Button
             type="button"
             variant="ghost"
@@ -235,19 +366,6 @@ function FontRow({
       )}
     </div>
   );
-}
-
-function categoryLabel(category: 'sans-serif' | 'serif' | 'display' | 'monospace') {
-  switch (category) {
-    case 'sans-serif':
-      return 'Sans-serif';
-    case 'serif':
-      return 'Serif';
-    case 'display':
-      return 'Display';
-    case 'monospace':
-      return 'Monospace';
-  }
 }
 
 /**

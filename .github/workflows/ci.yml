@@ -74,6 +74,16 @@ jobs:
           DEV_STUB_VERCEL: "true"
         run: pnpm modules:check-vercel-json
 
+      - name: Check google-fonts.ts drift
+        # Fails if `packages/tenant/src/google-fonts.ts` was hand-edited
+        # or the formatter changed without re-running `pnpm fonts:refresh`.
+        # Also fails if a `CURATED_GOOGLE_FONTS` family is no longer
+        # present in the snapshot (e.g., a Google rename). Offline by
+        # design — does NOT re-fetch from Google, so it doesn't churn
+        # every time Google adds a new family. Tenant package has no env
+        # validators in its import chain, so no placeholder env needed.
+        run: pnpm tenant:check-fonts-drift
+
       - name: Build
         # Next's "collect page data" phase in the ui-smoke build imports the
         # oRPC handler, which transitively imports @modules-fm/env's Zod
