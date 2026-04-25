@@ -6,6 +6,11 @@ import { ORPCError } from '@modules-fm/orpc';
 import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
 import type { ThemeUpdateInput } from '@modules-fm/tenant/theme';
 
+import type {
+  BuilderBlock,
+  PageMeta,
+} from '../../pages/[pageId]/_components/builder-types';
+
 /**
  * Server action for the theme editor. Thin wrapper around
  * `tenants.updateTheme` — the oRPC procedure owns validation
@@ -49,6 +54,60 @@ export async function commitTheme(
         defaultMode: result.theme.defaultMode,
       },
     };
+  } catch (err) {
+    if (err instanceof ORPCError) {
+      return { ok: false, error: err.message };
+    }
+    if (err instanceof Error) {
+      return { ok: false, error: err.message };
+    }
+    return { ok: false, error: 'Unknown error' };
+  }
+}
+
+export type LoadPagePreviewResult =
+  | { ok: true; page: PageMeta; blocks: BuilderBlock[] }
+  | { ok: false; error: string };
+
+/**
+ * Server action used by `<InlineSitePreviewPanel>` when the artist
+ * picks a non-default page in the preview's page picker. Resolves
+ * the user's primary tenant, scopes the oRPC caller, and fetches
+ * `(page, blocks)` in parallel. Going through a server action keeps
+ * `x-tenant-id` plumbing entirely server-side — the browser oRPC
+ * client at `apps/web/app/orpc.ts` doesn't carry tenant headers.
+ */
+export async function loadPagePreview(
+  pageId: string,
+): Promise<LoadPagePreviewResult> {
+  const caller = await callerForTenant();
+  try {
+    const [page, blocks] = await Promise.all([
+      caller.pages.getById({ pageId }),
+      caller.pageBlocks.listForPage({ pageId }),
+    ]);
+    const meta: PageMeta = {
+      id: page.id,
+      slug: page.slug,
+      title: page.title,
+      status: page.status,
+      publishedAt: page.publishedAt
+        ? page.publishedAt.toISOString()
+        : null,
+      updatedAt: page.updatedAt.toISOString(),
+    };
+    const sortedBlocks: BuilderBlock[] = blocks
+      .map((b) => ({
+        id: b.id,
+        pageId: b.pageId,
+        moduleSlug: b.moduleSlug,
+        blockSlug: b.blockSlug,
+        moduleVersion: b.moduleVersion,
+        position: b.position,
+        config: b.config as Record<string, unknown>,
+      }))
+      .sort((a, b) => a.position - b.position);
+    return { ok: true, page: meta, blocks: sortedBlocks };
   } catch (err) {
     if (err instanceof ORPCError) {
       return { ok: false, error: err.message };
