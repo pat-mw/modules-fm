@@ -136,8 +136,34 @@ before close-out.
 
 ## For the next session
 
-- If user wants the categories auto-derivation: do it as
-  `update_14` (small surface, ~40 lines).
-- Branch is `theme-editor/update-13-editor-layout`, base
-  `theme-editor/update-12-inline-preview` (PR #44). Don't close
-  out parent PRs — same preservation rule as previous slices.
+User decided in this session to keep the hardcoded `CATEGORIES`
+list — auto-derive isn't worth the complexity for a stable
+shadcn surface, and `parseThemePreset` already warns on unknown
+keys from tweakcn paste so surprise vars don't go silent.
+
+Three follow-up slices planned (full plan in
+[handoff_next_session.md](./handoff_next_session.md)):
+
+- **update_14 — font picker rebuild.** Replace the
+  `DropdownMenu` over 36 curated families with a `cmdk`-based
+  `Command` combobox sourcing the full Google Fonts catalogue
+  (static metadata snapshot at
+  `packages/tenant/src/google-fonts.ts`, ~150KB gzipped).
+  Searchable; curated 36 stay as a "Featured" group at the top.
+  Custom… stays as the explicit free-text row.
+- **update_15 — shadow controls.** New `ShadowControlsCard` in
+  the **Other** tab — sliders for `shadow-x/y/blur/spread/opacity`
+  plus `ColorSwatchPicker` for `shadow-color`. Auto-compute the
+  8-step scale (`shadow-2xs` → `shadow-2xl`) from the
+  components. Wire `globals.css @theme inline` so shadcn
+  primitives consume the overrides.
+- **update_16 — spacing + tracking + secondary fonts.**
+  `--spacing` slider, tracking (single base or 6-step scale),
+  and extend the font picker to Sans / Display / Serif / Mono.
+
+Recommended order: 14 → 15 → 16. 14 is small and self-contained;
+15 has the most visible impact; 16 is mechanical once 14 lands.
+
+Branch is `theme-editor/update-13-editor-layout`, base
+`theme-editor/update-12-inline-preview` (PR #44). Don't close
+out parent PRs — same preservation rule as previous slices.
