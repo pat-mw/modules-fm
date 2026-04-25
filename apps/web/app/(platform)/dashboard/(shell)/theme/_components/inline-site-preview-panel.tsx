@@ -160,7 +160,7 @@ export function InlineSitePreviewPanel({
     pages.find((p) => p.id === activePageId)?.title ?? '…';
 
   return (
-    <div className="space-y-2">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Label className="text-muted-foreground text-xs">Page</Label>
@@ -215,11 +215,11 @@ export function InlineSitePreviewPanel({
       <div
         data-theme-preview=""
         className={cn(
-          'bg-background text-foreground overflow-hidden rounded-lg border',
+          'bg-background text-foreground flex min-h-0 flex-1 overflow-hidden rounded-lg border',
           mode === 'dark' && 'dark',
         )}
       >
-        <div className="h-[48rem] overflow-y-auto">
+        <div className="min-h-0 w-full flex-1 overflow-y-auto">
           {error ? (
             <PreviewMessage>
               <span className="text-destructive">{error}</span>
