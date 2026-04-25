@@ -45,17 +45,26 @@ export default async function DashboardShellLayout({
     moduleCount = modules.length;
   }
 
-  // Shell scroll model: the outer flex container is `h-screen
-  // overflow-hidden`, so the document never scrolls past one
-  // viewport. The sidebar (already `h-screen` internally with its
-  // own `overflow-y-auto` nav scroll) stays pinned; the main pane
-  // is `overflow-y-auto` so child pages — including tall ones like
-  // /dashboard/theme — scroll INSIDE the content area while the
-  // sidebar remains in view. `lg:sticky` patterns inside child
-  // routes (e.g. the theme editor's preview card) keep working
-  // because they stick to the new scroll container the same way.
+  // Shell scroll model — bulletproof variant. The flex+h-screen
+  // approach (update_09) proved fragile: in real use the document
+  // could still scroll past the sidebar on tall pages.
+  //
+  // The fix: pin the sidebar with `fixed` positioning. The sidebar
+  // is rendered with `fixed left-0 top-0 h-dvh` so it stays glued
+  // to the viewport regardless of any ancestor's overflow rules
+  // (and `dvh` accounts for mobile browser chrome on iOS).
+  //
+  // The `<main>` pane is offset by the sidebar's width (`pl-60`)
+  // and clamped to `h-dvh overflow-y-auto`, so child pages —
+  // including tall ones like /dashboard/theme — scroll INSIDE
+  // the content area while the sidebar remains pinned.
+  //
+  // `lg:sticky` patterns inside child routes (e.g. the theme
+  // editor's preview card) keep working because they stick to
+  // `<main>`'s scroll container the same way they would stick
+  // to the document.
   return (
-    <div className="bg-background flex h-screen overflow-hidden">
+    <div className="bg-background">
       <Sidebar
         tenant={
           first
@@ -70,7 +79,7 @@ export default async function DashboardShellLayout({
         isPlatformAdmin={whoami?.isPlatformAdmin ?? false}
         moduleCount={moduleCount}
       />
-      <main className="flex-1 overflow-x-hidden overflow-y-auto">
+      <main className="h-dvh overflow-x-hidden overflow-y-auto pl-60">
         {children}
       </main>
     </div>

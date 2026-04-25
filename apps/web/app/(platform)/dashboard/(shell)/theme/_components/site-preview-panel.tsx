@@ -41,6 +41,7 @@ import {
 import { Label } from '@modules-fm/ui/components/label';
 
 import {
+  SHADCN_DEFAULTS,
   serializeThemeToCss,
   type SerializableTheme,
 } from '@modules-fm/tenant/theme';
@@ -82,17 +83,37 @@ export function SitePreviewPanel({
     return `${tenantOrigin}${path}?theme-preview=1`;
   }, [tenantOrigin, activeSlug]);
 
-  // Compute the preview CSS. Dark-as-root mode so the bridge
-  // doesn't have to evaluate `prefers-color-scheme`; the mode
-  // toggle owns display.
-  const css = useMemo(
-    () =>
-      serializeThemeToCss(theme, {
+  // Compute the preview CSS for the active mode.
+  //
+  // Build a COMPLETE override by layering shadcn defaults UNDER
+  // the user's edits. Without the defaults, vars the artist
+  // hasn't customised fall through to the server-rendered
+  // `@media (prefers-color-scheme: dark)` block — which means
+  // the iframe shows whatever mode the visitor's OS prefers for
+  // those vars, regardless of which mode the editor is in.
+  // With defaults inlined, the override's `:root { ... }` is
+  // authoritative for every shadcn variable in the active mode,
+  // and since it's appended LAST in the cascade (the bridge adds
+  // a fresh `<style>` tag in `document.head`), it wins over the
+  // server's own `:root` + `@media` blocks.
+  //
+  // `dark-as-root` / `light-only` keep the override unwrapped so
+  // the bridge controls light vs dark via the `.dark` class on
+  // the iframe's `<html>` (set by the same bridge), independent
+  // of OS preference.
+  const css = useMemo(() => {
+    const fullVars = {
+      ...SHADCN_DEFAULTS[mode],
+      ...((theme?.vars?.[mode] ?? {}) as Record<string, string>),
+    };
+    return serializeThemeToCss(
+      { vars: { [mode]: fullVars } },
+      {
         scope: ':root',
         mode: mode === 'dark' ? 'dark-as-root' : 'light-only',
-      }),
-    [theme, mode],
-  );
+      },
+    );
+  }, [theme, mode]);
 
   // ---------------------------------------------------------------
   // Live-preview bug fix (update_11):
@@ -121,16 +142,42 @@ export function SitePreviewPanel({
     tenantOriginRef.current = tenantOrigin;
   }, [css, mode, tenantOrigin]);
 
+  // Optional debug logging — toggle via `?theme-preview-debug=1`
+  // in the dashboard URL (then look at the dashboard's own console,
+  // not the iframe's). Read ONCE at mount via a ref so the
+  // function identity stays stable; otherwise the message listener
+  // re-attaches on every render and the bug we're trying to fix
+  // recurs.
+  const debugRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    debugRef.current =
+      new URLSearchParams(window.location.search).get(
+        'theme-preview-debug',
+      ) === '1';
+  }, []);
+  const log = useCallback((...args: unknown[]) => {
+    if (debugRef.current) console.debug('[site-preview-panel]', ...args);
+  }, []);
+
   // Stable across renders — closes only over refs.
   const pushSnapshot = useCallback(
     (target: Window | null = iframeRef.current?.contentWindow ?? null) => {
-      if (!target) return;
+      if (!target) {
+        log('push skipped: no target');
+        return;
+      }
+      log('push', {
+        cssLen: cssRef.current.length,
+        mode: modeRef.current,
+        targetOrigin: new URL(tenantOriginRef.current).origin,
+      });
       target.postMessage(
         { type: MESSAGE_TYPE, css: cssRef.current, mode: modeRef.current },
         new URL(tenantOriginRef.current).origin,
       );
     },
-    [],
+    [log],
   );
 
   // Listen for the bridge's ready signal. Bound ONCE per
@@ -142,12 +189,13 @@ export function SitePreviewPanel({
       if (event.origin !== expected) return;
       const data = event.data as { type?: string } | null;
       if (!data || data.type !== READY_TYPE) return;
+      log('ready received', { from: event.origin });
       setBridgeReady(true);
       pushSnapshot(event.source as Window | null);
     };
     window.addEventListener('message', handler);
     return () => window.removeEventListener('message', handler);
-  }, [tenantOrigin, pushSnapshot]);
+  }, [tenantOrigin, pushSnapshot, log]);
 
   // Reset ready state when the iframe navigates (page change).
   // The new document mounts a fresh bridge, which will post
@@ -230,6 +278,17 @@ export function SitePreviewPanel({
           sandbox="allow-same-origin allow-scripts"
           title={`Preview: ${currentPageTitle}`}
           className="h-[48rem] w-full bg-white"
+          // Push a snapshot the moment the iframe document loads,
+          // regardless of whether the ready handshake has come
+          // through yet. Belt-and-braces: the bridge ALSO retries
+          // its ready post a few times, but if both sides race we
+          // still want the iframe to receive the override quickly
+          // so the artist doesn't see a flash of OS-preference
+          // mode after a refresh / page nav.
+          onLoad={() => {
+            log('iframe onLoad — push');
+            pushSnapshot();
+          }}
         />
       </div>
     </div>
