@@ -10,22 +10,38 @@ import type { ThemeUpdateInput } from '@modules-fm/tenant/theme';
  * Server action for the theme editor. Thin wrapper around
  * `tenants.updateTheme` — the oRPC procedure owns validation
  * (Zod), cache busting (`bustTenantCaches`), and the DB write;
- * the action just translates the Result shape the client UI
- * expects and revalidates the editor page.
+ * the action translates the Result shape the client UI expects
+ * and revalidates the editor page.
+ *
+ * Returns the persisted theme on success so the caller can sync
+ * its local-first draft (`themeDraftCollection`) to the
+ * server-canonical state in one round-trip.
  */
 
-export type UpdateThemeResult =
-  | { ok: true }
+export type CommitThemeResult =
+  | { ok: true; theme: { vars: { light: Record<string, string>; dark: Record<string, string> } } }
   | { ok: false; error: string };
 
-export async function updateTheme(
+export async function commitTheme(
   input: ThemeUpdateInput,
-): Promise<UpdateThemeResult> {
+): Promise<CommitThemeResult> {
   const caller = await callerForTenant();
   try {
-    await caller.tenants.updateTheme(input);
+    const result = await caller.tenants.updateTheme(input);
     revalidatePath('/dashboard/theme');
-    return { ok: true };
+    // The oRPC procedure returns `{ theme: { vars: { light?, dark? } } }`.
+    // Coerce the optional schemes into present-but-possibly-empty maps
+    // so the client can blanket-replace its `synced` snapshot without
+    // worrying about undefined branches.
+    return {
+      ok: true,
+      theme: {
+        vars: {
+          light: result.theme.vars.light ?? {},
+          dark: result.theme.vars.dark ?? {},
+        },
+      },
+    };
   } catch (err) {
     if (err instanceof ORPCError) {
       return { ok: false, error: err.message };

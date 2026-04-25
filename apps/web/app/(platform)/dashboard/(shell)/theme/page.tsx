@@ -73,11 +73,12 @@ export default async function DashboardTheme() {
         <h1 className="text-3xl font-semibold tracking-tight">Theme</h1>
         <p className="text-muted-foreground text-sm">
           Override any shadcn variable. Unspecified keys inherit the defaults.
-          Changes save automatically 500ms after you blur a field.
+          Edits stay on this device until you click Save.
         </p>
       </header>
 
       <ThemeEditor
+        tenantId={first.tenant.id}
         initialTheme={initialTheme}
         pages={pages}
         tenantOrigin={tenantOrigin}
