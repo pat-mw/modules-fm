@@ -25,6 +25,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { ResolvedTenant } from '@modules-fm/orpc';
+import { cn } from '@modules-fm/ui/lib/utils';
 
 import { BlockListRenderer } from '../../../../../../../lib/block-rendering/block-list-renderer';
 import {
@@ -35,6 +36,7 @@ import type {
   BuilderBlock,
   PageMeta,
   PagePickerEntry,
+  ThemePreviewAssets,
 } from '../../_components/builder-types';
 import { PreviewTopBar } from './preview-top-bar';
 
@@ -44,12 +46,14 @@ export function PreviewCanvas({
   fallbackBlocks,
   pickerEntries,
   tenant,
+  themePreview,
 }: {
   pageId: string;
   fallbackPage: PageMeta;
   fallbackBlocks: BuilderBlock[];
   pickerEntries: PagePickerEntry[];
   tenant: ResolvedTenant;
+  themePreview: ThemePreviewAssets;
 }) {
   // Manual `useState + subscribeChanges` rather than `useLiveQuery` —
   // the latter wraps `useSyncExternalStore` unconditionally and the
@@ -94,7 +98,19 @@ export function PreviewCanvas({
   return (
     <>
       <PreviewTopBar pageId={pageId} title={title} pickerEntries={pickerEntries} />
-      <main className="bg-background flex-1 overflow-y-auto">
+      {themePreview.css ? (
+        <style dangerouslySetInnerHTML={{ __html: themePreview.css }} />
+      ) : null}
+      {themePreview.fontsHref ? (
+        <link rel="stylesheet" href={themePreview.fontsHref} />
+      ) : null}
+      <main
+        data-theme-preview=""
+        className={cn(
+          'bg-background text-foreground flex-1 overflow-y-auto',
+          themePreview.isDark && 'dark',
+        )}
+      >
         <BlockListRenderer
           blocks={blocks}
           tenant={tenant}
