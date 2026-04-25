@@ -344,6 +344,8 @@ sudo sh -c 'echo "127.0.0.1 www.artist1.test" >> /etc/hosts'
 Then in `/dashboard/domains`, enter `artist1.test` and go through the connect flow. Because `DEV_STUB_VERCEL=true`, the Vercel SDK calls short-circuit:
 
 - `addProjectDomain` → logged, fake DNS instructions shown
+- Apex inputs auto-pair `www.<apex>` as a 308 redirect — both rows land in DB and render in the UI as one paired card with a single combined DNS table (A `@` + CNAME `www`)
+- `getDomainConfig` → stubbed pending-state config seeded by `VERCEL_APEX_IP` (defaults to `216.150.1.1`) so the A record renders without a network round-trip
 - `verifyProjectDomain` → returns `{ verified: true }` immediately
 - The `custom_domains` row flips to `active`
 - `http://artist1.test:3000` now serves the demo tenant's site
