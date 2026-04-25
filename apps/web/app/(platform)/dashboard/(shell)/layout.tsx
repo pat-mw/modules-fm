@@ -63,8 +63,20 @@ export default async function DashboardShellLayout({
   // editor's preview card) keep working because they stick to
   // `<main>`'s scroll container the same way they would stick
   // to the document.
+  // Use `fixed inset-0` on the wrapper to remove the dashboard from
+  // document flow entirely. This is the only reliable way to prevent
+  // document scroll from accumulating: even with `h-dvh
+  // overflow-hidden` on a static-flow wrapper, Chrome can compute
+  // `documentElement.scrollHeight` as if descendants of an
+  // overflow-auto container contributed to it, which causes the
+  // window itself to scroll past the viewport on tall pages.
+  //
+  // With `fixed inset-0` the wrapper IS the viewport — nothing
+  // outside it exists in flow, so the document height equals one
+  // viewport, the window cannot scroll, and only the inner `<main>`
+  // (with its own `overflow-y-auto`) scrolls when content is tall.
   return (
-    <div className="bg-background">
+    <div className="bg-background fixed inset-0 overflow-hidden">
       <Sidebar
         tenant={
           first
@@ -79,7 +91,7 @@ export default async function DashboardShellLayout({
         isPlatformAdmin={whoami?.isPlatformAdmin ?? false}
         moduleCount={moduleCount}
       />
-      <main className="h-dvh overflow-x-hidden overflow-y-auto pl-60">
+      <main className="h-full overflow-x-hidden overflow-y-auto pl-60">
         {children}
       </main>
     </div>
