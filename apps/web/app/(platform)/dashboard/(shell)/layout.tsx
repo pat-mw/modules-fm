@@ -45,8 +45,17 @@ export default async function DashboardShellLayout({
     moduleCount = modules.length;
   }
 
+  // Shell scroll model: the outer flex container is `h-screen
+  // overflow-hidden`, so the document never scrolls past one
+  // viewport. The sidebar (already `h-screen` internally with its
+  // own `overflow-y-auto` nav scroll) stays pinned; the main pane
+  // is `overflow-y-auto` so child pages — including tall ones like
+  // /dashboard/theme — scroll INSIDE the content area while the
+  // sidebar remains in view. `lg:sticky` patterns inside child
+  // routes (e.g. the theme editor's preview card) keep working
+  // because they stick to the new scroll container the same way.
   return (
-    <div className="bg-background flex min-h-screen">
+    <div className="bg-background flex h-screen overflow-hidden">
       <Sidebar
         tenant={
           first
@@ -61,7 +70,9 @@ export default async function DashboardShellLayout({
         isPlatformAdmin={whoami?.isPlatformAdmin ?? false}
         moduleCount={moduleCount}
       />
-      <main className="flex-1 overflow-x-hidden">{children}</main>
+      <main className="flex-1 overflow-x-hidden overflow-y-auto">
+        {children}
+      </main>
     </div>
   );
 }
