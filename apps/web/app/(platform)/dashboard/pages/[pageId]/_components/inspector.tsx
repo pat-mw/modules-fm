@@ -29,7 +29,7 @@ export function Inspector() {
 
   if (!block) {
     return (
-      <aside className="border-border bg-card flex w-[360px] shrink-0 flex-col border-l">
+      <aside className="border-border bg-card flex h-full w-full shrink-0 flex-col md:w-[360px] md:border-l">
         <div className="border-border/60 flex h-[42px] shrink-0 items-center px-3">
           <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
             Inspector

@@ -39,10 +39,18 @@ export function Canvas({
   host,
   tenant,
   themePreview,
+  onConfigureBlock,
 }: {
   host: TenantHostInfo;
   tenant: ResolvedTenant;
   themePreview: ThemePreviewAssets;
+  /**
+   * Mobile-only: when provided, BlockCard renders an explicit
+   * "Edit" button in its toolbar that opens the inspector drawer
+   * for the selected block. Desktop leaves it undefined — the
+   * inspector pane is always visible there.
+   */
+  onConfigureBlock?: (blockId: string) => void;
 }) {
   const { state, reorderBlocks, selectBlock } = useBuilder();
 
@@ -121,6 +129,7 @@ export function Canvas({
                       isSelected={state.selectedBlockId === block.id}
                       isFirst={i === 0}
                       isLast={i === state.blocks.length - 1}
+                      onConfigure={onConfigureBlock}
                     />
                   ))}
                 </div>

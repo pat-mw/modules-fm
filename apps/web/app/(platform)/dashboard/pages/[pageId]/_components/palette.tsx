@@ -21,11 +21,23 @@ type Tab = 'blocks' | 'page';
  *     blocks. Faster than scrolling the canvas for dense pages;
  *     selection + reorder share reducer state with the canvas.
  */
-export function Palette({ palette }: { palette: PaletteEntry[] }) {
+export function Palette({
+  palette,
+  onBlockAdded,
+}: {
+  palette: PaletteEntry[];
+  /**
+   * Mobile-only: fires after a block is successfully added from the
+   * Blocks tab. The mobile shell uses this to close the palette
+   * drawer and open the inspector drawer so the user can immediately
+   * edit the new block. Desktop leaves it undefined.
+   */
+  onBlockAdded?: () => void;
+}) {
   const [tab, setTab] = useState<Tab>('blocks');
 
   return (
-    <aside className="border-border bg-card flex w-[280px] shrink-0 flex-col border-r">
+    <aside className="border-border bg-card flex h-full w-full shrink-0 flex-col md:w-[280px] md:border-r">
       <div className="border-border/60 flex h-[42px] shrink-0 border-b">
         <TabButton
           active={tab === 'blocks'}
@@ -37,7 +49,11 @@ export function Palette({ palette }: { palette: PaletteEntry[] }) {
           Page
         </TabButton>
       </div>
-      {tab === 'blocks' ? <BlocksTab palette={palette} /> : <PageOutline />}
+      {tab === 'blocks' ? (
+        <BlocksTab palette={palette} onBlockAdded={onBlockAdded} />
+      ) : (
+        <PageOutline />
+      )}
     </aside>
   );
 }
@@ -67,7 +83,13 @@ function TabButton({
   );
 }
 
-function BlocksTab({ palette }: { palette: PaletteEntry[] }) {
+function BlocksTab({
+  palette,
+  onBlockAdded,
+}: {
+  palette: PaletteEntry[];
+  onBlockAdded?: () => void;
+}) {
   const { state, setPaletteSearch, addBlock } = useBuilder();
   const [adding, startAdding] = useTransition();
   const [enabling, startEnabling] = useTransition();
@@ -102,6 +124,7 @@ function BlocksTab({ palette }: { palette: PaletteEntry[] }) {
         blockSlug,
         config: def.default as Record<string, unknown>,
       });
+      onBlockAdded?.();
     });
   };
 
