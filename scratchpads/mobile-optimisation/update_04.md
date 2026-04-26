@@ -145,17 +145,46 @@ Order to keep PRs reviewable:
 | 08 | Page builder mobile UX (largest scope) | `/dashboard/pages/[pageId]` — collapsible palette + inspector with default-closed on mobile, top bar reflow. The user's kickoff brief explicitly named this and the theme editor as the trickiest cases. |
 | 09 | Cross-cutting hygiene | Optional `overflow-x-auto` fallback on the inset wrapper as a safety net; responsive helper utilities; tenant-microsite headline scaling. |
 
-## Open questions for the user
+## User decisions (post-audit-review)
 
-1. **Slice ordering**: do you want to ship the easy wins first (auth + dashboard content) or attack the page-builder UX first since it's the largest gap?
-2. **Inset overflow safety net**: should the inset wrapper switch to `overflow-x-auto` to avoid silent clipping while the child pages are being fixed one by one?
-3. **Page-builder mobile pattern**: the theme editor uses a slide-over (slice 03). The page builder has *two* sidebars (Palette + Inspector) — should both collapse to slide-overs with two trigger buttons (`Add block`, `Inspect`)? Or stack vertically as collapsible drawers?
-4. **AdminNav fold**: convert to a hamburger menu, or wrap with `overflow-x-auto` and snap?
+The user reviewed the audit and answered the four open questions.
+These decisions are now ground rules for slice 05+:
+
+1. **Slice ordering — ship easy wins first.** Auth/marketing
+   top-align fixes lead, then dashboard content overflow fixes
+   (`/pages`, `/domains`), then the harder cases.
+2. **Inset overflow safety net — REJECTED.** "Pages that are too
+   wide should be fixed so they are mobile-ready." Don't add
+   `overflow-x-auto` as a safety net; fix wide children at the
+   source. Horizontal scroll on a dashboard is not an acceptable
+   compromise even temporarily.
+3. **Page builder mobile pattern — drawers, possibly a dedicated
+   component.** "I like the idea of drawers for this, drawers
+   are generally great for mobile (though not great for desktop)
+   — the page builder is likely the one page in all of this
+   that might deserve its own component (reusing whats possible)
+   for mobile so that the spaghetti code of tailwind doesnt get
+   in the way." So slice 08 (page builder) is allowed to fork a
+   mobile-specific component instead of fighting responsive
+   utilities on the existing one.
+4. **AdminNav fold — hamburger menu.** Convert the horizontal
+   top-bar nav to a `<DropdownMenu>` triggered by a hamburger
+   icon on mobile.
+
+## Confirmed slice plan
+
+| # | Slice | Pages | Pattern |
+|---|-------|-------|---------|
+| 05 | Auth + marketing top-align | `/`, `/login`, `/signup`, `/welcome`, `/reset-password`, `/reset-password/confirm` | Top-align with safe top-margin; remove vertical centre on mobile, keep on `md:`+ if it reads well. |
+| 06 | Dashboard content overflow fixes | `/dashboard/pages`, `/dashboard/domains` | Real folding — no horizontal scroll. Pages list = card layout below `md:` (or responsive table). Domains = stack the Vercel Platforms block + DNS records vertically. |
+| 07 | Admin nav + rows | `/admin`, `/admin/modules`, `/admin/tenants` | `AdminNav` becomes hamburger `<DropdownMenu>` on mobile. Module/tenant rows fold vertically (`flex-col sm:flex-row`). |
+| 08 | Page builder mobile (largest scope, may fork a component) | `/dashboard/pages/[pageId]` | Drawers for palette + inspector on mobile. Allowed to introduce a dedicated mobile component file rather than ramming tailwind variants onto the existing three-pane builder. |
+| 09 | Cross-cutting hygiene (optional) | Tenant headline scaling, polish. | Responsive typography (`text-4xl md:text-5xl`), focus-ring cleanup. |
 
 ## State
 
-complete — audit captured, no code changes. Awaiting user review
-before slicing fixes.
+complete — audit captured + user decisions recorded. Slice 05
+starts next session.
 
 ## For the next session
 
@@ -163,16 +192,22 @@ Read `update_01.md` (workstream kickoff), `update_02.md` (shell
 shipped on PR #56), `update_03.md` (theme editor mobile slide-over
 on PR #57), this file (`update_04.md`).
 
-Slice 05+ are per-page fixes. The user wants to review the audit
-findings + approve a slice order before fixes start. Don't begin
-implementation until that conversation lands.
+Start with **slice 05 — auth + marketing top-align fixes**. Cut a
+new branch off this one:
+`mobile-optimisation/update-05-auth-marketing-mobile`. Open as a
+stacked PR off PR #58. Scope: stop centring the form vertically
+on mobile (use `md:items-center` so desktop keeps the centred
+look). Touch only the auth + marketing surfaces; do not bleed
+into other pages.
 
 Pre-flight: `supabase status`, `pnpm install --frozen-lockfile`,
 `pnpm typecheck` (expect 11/11), `pnpm dev`. The seeded user is
 `pat@modules.fm` / `Hello_123` (in `.env.local`); platform admin
-flag is on the seed.
+flag is on the seed. Symlink `.env.local` from the repo root if
+the worktree is fresh.
 
 Branch lineage: `mobile-optimisation/update-02-shadcn-sidebar` (PR
 #56) → `mobile-optimisation/update-03-theme-mobile-preview` (PR
-#57) → `mobile-optimisation/update-04-mobile-audit` (this branch,
-docs only). Next slices stack off this one.
+#57) → `mobile-optimisation/update-04-mobile-audit` (PR #58, this
+branch). Next: `mobile-optimisation/update-05-auth-marketing-mobile`,
+stacked off #58.
