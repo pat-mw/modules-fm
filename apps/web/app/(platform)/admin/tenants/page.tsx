@@ -34,7 +34,7 @@ export default async function AdminTenants() {
   const sorted = [...rows].sort((a, b) => a.slug.localeCompare(b.slug));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-8 py-10">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 md:px-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">Tenants</h1>
         <p className="text-muted-foreground text-sm">
@@ -57,9 +57,12 @@ export default async function AdminTenants() {
       ) : (
         <ul className="divide-border/60 border-border/60 bg-card divide-y rounded-lg border">
           {sorted.map((row) => (
-            <li key={row.id} className="flex items-start gap-4 p-4">
+            <li
+              key={row.id}
+              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:gap-4"
+            >
               <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-medium">{row.name}</h2>
                   <span className="text-muted-foreground font-mono text-xs">
                     {row.slug}
