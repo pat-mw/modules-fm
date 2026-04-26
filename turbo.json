@@ -40,6 +40,13 @@
     },
     "modules:check-vercel-json": {
       "cache": false
+    },
+
+    "fonts:refresh": {
+      "cache": false
+    },
+    "fonts:check-drift": {
+      "cache": false
     }
   }
 }

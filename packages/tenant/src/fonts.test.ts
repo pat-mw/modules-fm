@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildFontStack,
   CURATED_GOOGLE_FONTS,
   CURATED_GOOGLE_FONTS_BY_CATEGORY,
   extractFontFamilies,
@@ -111,6 +112,44 @@ describe('googleFontsHref', () => {
       'Onest',
     ]);
     expect(url?.match(/family=/g)?.length).toBe(5);
+  });
+});
+
+describe('buildFontStack', () => {
+  it('quotes the family name and emits sans-serif fallbacks', () => {
+    expect(buildFontStack('Onest', 'sans-serif')).toBe(
+      '"Onest", ui-sans-serif, system-ui, sans-serif',
+    );
+  });
+
+  it('emits serif fallbacks', () => {
+    expect(buildFontStack('Lora', 'serif')).toBe(
+      '"Lora", ui-serif, Georgia, serif',
+    );
+  });
+
+  it('emits monospace fallbacks', () => {
+    expect(buildFontStack('Fira Code', 'monospace')).toBe(
+      '"Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace',
+    );
+  });
+
+  it('emits cursive fallback for handwriting', () => {
+    expect(buildFontStack('Pacifico', 'handwriting')).toBe(
+      '"Pacifico", cursive',
+    );
+  });
+
+  it('falls back through system-ui for display', () => {
+    expect(buildFontStack('Bungee', 'display')).toBe(
+      '"Bungee", system-ui, sans-serif',
+    );
+  });
+
+  it('escapes embedded quotes in the family name', () => {
+    expect(buildFontStack('Weird "Font" Name', 'sans-serif')).toBe(
+      '"Weird \\"Font\\" Name", ui-sans-serif, system-ui, sans-serif',
+    );
   });
 });
 

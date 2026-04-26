@@ -22,7 +22,12 @@
 
 import type { SerializableTheme } from './theme';
 
-export type FontCategory = 'sans-serif' | 'serif' | 'monospace' | 'display';
+export type FontCategory =
+  | 'sans-serif'
+  | 'serif'
+  | 'monospace'
+  | 'display'
+  | 'handwriting';
 
 export type CuratedFont = {
   /** Google Fonts family name, exactly as the CDN expects it. */
@@ -92,6 +97,7 @@ export const CURATED_GOOGLE_FONTS_BY_CATEGORY: Record<
   serif: SERIF,
   display: DISPLAY,
   monospace: MONO,
+  handwriting: [],
 };
 
 const CURATED_FAMILY_SET = new Set(CURATED_GOOGLE_FONTS.map((f) => f.family));
@@ -102,6 +108,35 @@ export function isCuratedFamily(name: string): boolean {
 
 export function findCuratedByFamily(name: string): CuratedFont | undefined {
   return CURATED_GOOGLE_FONTS.find((f) => f.family === name);
+}
+
+/**
+ * Build a CSS `font-family` stack for a non-curated Google family.
+ * The stack mirrors the curated entries' shape — quoted family
+ * name first, then generic fallbacks appropriate to the category.
+ *
+ * `display` falls back to `sans-serif`-like generics by heuristic:
+ * Google's `display` is a taxonomy bucket containing both serif
+ * and sans display faces, so a perfect stack-mapping isn't
+ * possible without per-family inspection. Acceptable for v1
+ * because the CDN serves the actual face correctly; the fallback
+ * only matters if the font fails to load.
+ */
+export function buildFontStack(family: string, category: FontCategory): string {
+  const quoted = `"${family.replace(/"/g, '\\"')}"`;
+  switch (category) {
+    case 'serif':
+      return `${quoted}, ui-serif, Georgia, serif`;
+    case 'monospace':
+      return `${quoted}, ui-monospace, SFMono-Regular, Menlo, monospace`;
+    case 'handwriting':
+      return `${quoted}, cursive`;
+    case 'display':
+      return `${quoted}, system-ui, sans-serif`;
+    case 'sans-serif':
+    default:
+      return `${quoted}, ui-sans-serif, system-ui, sans-serif`;
+  }
 }
 
 /* ─── parsing ────────────────────────────────────────────────────── */

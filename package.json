@@ -15,6 +15,8 @@
     "modules:sync": "turbo modules:sync --filter=@modules-fm/modules",
     "modules:check-mount-paths": "turbo modules:check-mount-paths --filter=@modules-fm/modules",
     "modules:check-vercel-json": "turbo modules:check-vercel-json --filter=@modules-fm/modules",
+    "tenant:fonts-refresh": "turbo fonts:refresh --filter=@modules-fm/tenant",
+    "tenant:check-fonts-drift": "turbo fonts:check-drift --filter=@modules-fm/tenant",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
     "supabase:status": "supabase status"
