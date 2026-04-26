@@ -307,8 +307,8 @@ Visit these URLs and check each loads what you'd expect:
 
 | URL                                   | Should show                                     |
 |---------------------------------------|-------------------------------------------------|
-| `http://localhost:3000`               | The marketing / landing page                   |
-| `http://localhost:3000/login`         | Login form                                      |
+| `http://localhost:3000`               | The marketing / landing page (redirects to `/dashboard` if signed in) |
+| `http://localhost:3000/login`         | Login form (redirects to `/dashboard` if signed in) |
 | `http://localhost:3000/dashboard`     | Redirect to login (not authed)                 |
 | `http://demo.localhost:3000`          | The demo tenant's home page with the hero block|
 | `http://demo.localhost:3000/about`    | 404 (no "about" page yet — that's correct)     |
