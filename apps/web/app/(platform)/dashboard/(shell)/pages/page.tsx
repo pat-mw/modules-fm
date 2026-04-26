@@ -65,8 +65,8 @@ export default async function DashboardPagesList() {
     `${first.tenant.slug}.${clientEnv.NEXT_PUBLIC_ROOT_DOMAIN}`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-8 py-10">
-      <header className="flex items-start justify-between gap-6">
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 md:px-8">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="space-y-1">
           <p className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
             § Pages
@@ -96,73 +96,120 @@ export default async function DashboardPagesList() {
           </p>
         </div>
       ) : (
-        <div className="border-border/60 bg-card/40 overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="h-11 pl-4 text-[10px] tracking-[0.2em] uppercase">
-                  Title
-                </TableHead>
-                <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
-                  Slug
-                </TableHead>
-                <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
-                  Status
-                </TableHead>
-                <TableHead className="h-11 pr-4 text-[10px] tracking-[0.2em] uppercase">
-                  Last edited
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {sorted.map((row) => (
-                <TableRow key={row.id} className="group">
-                  <TableCell className="pl-4">
-                    <Link
-                      href={`/dashboard/pages/${row.id}`}
-                      className="flex items-center gap-3 py-1 font-medium"
-                    >
-                      <span className="bg-muted text-muted-foreground group-hover:text-foreground inline-flex size-7 items-center justify-center rounded-md">
-                        <FileText className="size-3.5" />
+        <>
+          {/*
+            Mobile (<md:): card list. The shadcn Table primitive wraps in
+            `overflow-x-auto`, which the workstream rejected as a safety net
+            (update_04 user decisions). Folding to a card stack lets the
+            tenant scan rows without horizontal scroll.
+          */}
+          <ul className="space-y-3 md:hidden">
+            {sorted.map((row) => (
+              <li key={row.id}>
+                <Link
+                  href={`/dashboard/pages/${row.id}`}
+                  className="border-border/60 bg-card/40 hover:bg-card/70 flex items-start gap-3 rounded-lg border p-4 transition-colors"
+                >
+                  <span className="bg-muted text-muted-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md">
+                    <FileText className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className="truncate font-medium">{row.title}</span>
+                    </div>
+                    <div className="text-muted-foreground flex items-baseline gap-2 font-mono text-xs">
+                      <span className="truncate">
+                        {row.slug === 'home' ? '/' : `/${row.slug}`}
                       </span>
-                      {row.title}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/dashboard/pages/${row.id}`}
-                      className="text-muted-foreground group-hover:text-foreground flex items-baseline gap-2 py-1 font-mono text-xs"
-                    >
-                      <span>{row.slug === 'home' ? '/' : `/${row.slug}`}</span>
                       {row.slug === 'home' ? (
                         <span className="text-muted-foreground/70 text-[10px] tracking-wider uppercase">
                           home
                         </span>
                       ) : null}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      href={`/dashboard/pages/${row.id}`}
-                      className="flex items-center gap-2 py-1"
-                    >
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
                       <PageStatusPill status={row.status} />
                       <DirtyPill pageId={row.id} />
-                    </Link>
-                  </TableCell>
-                  <TableCell className="pr-4">
-                    <Link
-                      href={`/dashboard/pages/${row.id}`}
-                      className="text-muted-foreground group-hover:text-foreground block py-1 text-sm"
-                    >
-                      {formatRelativeTime(row.updatedAt)}
-                    </Link>
-                  </TableCell>
+                      <span className="text-muted-foreground ml-auto text-xs">
+                        {formatRelativeTime(row.updatedAt)}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          <div className="border-border/60 bg-card/40 hidden overflow-hidden rounded-lg border md:block">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="h-11 pl-4 text-[10px] tracking-[0.2em] uppercase">
+                    Title
+                  </TableHead>
+                  <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
+                    Slug
+                  </TableHead>
+                  <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
+                    Status
+                  </TableHead>
+                  <TableHead className="h-11 pr-4 text-[10px] tracking-[0.2em] uppercase">
+                    Last edited
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {sorted.map((row) => (
+                  <TableRow key={row.id} className="group">
+                    <TableCell className="pl-4">
+                      <Link
+                        href={`/dashboard/pages/${row.id}`}
+                        className="flex items-center gap-3 py-1 font-medium"
+                      >
+                        <span className="bg-muted text-muted-foreground group-hover:text-foreground inline-flex size-7 items-center justify-center rounded-md">
+                          <FileText className="size-3.5" />
+                        </span>
+                        {row.title}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/dashboard/pages/${row.id}`}
+                        className="text-muted-foreground group-hover:text-foreground flex items-baseline gap-2 py-1 font-mono text-xs"
+                      >
+                        <span>
+                          {row.slug === 'home' ? '/' : `/${row.slug}`}
+                        </span>
+                        {row.slug === 'home' ? (
+                          <span className="text-muted-foreground/70 text-[10px] tracking-wider uppercase">
+                            home
+                          </span>
+                        ) : null}
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Link
+                        href={`/dashboard/pages/${row.id}`}
+                        className="flex items-center gap-2 py-1"
+                      >
+                        <PageStatusPill status={row.status} />
+                        <DirtyPill pageId={row.id} />
+                      </Link>
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <Link
+                        href={`/dashboard/pages/${row.id}`}
+                        className="text-muted-foreground group-hover:text-foreground block py-1 text-sm"
+                      >
+                        {formatRelativeTime(row.updatedAt)}
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </>
       )}
     </div>
   );

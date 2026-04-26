@@ -90,54 +90,101 @@ export const DNSTable = ({ records, className, ...props }: DNSTableProps) => {
   }
 
   return (
-    <div
-      className={cn(
-        'bg-background overflow-hidden rounded-lg border',
-        className,
-      )}
-    >
-      <Table {...props}>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-20">Type</TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Value</TableHead>
-            <TableHead className="w-20">TTL</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {records.map((record, index) => (
-            <TableRow key={`${record.type}-${record.name}-${index}`}>
-              <TableCell className="font-medium">
-                <div className="flex items-center gap-2">
-                  <span className="break-all">{record.type}</span>
-                  <DNSCopyButton text={record.type} />
-                </div>
-              </TableCell>
-              <TableCell className="font-mono text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="break-all">{record.name}</span>
-                  <DNSCopyButton text={record.name} />
-                </div>
-              </TableCell>
-              <TableCell className="truncate font-mono text-sm">
-                <div className="flex items-center gap-2">
-                  <span className="max-w-md truncate break-all">
-                    {record.value}
-                  </span>
-                  <DNSCopyButton text={record.value} />
-                </div>
-              </TableCell>
-              <TableCell className="font-mono text-sm">
-                <div className="flex items-center gap-2">
-                  {record.ttl || 'Auto'}
-                  <DNSCopyButton text={record.ttl || 'Auto'} />
-                </div>
-              </TableCell>
+    <>
+      {/*
+        Mobile (<md:): label/value card stack. The shadcn Table primitive's
+        intrinsic `whitespace-nowrap` cells force ~500px of horizontal width
+        for typical Vercel DNS values (`cname.vercel-dns.com.` etc.), which
+        used to spill the whole `/dashboard/domains` page past the inset.
+        Folding here keeps each record readable at 311px content width.
+      */}
+      <ul className={cn('space-y-3 md:hidden', className)}>
+        {records.map((record, index) => (
+          <li
+            key={`mobile-${record.type}-${record.name}-${index}`}
+            className="bg-background space-y-3 rounded-lg border p-3 text-sm"
+          >
+            <DNSRecordRow label="Type" value={record.type} />
+            <DNSRecordRow label="Name" value={record.name} />
+            <DNSRecordValueBlock value={record.value} />
+            <DNSRecordRow label="TTL" value={record.ttl || 'Auto'} />
+          </li>
+        ))}
+      </ul>
+
+      <div
+        className={cn(
+          'bg-background hidden overflow-hidden rounded-lg border md:block',
+          className,
+        )}
+      >
+        <Table {...props}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-20">Type</TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead>Value</TableHead>
+              <TableHead className="w-20">TTL</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+          </TableHeader>
+          <TableBody>
+            {records.map((record, index) => (
+              <TableRow key={`${record.type}-${record.name}-${index}`}>
+                <TableCell className="font-medium">
+                  <div className="flex items-center gap-2">
+                    <span className="break-all">{record.type}</span>
+                    <DNSCopyButton text={record.type} />
+                  </div>
+                </TableCell>
+                <TableCell className="font-mono text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="break-all">{record.name}</span>
+                    <DNSCopyButton text={record.name} />
+                  </div>
+                </TableCell>
+                <TableCell className="truncate font-mono text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="max-w-md truncate break-all">
+                      {record.value}
+                    </span>
+                    <DNSCopyButton text={record.value} />
+                  </div>
+                </TableCell>
+                <TableCell className="font-mono text-sm">
+                  <div className="flex items-center gap-2">
+                    {record.ttl || 'Auto'}
+                    <DNSCopyButton text={record.ttl || 'Auto'} />
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </>
   );
 };
+
+const DNSRecordRow = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-center justify-between gap-3">
+    <span className="text-muted-foreground text-xs tracking-wide uppercase">
+      {label}
+    </span>
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="truncate font-mono">{value}</span>
+      <DNSCopyButton text={value} />
+    </div>
+  </div>
+);
+
+const DNSRecordValueBlock = ({ value }: { value: string }) => (
+  <div className="space-y-1">
+    <span className="text-muted-foreground text-xs tracking-wide uppercase">
+      Value
+    </span>
+    <div className="flex items-start gap-2">
+      <span className="min-w-0 flex-1 font-mono break-all">{value}</span>
+      <DNSCopyButton text={value} />
+    </div>
+  </div>
+);
