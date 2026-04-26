@@ -101,6 +101,21 @@ When the artist enters an apex (`moodflow.ai`), `operations.addDomain` registers
 
 The `/dashboard/domains` list groups apex + `www.<apex>` rows into a **single paired card** with one combined `<DNSTable />` (A record + CNAME together) and one Remove action that tears down both rows. Subdomains and bare apexes without a www sibling render as solo cards. Grouping is render-time over the existing rows; no schema change.
 
+### Re-adding domains: resurrect & cross-tenant takeover
+
+`operations.addDomain` doesn't blindly reject every existing row — production showed that artists routinely remove a domain from the Vercel dashboard manually, leaving a stale row behind. The preflight is a four-case decision tree (the same logic runs for the auto-paired `www.<apex>` sibling):
+
+| Existing row                  | Behaviour                                                                |
+|-------------------------------|--------------------------------------------------------------------------|
+| none                          | fresh insert                                                             |
+| same tenant, any status       | **resurrect / refresh** — reuse row id, flip status to `pending`, refresh `vercelConfig` |
+| different tenant, `removed`   | **take over** — re-assign `tenantId` and resurrect the row               |
+| different tenant, non-removed | conflict — `DomainsAlreadyRegisteredError` (the only real conflict)      |
+
+Vercel's `addProjectDomain` is idempotent on same-project re-adds, so the same-tenant refresh path doesn't risk duplicating the Vercel-side record. The real client's `removeDomain` also swallows Vercel `404` so a row whose Vercel side was cleaned up manually still soft-deletes cleanly on our side; the two systems converge on the next add.
+
+**Error surfacing through Server Actions.** Next 15 strips `err.message` from thrown errors in production server actions and surfaces only a digest, which used to leave the form with an opaque "An error occurred in the Server Components render" instead of an actionable message. The `addDomain` server action now wraps the oRPC call in try/catch and returns a discriminated union — `{ ok: true, sibling } | { ok: false, error: string }` — so the message is part of the action's normal return value (Next's redaction can't touch it). The form reads `result.error` and renders it in the inline amber banner.
+
 ### Local development — no Vercel involvement
 
 Locally, the platform domain is `localhost` on port 3000. Subdomain-based tenant sites work via `*.localhost` which all modern browsers resolve to `127.0.0.1`. Custom-domain testing uses `/etc/hosts` entries (e.g. `127.0.0.1 artist1.test`).
@@ -742,6 +757,7 @@ This lets the full UI flow (enter domain → see instructions → verify → liv
 - **Tenant gate**: `tenant_members` table, roles `owner`/`editor`/`viewer`.
 - **Module gate**: `tenant_modules` enforced in `moduleProcedure` and in module route `layout.tsx`.
 - **Public access**: resolve tenant from Host header in `publicTenantProcedure`; never trust a client-supplied tenant ID.
+- **Public auth pages bounce logged-in users.** `/login`, `/signup`, `/reset-password`, and the `(platform)` marketing landing each `await redirectIfAuthed()` (from `@modules-fm/auth/server`) at the top of their RSC — visiting them while signed in lands on `/dashboard` rather than re-rendering the form. Symmetric with the `(platform)/dashboard/layout.tsx` gate that redirects unauthenticated users in the other direction.
 
 Auth cookies are set on `modules.fm` only (on `localhost` in dev). Tenant microsites are fully public and never read auth state.
 
