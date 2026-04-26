@@ -32,7 +32,7 @@
  */
 
 import { ChevronDown, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import {
@@ -59,6 +59,7 @@ import {
   extractFontFamilies,
   type FontCategory,
   findCuratedByFamily,
+  googleFontsHref,
   parseFontFamily,
 } from '@modules-fm/tenant/fonts';
 import { ALL_GOOGLE_FONTS } from '@modules-fm/tenant/google-fonts';
@@ -119,6 +120,31 @@ const ALL_BY_CATEGORY: Record<
   }
   return out;
 })();
+
+/**
+ * O(1) family → category lookup for the keyboard preview effect.
+ * Built once at module load; covers every Google family we know
+ * about. The curated list overrides this map's category for the
+ * stack-builder choice (curated.stack is hand-tuned per family),
+ * but the categorisation falls back here for any non-curated
+ * highlighted item.
+ */
+const ALL_BY_FAMILY = new Map<string, FontCategory>(
+  ALL_GOOGLE_FONTS.map((f) => [f.family, f.category]),
+);
+
+/**
+ * The DOM contract for both dashboard preview surfaces — the
+ * Components panel and the inline-site preview both render under
+ * a wrapper carrying this attribute. Keyboard-preview overrides
+ * are applied as inline styles on every match so they win over
+ * the panel's <style> block (inline-style specificity > id-less
+ * stylesheet rule).
+ */
+const PREVIEW_SCOPE_SELECTOR = '[data-theme-preview]';
+
+const KEYBOARD_PREVIEW_LINK_ID_PREFIX =
+  '__modules-fm-theme-fonts-keyboard-preview-';
 
 export function FontPickerCard({
   lightVars,
@@ -204,21 +230,89 @@ function FontRow({
   );
   const [open, setOpen] = useState(false);
 
+  // Currently highlighted family in the cmdk list. Drives the
+  // live keyboard preview — the right-pane preview surfaces
+  // re-render in this family without writing to the draft.
+  // Cleared on popover close, on commit, and when flipping to
+  // Custom… mode. The picker is mounted in cmdk's controlled
+  // mode (see <Command value=… /> below) — without that, cmdk's
+  // onValueChange is silent and this state never updates.
+  const [previewFamily, setPreviewFamily] = useState<string | null>(null);
+
+  // Apply / tear down the inline override + Google Fonts <link>
+  // for the highlighted family. Runs on every previewFamily flip.
+  // The cleanup walks the same selector so the override is
+  // removed regardless of which surfaces have mounted since.
+  useEffect(() => {
+    if (!previewFamily || previewFamily === '__custom__') return;
+
+    const curated = findCuratedByFamily(previewFamily);
+    const category: FontCategory | undefined =
+      curated?.category ?? ALL_BY_FAMILY.get(previewFamily);
+    if (!category) return; // unknown family — defensive, shouldn't hit
+
+    const stack = curated?.stack ?? buildFontStack(previewFamily, category);
+    const linkHref = googleFontsHref([previewFamily]);
+    const linkId = `${KEYBOARD_PREVIEW_LINK_ID_PREFIX}${name}`;
+
+    // Inject <link> if not already present for this family.
+    if (linkHref) {
+      const existing = document.getElementById(linkId) as HTMLLinkElement | null;
+      if (existing) {
+        if (existing.href !== linkHref) existing.href = linkHref;
+      } else {
+        const link = document.createElement('link');
+        link.id = linkId;
+        link.rel = 'stylesheet';
+        link.href = linkHref;
+        document.head.appendChild(link);
+      }
+    }
+
+    // Apply inline override to every preview surface — wins over
+    // the panel's <style> block thanks to inline-style specificity.
+    const wrappers = document.querySelectorAll<HTMLElement>(
+      PREVIEW_SCOPE_SELECTOR,
+    );
+    const cssVarName = `--${name}`;
+    wrappers.forEach((el) => el.style.setProperty(cssVarName, stack));
+
+    return () => {
+      // Tear down both the link and the inline override.
+      document.getElementById(linkId)?.remove();
+      document
+        .querySelectorAll<HTMLElement>(PREVIEW_SCOPE_SELECTOR)
+        .forEach((el) => el.style.removeProperty(cssVarName));
+    };
+  }, [previewFamily, name]);
+
   const displayName = primary ?? 'Default';
 
   const handlePickCurated = (family: string, stack: string) => {
+    // Clear the inline override BEFORE writing the new stack so
+    // the new cascade value isn't masked by leftover inline styles.
+    setPreviewFamily(null);
     setVar(name, stack);
     setOpen(false);
   };
 
   const handlePickGoogle = (family: string, category: FontCategory) => {
+    setPreviewFamily(null);
     setVar(name, buildFontStack(family, category));
     setOpen(false);
   };
 
   const handleCustom = () => {
+    setPreviewFamily(null);
     setCustomMode(true);
     setOpen(false);
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    // Closing reverts the preview — both Escape and outside-click
+    // route through this handler.
+    if (!next) setPreviewFamily(null);
   };
 
   return (
@@ -263,7 +357,7 @@ function FontRow({
         </div>
       ) : (
         <div className="flex items-center gap-2">
-          <Popover open={open} onOpenChange={setOpen}>
+          <Popover open={open} onOpenChange={handleOpenChange}>
             <PopoverTrigger asChild>
               <Button
                 type="button"
@@ -287,7 +381,17 @@ function FontRow({
               // Match the trigger's width when reasonable; cap at 320px
               // so very wide cards don't get a stretched popover.
             >
-              <Command>
+              <Command
+                // Controlled mode is required for cmdk to fire
+                // onValueChange — when no `value` prop is set, the
+                // callback is a no-op (cmdk source returns early
+                // without invoking it). Seeding from `primary`
+                // keeps the saved family highlighted on open
+                // instead of forcing an auto-highlight to "Inter"
+                // and a corresponding preview-flicker.
+                value={previewFamily ?? primary ?? ''}
+                onValueChange={(v) => setPreviewFamily(v || null)}
+              >
                 <CommandInput placeholder="Search fonts…" />
                 <CommandList className="max-h-[24rem]">
                   <CommandEmpty>No fonts.</CommandEmpty>
