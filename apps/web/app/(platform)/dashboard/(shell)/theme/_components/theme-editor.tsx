@@ -213,7 +213,7 @@ export function ThemeEditor({
   );
 
   const setVar = useCallback(
-    (name: ShadcnVarName, value: string) => {
+    (name: AcceptedVarName, value: string) => {
       const trimmed = value.trim();
       mutateDraft((draft) => {
         draft.vars ??= {};
@@ -225,7 +225,9 @@ export function ThemeEditor({
             draft.vars![key]![name] = trimmed;
           }
         };
-        if (MODE_SHARED_VAR_SET.has(name)) {
+        // MODE_SHARED_VAR_SET is typed to ShadcnVarName but at
+        // runtime accepts any string — narrow check stays correct.
+        if (MODE_SHARED_VAR_SET.has(name as ShadcnVarName)) {
           apply('light');
           apply('dark');
         } else {
@@ -237,14 +239,14 @@ export function ThemeEditor({
   );
 
   const resetVar = useCallback(
-    (name: ShadcnVarName) => {
+    (name: AcceptedVarName) => {
       mutateDraft((draft) => {
         draft.vars ??= {};
         const clear = (key: 'light' | 'dark') => {
           draft.vars![key] ??= {};
           delete draft.vars![key]![name];
         };
-        if (MODE_SHARED_VAR_SET.has(name)) {
+        if (MODE_SHARED_VAR_SET.has(name as ShadcnVarName)) {
           clear('light');
           clear('dark');
         } else {

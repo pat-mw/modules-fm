@@ -661,20 +661,6 @@ describe('drift — accepted extras vs CSS-declared tokens', () => {
     'tracking-wider',
     'tracking-widest',
     'spacing',
-    'shadow-x',
-    'shadow-y',
-    'shadow-blur',
-    'shadow-spread',
-    'shadow-opacity',
-    'shadow-color',
-    'shadow-2xs',
-    'shadow-xs',
-    'shadow-sm',
-    'shadow',
-    'shadow-md',
-    'shadow-lg',
-    'shadow-xl',
-    'shadow-2xl',
   ].sort();
 
   it('storage-only extras match the documented gap', () => {
