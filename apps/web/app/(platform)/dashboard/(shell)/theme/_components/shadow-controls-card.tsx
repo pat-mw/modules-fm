@@ -83,16 +83,6 @@ function parseUnitless(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-const SCALE_STEPS = [
-  { name: '2xs', cssVar: '--shadow-2xs' },
-  { name: 'xs', cssVar: '--shadow-xs' },
-  { name: 'sm', cssVar: '--shadow-sm' },
-  { name: 'md', cssVar: '--shadow-md' },
-  { name: 'lg', cssVar: '--shadow-lg' },
-  { name: 'xl', cssVar: '--shadow-xl' },
-  { name: '2xl', cssVar: '--shadow-2xl' },
-] as const;
-
 export function ShadowControlsCard({
   lightVars,
   setVar,
@@ -256,13 +246,12 @@ export function ShadowControlsCard({
         />
       </div>
 
-      <ShadowScalePreview />
-
       <p className="text-muted-foreground text-[11px]">
         Shared across light + dark modes. The 8-step Tailwind scale
         (<code className="font-mono">shadow-2xs</code>…
         <code className="font-mono">shadow-2xl</code>) derives from
-        these components automatically.
+        these components automatically; see the Components preview
+        for a live ramp.
       </p>
     </section>
   );
@@ -307,32 +296,3 @@ function ShadowSlider({
   );
 }
 
-/**
- * Live preview of the 8-step shadow scale. Each box reads its
- * own `--shadow-*` from the cascade; because globals.css
- * defines the scale as calc() templates over the components,
- * any slider tick re-renders all 8 boxes without explicit
- * coupling between this component and the slider state.
- */
-function ShadowScalePreview() {
-  return (
-    <div className="bg-muted/40 rounded-md border p-3">
-      <div className="grid grid-cols-7 gap-3">
-        {SCALE_STEPS.map((step) => (
-          <div
-            key={step.name}
-            className="flex flex-col items-center gap-1.5"
-          >
-            <div
-              className="bg-card size-9 rounded-md"
-              style={{ boxShadow: `var(${step.cssVar})` }}
-            />
-            <span className="text-muted-foreground font-mono text-[10px]">
-              {step.name}
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
