@@ -34,10 +34,16 @@ Three non-negotiable consequences:
   path.** The resolved theme serialises to a `<style>` tag
   inside the tenant layout at
   [`apps/web/app/s/[host]/layout.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/s/%5Bhost%5D/layout.tsx).
-- **Dashboard chrome is NOT themed.** The platform dashboard
-  (`/dashboard/...`) keeps the shadcn defaults; injection only
-  happens on tenant routes (`/s/<host>/...`). A rogue theme that
-  sets `--background` to black must not affect `/dashboard`.
+- **Dashboard chrome is NOT themed; dashboard *previews* are.**
+  Sidebar, headers, and dashboard pages keep the shadcn
+  defaults — a rogue theme that sets `--background` to black
+  must not affect `/dashboard`. But three preview surfaces
+  inside the dashboard *do* render with the tenant theme
+  applied under a scoped `[data-theme-preview]` wrapper: the
+  theme editor's live preview, the page builder's block canvas,
+  and the standalone page preview at `/dashboard/pages/[id]/preview`.
+  See [§5 Inline preview architecture](#5-inline-preview-architecture)
+  and [§6 Theme on dashboard previews](#6-theme-on-dashboard-previews).
 
 ---
 
@@ -147,23 +153,35 @@ emits the empty string — no `<style>` tag at all.
 
 ### Fonts
 
-`--font-sans` and `--font-display` are shared across modes
-(per-mode fonts aren't a real-world need). The tenant layout
-emits a consolidated Google Fonts CDN link:
+Four font slots ship: `--font-sans` (body), `--font-display`
+(headings), `--font-serif` (prose / editorial), `--font-mono`
+(code, prices, anything tabular). All four are shared across
+light + dark modes (per-mode fonts aren't a real-world need).
+The tenant layout emits a consolidated Google Fonts CDN link
+that bundles every family the theme references — capped at 5
+families to keep the request fast:
 
 ```html
 <link
   rel="stylesheet"
-  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:wght@400;500;600;700&display=swap"
+  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
 />
 ```
 
 `next/font/google` isn't usable — it requires family names as
-build-time literals. The artist can pick any Google Fonts
-family at runtime (curated dropdown + free-text fallback), so
-the CDN is the pragmatic choice. A future slice can pre-bundle
-the curated list via `next/font` for optimisation; free-text
-families keep the CDN path.
+build-time literals. The picker offers the **full Google Fonts
+catalogue** (~1900 families, snapshot bundled at
+[`packages/tenant/src/google-fonts.ts`](https://github.com/pat-mw/modules-fm/blob/main/packages/tenant/src/google-fonts.ts))
+plus a Custom row for brand fonts that aren't on Google. The
+runtime CDN handles the resulting open set; a future slice can
+pre-bundle the curated leads via `next/font` for optimisation.
+
+The body, heading, and ancillary CSS rules in
+[`packages/ui/src/styles/globals.css`](https://github.com/pat-mw/modules-fm/blob/main/packages/ui/src/styles/globals.css)
+re-resolve `var(--font-sans)` / `var(--font-display)` /
+`var(--tracking-normal)` at the consuming element's own scope,
+so an override applied to a `[data-theme-preview]` wrapper
+inherits cleanly into nested headings and paragraph text.
 
 ---
 
@@ -205,17 +223,50 @@ Stacked, top to bottom:
      "Border" / "Input" / "Ring"; Sidebar rows show
      "Primary foreground" etc.); hover title surfaces the raw
      `--<name>` for inspection.
-   - **Typography** — `<FontPickerCard>`. Curated Google
-     Fonts grouped by category with a free-form custom
-     fallback. Writes to both `vars.light` and `vars.dark`
-     (fonts are mode-shared).
+   - **Typography** — `<FontPickerCard>`. Four rows
+     (Body / Display / Serif / Mono), each a `cmdk`-based
+     searchable combobox over the **full Google Fonts
+     catalogue** (~1900 families, snapshot bundled at
+     `@modules-fm/tenant/google-fonts`). The curated leads
+     form a "Featured" group; the rest are grouped by
+     category (Sans serif / Serif / Display / Monospace /
+     Handwriting). A "Custom…" row flips to a free-text input
+     for brand families that aren't on Google. Arrow-keying
+     through the combobox **previews the highlighted family**
+     on the right-pane preview surfaces (Components + Live
+     site) without committing — Enter / click commits to the
+     draft, Escape / outside-click reverts. All four vars
+     write to both `vars.light` and `vars.dark` (fonts are
+     mode-shared).
 
-     ![Typography tab — Body + Display font pickers](/theme/tab-typography.png)
-   - **Other** — `<OtherControlsPanel>`. Currently
-     `--radius` on a slider; placeholder for shadow + spacing
-     scales (planned for `update_15`).
+     ![Typography tab — Body / Display / Serif / Mono pickers](/theme/tab-typography.png)
+   - **Other** — `<OtherControlsPanel>`. Three sliders plus
+     a shadow controls card:
+       - **Radius** — `--radius`, 0–2 rem.
+       - **Spacing** — `--spacing` (Tailwind v4 base unit),
+         0.125–0.5 rem. Scales every `p-*` / `m-*` / `gap-*`
+         utility in the tenant render.
+       - **Letter spacing** — `--tracking-normal`,
+         −0.05–+0.1 em. Drives body letter-spacing via the
+         globals.css rule that re-resolves the var on the
+         active scope; tighter / wider variants stay at
+         Tailwind defaults.
+       - **`<ShadowControlsCard>`** — sliders for the 6
+         shadow components (`--shadow-x` / `--shadow-y` /
+         `--shadow-blur` / `--shadow-spread` /
+         `--shadow-opacity`) plus a swatch picker for
+         `--shadow-color`. The 8-step Tailwind-v4 scale
+         (`--shadow-2xs` → `--shadow-2xl`) is **not** written
+         by the card — `globals.css` declares those entries
+         as `calc(...)` / `color-mix(...)` templates that
+         reference the components, so a single component
+         change cascades to all 8 utilities at the CSS
+         level. A live-preview strip shows the full ramp; the
+         8 swatches also surface in the right-pane Components
+         preview so the artist can sanity-check the ramp
+         alongside primitives.
 
-     ![Other tab — radius slider](/theme/tab-other.png)
+     ![Other tab — radius / spacing / tracking sliders + shadow controls](/theme/tab-other.png)
 
 ### Right column — preview
 
@@ -232,7 +283,10 @@ preview when the tenant has at least one published page:
   tenant URL (last-published, not the in-progress draft).
 - **Components** (`<ComponentsPreviewPanel>`) — the scoped
   shadcn-primitive sampler, surviving from the original
-  update_03 surface for a quick-look colour check.
+  update_03 surface for a quick-look colour check. The 8-step
+  shadow scale strip renders inline so changes to the shadow
+  components in the **Other** tab are immediately visible
+  alongside the primitives.
 
 ### Preset paste importer (Dialog)
 
@@ -341,13 +395,43 @@ build-time payload. Results are cached in-memory keyed by
 `pageId` so toggling away and back is free.
 
 The fonts the artist picks are injected into the dashboard's
-own `<head>` by the `useFontsPreviewLink` hook (mounted by
-`<FontPickerCard>`); the inline blocks pick them up via
-`var(--font-sans)` / `var(--font-display)` on the scope wrapper.
+own `<head>` by the `useFontsPreviewLink` hook, which is
+mounted on `<ThemeEditor>` (NOT `<FontPickerCard>`) so the
+`<link>` exists on first paint regardless of which controls
+tab the artist has open. Without that hoist, Live-site and
+Components previews would render in the system font stack
+until the Typography tab was first visited. The inline blocks
+pick the families up via `var(--font-{sans,display,serif,mono})`
+on the scope wrapper.
 
 ---
 
-## 6. Custom domain routing
+## 6. Theme on dashboard previews
+
+Three preview surfaces inside the dashboard render with the
+tenant theme applied — all under the same scoped
+`[data-theme-preview]` wrapper that the inline preview uses.
+The shared helper at
+[`apps/web/lib/theme-preview.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/lib/theme-preview.ts)
+emits the matching `<style>` and Google Fonts `<link>` for
+each surface so the cascade behaviour is identical:
+
+| Surface                            | Theme source        | Mode source       |
+| ---------------------------------- | ------------------- | ----------------- |
+| Theme editor live preview          | local-first draft   | editor mode toggle |
+| Page builder block canvas          | saved tenant theme  | `theme.defaultMode` |
+| Standalone page preview (`/dashboard/pages/[id]/preview`) | saved tenant theme  | `theme.defaultMode` |
+
+Page builder and page preview always read the **saved** theme
+via the server-side `resolveTenant` path — they never see the
+unsaved draft, so an experimental theme can't bleed into block
+authoring or preview review. Outside these scoped wrappers
+(sidebar, toolbars, dashboard header, settings forms), the
+dashboard keeps its own shadcn defaults.
+
+---
+
+## 7. Custom domain routing
 
 Themes apply on every host that resolves to the tenant — the
 canonical `<slug>.modules.fm` subdomain AND every verified
@@ -357,24 +441,11 @@ via the shared `bustTenantCaches` pattern.
 
 ---
 
-## 7. Flagged follow-ups
+## 8. Flagged follow-ups
 
-The v1 surface is deliberately narrow. Open extensions:
+The v1 surface covers most of the day-one editor needs.
+Remaining open extensions:
 
-- **Shadow controls (`update_15`).** A `ShadowControlsCard` in
-  the **Other** tab — sliders for offset / blur / spread /
-  opacity + a swatch picker for `shadow-color`, auto-computing
-  the 8-step scale (`shadow-2xs`…`shadow-2xl`) from the
-  components, the tweakcn pattern. Storage already round-trips
-  the keys; this is purely an editor surface.
-- **Font picker rebuild (`update_14`).** Replace the curated
-  36-family `DropdownMenu` with a `cmdk`-based combobox over
-  the full Google Fonts catalogue, using a static metadata
-  snapshot bundled at `packages/tenant/src/google-fonts.ts`.
-  The curated 36 stay as a "Featured" group at the top.
-- **Spacing + tracking + secondary fonts (`update_16`).**
-  `--spacing` slider, tracking, and extending the picker to
-  Sans / Display / Serif / Mono.
 - **User-toggleable dark mode on tenant sites.** v1 burns the
   artist's chosen `defaultMode` into the published render. A
   tenant-chrome slice can add a visitor-facing Light / Dark
@@ -386,3 +457,8 @@ The v1 surface is deliberately narrow. Open extensions:
 - **Theme preset gallery.** Pre-bundle a handful of
   shadcn-compatible themes as one-click buttons inside the
   Paste-preset Dialog. Same Apply path.
+- **Pre-bundle the curated lead families via `next/font`.** The
+  full Google Fonts catalogue is loaded over the CDN today.
+  Pre-bundling the curated leads via `next/font` would shave
+  the first-paint penalty for the most-used picks while
+  free-text + long-tail families keep the CDN path.
