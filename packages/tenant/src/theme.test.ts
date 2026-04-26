@@ -652,15 +652,14 @@ describe('drift — accepted extras vs CSS-declared tokens', () => {
   // utilities) reduces the list visibly. New accepted-extras must
   // either ship rendering wiring at the same time OR be added here.
   const expectedStorageOnly = [
-    'font-serif',
-    'font-mono',
+    // The 5 outer tracking levels remain accepted-but-not-edited;
+    // tracking-normal is first-class. Everything else (fonts,
+    // spacing, shadow components + scale) is now rendered.
     'tracking-tighter',
     'tracking-tight',
-    'tracking-normal',
     'tracking-wide',
     'tracking-wider',
     'tracking-widest',
-    'spacing',
   ].sort();
 
   it('storage-only extras match the documented gap', () => {

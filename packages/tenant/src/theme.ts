@@ -71,6 +71,8 @@ export const SHADCN_VAR_NAMES = [
   // typography (from tooling/tailwind-config/preset.css)
   'font-sans',
   'font-display',
+  'font-serif',
+  'font-mono',
 
   // shadow components — drive the 8-step scale via calc()
   // templates in globals.css. The scale entries (--shadow-2xs
@@ -82,6 +84,13 @@ export const SHADCN_VAR_NAMES = [
   'shadow-spread',
   'shadow-opacity',
   'shadow-color',
+
+  // spacing + tracking base — single sliders in the Other
+  // tab. The other 5 tracking levels (tighter, tight, wide,
+  // wider, widest) stay in ACCEPTED_EXTRA so tweakcn pastes
+  // round-trip; tracking-normal is the one tenants tune most.
+  'spacing',
+  'tracking-normal',
 ] as const;
 
 export type ShadcnVarName = (typeof SHADCN_VAR_NAMES)[number];
@@ -110,20 +119,15 @@ export function isShadcnVarName(name: string): name is ShadcnVarName {
  * additive.
  */
 export const ACCEPTED_EXTRA_VAR_NAMES = [
-  // secondary typography slots (tweakcn / shadcn-studio standard)
-  'font-serif',
-  'font-mono',
-
-  // tracking scale (Tailwind v4 standard)
+  // tracking scale (Tailwind v4 standard) — `tracking-normal` is
+  // first-class in `SHADCN_VAR_NAMES`; the other 5 stay here so
+  // tweakcn pastes ship through but the editor doesn't surface
+  // controls for them.
   'tracking-tighter',
   'tracking-tight',
-  'tracking-normal',
   'tracking-wide',
   'tracking-wider',
   'tracking-widest',
-
-  // spacing token (Tailwind v4 base unit)
-  'spacing',
 
   // shadow scale (Tailwind v4 standard) — left in ACCEPTED_EXTRA
   // so tweakcn pastes ship through, but the editor doesn't
@@ -277,6 +281,8 @@ export const SHADCN_LIGHT_DEFAULTS: Record<ShadcnVarName, string> = {
 
   'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
   'font-display': '"Inter", ui-sans-serif, system-ui, sans-serif',
+  'font-serif': '"Lora", ui-serif, Georgia, serif',
+  'font-mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 
   'shadow-x': '0px',
   'shadow-y': '1px',
@@ -284,6 +290,9 @@ export const SHADCN_LIGHT_DEFAULTS: Record<ShadcnVarName, string> = {
   'shadow-spread': '0px',
   'shadow-opacity': '0.1',
   'shadow-color': 'oklch(0 0 0)',
+
+  spacing: '0.25rem',
+  'tracking-normal': '0em',
 };
 
 export const SHADCN_DARK_DEFAULTS: Record<ShadcnVarName, string> = {
@@ -328,6 +337,8 @@ export const SHADCN_DARK_DEFAULTS: Record<ShadcnVarName, string> = {
 
   'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
   'font-display': '"Inter", ui-sans-serif, system-ui, sans-serif',
+  'font-serif': '"Lora", ui-serif, Georgia, serif',
+  'font-mono': '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 
   'shadow-x': '0px',
   'shadow-y': '1px',
@@ -335,6 +346,9 @@ export const SHADCN_DARK_DEFAULTS: Record<ShadcnVarName, string> = {
   'shadow-spread': '0px',
   'shadow-opacity': '0.1',
   'shadow-color': 'oklch(0 0 0)',
+
+  spacing: '0.25rem',
+  'tracking-normal': '0em',
 };
 
 export const SHADCN_DEFAULTS = {
@@ -415,6 +429,8 @@ export const THEME_VAR_GROUPS: readonly {
 export const SPECIAL_CARD_VARS: readonly ShadcnVarName[] = [
   'font-sans',
   'font-display',
+  'font-serif',
+  'font-mono',
 ];
 
 /**
@@ -425,6 +441,8 @@ export const MODE_SHARED_VARS: readonly ShadcnVarName[] = [
   'radius',
   'font-sans',
   'font-display',
+  'font-serif',
+  'font-mono',
 
   // shadow components — typically the same across modes; the
   // editor exposes a single set of sliders that writes both.
@@ -434,6 +452,10 @@ export const MODE_SHARED_VARS: readonly ShadcnVarName[] = [
   'shadow-spread',
   'shadow-opacity',
   'shadow-color',
+
+  // spacing + tracking base — single sliders. Same for both modes.
+  'spacing',
+  'tracking-normal',
 ];
 
 export const MODE_SHARED_VAR_SET = new Set<ShadcnVarName>(MODE_SHARED_VARS);

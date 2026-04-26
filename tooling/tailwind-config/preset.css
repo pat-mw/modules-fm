@@ -22,4 +22,11 @@
 
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Lora", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Tailwind v4 base unit + body letter-spacing. Surfaced as
+     single sliders in the theme editor's Other tab. */
+  --spacing: 0.25rem;
+  --tracking-normal: 0em;
 }

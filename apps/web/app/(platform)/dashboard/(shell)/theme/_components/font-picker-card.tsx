@@ -62,7 +62,10 @@ import {
 import { ALL_GOOGLE_FONTS } from '@modules-fm/tenant/google-fonts';
 import type { ShadcnVarName } from '@modules-fm/tenant/theme';
 
-type FontVar = Extract<ShadcnVarName, 'font-sans' | 'font-display'>;
+type FontVar = Extract<
+  ShadcnVarName,
+  'font-sans' | 'font-display' | 'font-serif' | 'font-mono'
+>;
 
 const ROWS: { name: FontVar; label: string; helper: string }[] = [
   {
@@ -73,7 +76,17 @@ const ROWS: { name: FontVar; label: string; helper: string }[] = [
   {
     name: 'font-display',
     label: 'Display (--font-display)',
-    helper: 'For headings and large typography.',
+    helper: 'Headings and large typography.',
+  },
+  {
+    name: 'font-serif',
+    label: 'Serif (--font-serif)',
+    helper: 'For prose / editorial blocks via `font-serif`.',
+  },
+  {
+    name: 'font-mono',
+    label: 'Mono (--font-mono)',
+    helper: 'Code, prices, anything tabular via `font-mono`.',
   },
 ];
 
