@@ -173,6 +173,8 @@ The editor is a two-column grid. The left column owns title,
 mode toggle, preset import, and the controls; the right column
 is preview-only and fills the available height.
 
+![Theme editor — Colors tab with inline live preview](/theme/editor-overview.png)
+
 ### Left column — controls
 
 Stacked, top to bottom:
@@ -207,9 +209,13 @@ Stacked, top to bottom:
      Fonts grouped by category with a free-form custom
      fallback. Writes to both `vars.light` and `vars.dark`
      (fonts are mode-shared).
+
+     ![Typography tab — Body + Display font pickers](/theme/tab-typography.png)
    - **Other** — `<OtherControlsPanel>`. Currently
      `--radius` on a slider; placeholder for shadow + spacing
      scales (planned for `update_15`).
+
+     ![Other tab — radius slider](/theme/tab-other.png)
 
 ### Right column — preview
 
@@ -247,6 +253,8 @@ paste) or **replace** the draft (drops unrelated overrides).
 Parsing is entirely client-side via `parseThemePreset`; the
 server round-trip happens only on Save through the same
 validation as typed edits.
+
+![Preset paste Dialog with textarea and Apply / Clear / Close](/theme/preset-dialog.png)
 
 ### Save model — local-first draft + explicit Save / Discard
 
