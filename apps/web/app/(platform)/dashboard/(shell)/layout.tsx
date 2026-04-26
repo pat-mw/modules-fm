@@ -60,8 +60,21 @@ export default async function DashboardShellLayout({
     moduleCount = modules.length;
   }
 
+  // Force the wrapper to a fixed viewport height so child pages that
+  // rely on `h-full` to size internal scroll regions (the theme
+  // editor's left controls column + right preview, the page-builder
+  // shells when they later move under this layout, etc.) get a real
+  // bounded height to descend from. The shadcn primitive sets
+  // `min-h-svh` by default — fine for short content, but `h-full`
+  // resolves to 0 underneath an unbounded parent, so the theme
+  // editor's inner `overflow-y-auto` panels collapse and the page
+  // grows the document instead of scrolling inside.
+  //
+  // The pattern matches the prior shell's `fixed inset-0` wrapper +
+  // `<main h-full overflow-y-auto>` model: window can't scroll, the
+  // children container does.
   return (
-    <SidebarProvider defaultOpen={defaultOpen}>
+    <SidebarProvider defaultOpen={defaultOpen} className="h-svh">
       <AppSidebar
         tenant={
           first
@@ -76,9 +89,11 @@ export default async function DashboardShellLayout({
         isPlatformAdmin={whoami?.isPlatformAdmin ?? false}
         moduleCount={moduleCount}
       />
-      <SidebarInset>
+      <SidebarInset className="h-svh overflow-hidden">
         <ShellHeader />
-        {children}
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

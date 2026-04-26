@@ -352,8 +352,21 @@ export function ThemeEditor({
     return () => window.removeEventListener('beforeunload', handler);
   }, [isDirty]);
 
+  // Grid layout note: `grid-rows-[minmax(0,1fr)]` forces the single
+  // row to be exactly the grid's bounded height (instead of CSS
+  // grid's default `auto` behaviour, which sizes the row to the
+  // *taller* column). Without that, expanding categories on the
+  // left or rendering the long Components preview on the right
+  // pushes the whole grid taller and forces the shell wrapper to
+  // scroll — which means both panels move together.
+  //
+  // Each column then handles its own scroll: the left controls
+  // tabs already wrap content in `overflow-y-auto`, and
+  // ComponentsPreviewPanel / InlineSitePreviewPanel each include
+  // their own internal scroll containers. With the row bound, both
+  // columns stay inside the viewport and scroll independently.
   return (
-    <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
       {/* Left column: title, mode switcher, preset import, and the
           scrollable controls tabs. Everything previously above the
           editor lives here so the right column is preview-only. */}

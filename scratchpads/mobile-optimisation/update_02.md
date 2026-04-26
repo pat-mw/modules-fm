@@ -51,12 +51,18 @@ mobile audit + fixes that follow.
   seed `<SidebarProvider defaultOpen>`, eliminating the
   default-open → collapsed flash for users who collapsed the
   sidebar previously. Wraps the tree as
-  `<SidebarProvider><AppSidebar /><SidebarInset><ShellHeader />{children}</SidebarInset></SidebarProvider>`.
-  The previous `fixed inset-0 overflow-hidden` scroll-containment
-  hack is gone — the shadcn primitive's desktop sidebar uses
-  `fixed inset-y-0 h-svh` for the panel itself, so the sidebar
-  pins to the viewport and `<SidebarInset>` carries the document
-  flow naturally; no manual `pl-60` offset, no overflow wrapper.
+  `<SidebarProvider className="h-svh"><AppSidebar /><SidebarInset className="h-svh overflow-hidden"><ShellHeader /><div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div></SidebarInset></SidebarProvider>`.
+  The shell forces a viewport-bound height on both the provider
+  wrapper and the inset, then wraps `{children}` in a flex column
+  with `overflow-y-auto`. This restores the prior shell's scroll
+  contract: the document never scrolls; the children container
+  does. **Without this**, child pages that rely on `h-full` to
+  bound their internal scroll regions (theme editor's left
+  controls panel + right preview, future page-builder shells)
+  collapse to height 0 because the shadcn primitive's default
+  `min-h-svh` doesn't propagate a real bound. Caught during PR
+  review when `/dashboard/theme`'s inner scroll regions stopped
+  working.
 - **Deleted** `apps/web/app/(platform)/dashboard/_components/sidebar.tsx`
   and `apps/web/app/(platform)/dashboard/_components/sidebar-nav.tsx`
   (both fully superseded by `app-sidebar.tsx`). No external imports
@@ -160,6 +166,54 @@ Not exercised this session (acceptable for this PR; for slice 03+):
   `aria-controls` ID. Not introduced by this slice, not blocking.
   Worth a small follow-on once the audit pass surfaces other radix
   primitives with the same pattern.
+
+## Follow-up commits (post-PR-open): scroll-containment + theme grid
+
+Two follow-ups landed on this branch in response to the first
+review pass.
+
+**1. Shell-level: bound the inset to viewport.**
+`<SidebarProvider>` ships `min-h-svh` (not `h-svh`), so child pages
+relying on `h-full` for internal-scroll layouts (theme editor)
+collapsed to height 0.
+
+- `<SidebarProvider className="h-svh">` and
+  `<SidebarInset className="h-svh overflow-hidden">` force a real
+  viewport bound on both layers.
+- `{children}` is now wrapped in
+  `<div className="flex min-h-0 flex-1 flex-col overflow-y-auto">`,
+  restoring the prior shell's "container scrolls, document doesn't"
+  contract.
+
+**2. Theme editor: bound the grid row.**
+Even with the shell fixed, expanding categories on the left or
+rendering the long Components preview on the right pushed the grid
+row taller (CSS grid's default `auto` rows size to the *taller*
+column). The shell wrapper would scroll with both panels moving
+together — not the prior behaviour where each side scrolled
+independently.
+
+- `theme-editor.tsx`: added `grid-rows-[minmax(0,1fr)]` to the
+  outer grid. Forces the single row to exactly match the grid's
+  bounded height regardless of column content height.
+- Each column now scrolls inside its own bound: the left's
+  `overflow-y-auto` controls panel was already there;
+  `ComponentsPreviewPanel` and `InlineSitePreviewPanel` each
+  carry their own internal `overflow-y-auto` containers, so no
+  extra wrapper was needed on the right column.
+
+Verified at desktop 1440×900 (`/dashboard/theme`):
+
+- All 9 colour categories expanded → left controls panel at
+  644px viewport / 1774px content, scrolls internally.
+- Components preview tab → right panel at 778px viewport /
+  843px content, scrolls internally.
+- Document stays at `scrollHeight === viewportHeight` (900); no
+  outer scroll, panels truly independent.
+- `/dashboard/modules`, `/dashboard/pages`, `/dashboard` still
+  render naturally inside the bounded inset (auto-flow content
+  shorter than the viewport — no scroll triggered, identical to
+  before).
 
 ## State
 
