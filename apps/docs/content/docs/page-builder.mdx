@@ -156,6 +156,16 @@ Future blocks with async data fetching in `Render` will need a
 canvas — this is documented in the slice plan and hasn't been
 forced yet because no MVP block needs it.
 
+**Tenant theme on the canvas:** the scrollable block area is
+wrapped in `[data-theme-preview]` with the tenant's saved
+theme emitted as a scoped `<style>` block + Google Fonts
+`<link>`, mirroring the production tenant render. The
+breadcrumb header stays dashboard-chrome (unthemed). The
+shared helper at `apps/web/lib/theme-preview.ts` powers this
+and the standalone preview route below — see
+[Theme — §6 Theme on dashboard previews](/docs/theme#6-theme-on-dashboard-previews)
+for the full surface table.
+
 ### Inspector (right pane)
 
 The right pane is fully selection-driven:
