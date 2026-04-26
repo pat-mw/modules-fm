@@ -58,7 +58,7 @@ export function ComponentsPreviewPanel({
   );
 
   return (
-    <div className="space-y-3">
+    <div className="flex h-full min-h-0 flex-col gap-2">
       {css ? <style dangerouslySetInnerHTML={{ __html: css }} /> : null}
       <div
         data-theme-preview=""
@@ -66,11 +66,15 @@ export function ComponentsPreviewPanel({
           // Preview is its own styling island: `bg-background
           // text-foreground` pulls the tenant vars inside the
           // scope, so flipping between modes re-paints everything.
-          'bg-background text-foreground rounded-lg border p-6',
+          // Mirrors `<InlineSitePreviewPanel>` — the scroll
+          // container lives INSIDE the data-theme-preview wrapper
+          // so the scrollbar track + thumb pick up tenant vars
+          // and the panel can grow taller than the right column.
+          'bg-background text-foreground flex min-h-0 flex-1 overflow-hidden rounded-lg border',
           mode === 'dark' && 'dark',
         )}
       >
-        <div className="space-y-6">
+        <div className="min-h-0 w-full flex-1 space-y-6 overflow-y-auto p-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Button>Primary</Button>
@@ -125,8 +129,49 @@ export function ComponentsPreviewPanel({
           </Card>
 
           <ChartPalette />
+          <ShadowPalette />
           <SidebarPalette />
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ShadowPalette() {
+  // Live preview of the 8-step shadow scale. Each box reads
+  // `box-shadow: var(--shadow-*)` from the cascade — because
+  // this lives inside the `[data-theme-preview]` wrapper, the
+  // resolved values pick up the artist's edits to the shadow
+  // components in the Other tab. Component edits cascade to
+  // all 7 boxes via the calc() templates declared in
+  // `globals.css`'s `@theme` block.
+  const STEPS = [
+    { name: '2xs', cssVar: '--shadow-2xs' },
+    { name: 'xs', cssVar: '--shadow-xs' },
+    { name: 'sm', cssVar: '--shadow-sm' },
+    { name: 'md', cssVar: '--shadow-md' },
+    { name: 'lg', cssVar: '--shadow-lg' },
+    { name: 'xl', cssVar: '--shadow-xl' },
+    { name: '2xl', cssVar: '--shadow-2xl' },
+  ] as const;
+  return (
+    <div className="space-y-2">
+      <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+        Shadow
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {STEPS.map((step) => (
+          <div key={step.name} className="flex flex-col items-center gap-1.5">
+            <div
+              className="bg-card size-12 rounded-md"
+              style={{ boxShadow: `var(${step.cssVar})` }}
+              aria-label={step.cssVar}
+            />
+            <span className="text-muted-foreground font-mono text-[10px]">
+              {step.name}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );
