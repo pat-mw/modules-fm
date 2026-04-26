@@ -77,7 +77,13 @@ export default async function DashboardPagesList() {
             <span className="font-mono">{primaryHost}</span> + its slug.
           </p>
         </div>
-        <CreatePageDialog />
+        <CreatePageDialog
+          existingPages={sorted.map((r) => ({
+            id: r.id,
+            slug: r.slug,
+            title: r.title,
+          }))}
+        />
       </header>
 
       {sorted.length === 0 ? (
@@ -125,9 +131,14 @@ export default async function DashboardPagesList() {
                   <TableCell>
                     <Link
                       href={`/dashboard/pages/${row.id}`}
-                      className="text-muted-foreground group-hover:text-foreground block py-1 font-mono text-xs"
+                      className="text-muted-foreground group-hover:text-foreground flex items-baseline gap-2 py-1 font-mono text-xs"
                     >
-                      {row.slug === 'home' ? '/' : `/${row.slug}`}
+                      <span>{row.slug === 'home' ? '/' : `/${row.slug}`}</span>
+                      {row.slug === 'home' ? (
+                        <span className="text-muted-foreground/70 text-[10px] tracking-wider uppercase">
+                          home
+                        </span>
+                      ) : null}
                     </Link>
                   </TableCell>
                   <TableCell>
