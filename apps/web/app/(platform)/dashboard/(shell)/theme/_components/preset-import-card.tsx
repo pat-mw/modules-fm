@@ -2,11 +2,16 @@
 
 /**
  * Preset paste importer. Accepts:
- *   - shadcn registry JSON (`{ cssVars: { light, dark } }` —
- *     what /create, tweakcn, shadcn studio, etc. emit)
+ *   - shadcn registry JSON (`{ cssVars: { light, dark } }` — what
+ *     tweakcn, shadcn studio, etc. emit)
  *   - bare `{ light, dark }` JSON
  *   - raw CSS with a `:root { … }` block + optional `.dark { … }`
  *     or `@media (prefers-color-scheme: dark) { :root { … } }`
+ *
+ * Note: shadcn/create's "share" link emits a hash that the shadcn
+ * CLI parses, NOT a JSON or CSS payload — this importer can't
+ * consume it. tweakcn is the practical source for hand-pasted
+ * presets today.
  *
  * Parsing is entirely client-side via `parseThemePreset`. The
  * server round-trip happens when the artist clicks Apply — the
@@ -14,11 +19,11 @@
  * path, so unknown-variable / hostile-value handling is identical
  * to typed edits.
  *
- * UI surface: a Card with the trigger button stays in the editor's
- * top stack; clicking opens a shadcn Dialog modal containing the
- * textarea + diff preview + warnings + Apply / Clear / Close. The
- * dialog scrolls vertically so long pastes / large diffs don't
- * spill off-screen.
+ * UI surface: a single button sits inline next to the mode toggle;
+ * clicking opens a shadcn Dialog modal containing the textarea +
+ * diff preview + warnings + Apply / Clear / Close. The dialog
+ * scrolls vertically so long pastes / large diffs don't spill
+ * off-screen.
  */
 
 import { AlertCircle, ClipboardPaste, FileDown, Info } from 'lucide-react';
@@ -78,48 +83,29 @@ export function PresetImportCard({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <section className="bg-card text-card-foreground rounded-lg border p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold">Import a preset</h2>
-            <p className="text-muted-foreground text-xs">
-              Paste a theme from{' '}
-              <a
-                href="https://ui.shadcn.com/create"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2"
-              >
-                shadcn/create
-              </a>
-              ,{' '}
-              <a
-                href="https://tweakcn.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline underline-offset-2"
-              >
-                tweakcn
-              </a>
-              , or any shadcn-compatible generator.
-            </p>
-          </div>
-          <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="sm">
-              <ClipboardPaste className="size-3.5" />
-              Paste preset
-            </Button>
-          </DialogTrigger>
-        </div>
-      </section>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          <ClipboardPaste className="size-3.5" />
+          Import preset
+        </Button>
+      </DialogTrigger>
 
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Import a preset</DialogTitle>
           <DialogDescription>
-            Paste the JSON registry format or a <code>:root {'{…}'}</code> CSS
-            block. Unknown variables and unsafe values are skipped with a
-            warning.
+            Paste a theme from{' '}
+            <a
+              href="https://tweakcn.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2"
+            >
+              tweakcn
+            </a>{' '}
+            or any shadcn-compatible generator — either the JSON registry
+            format or a <code>:root {'{…}'}</code> CSS block. Unknown
+            variables and unsafe values are skipped with a warning.
           </DialogDescription>
         </DialogHeader>
 

@@ -12,10 +12,11 @@
  *     re-render synchronously — no postMessage, no race
  *     conditions, no cross-origin tricks.
  *   - Fonts work because `useFontsPreviewLink` (mounted by
- *     `<FontPickerCard>`) injects `<link>` tags into the
- *     dashboard's own `document.head`. The inline blocks pick
- *     them up via `var(--font-sans)` / `var(--font-display)` on
- *     the scope wrapper.
+ *     `<ThemeEditor>` so it runs on first paint regardless of
+ *     which controls tab is active) injects `<link>` tags into
+ *     the dashboard's own `document.head`. The inline blocks
+ *     pick them up via `var(--font-sans)` / `var(--font-display)`
+ *     on the scope wrapper.
  *   - `.dark` toggles on the wrapper just like the existing
  *     `<ComponentsPreviewPanel>`.
  *
