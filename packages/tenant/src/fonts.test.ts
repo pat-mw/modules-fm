@@ -180,6 +180,29 @@ describe('extractFontFamilies', () => {
     expect(out.sort()).toEqual(['Fraunces', 'Inter', 'Playfair Display']);
   });
 
+  it('also pulls font-serif and font-mono from both schemes', () => {
+    const out = extractFontFamilies({
+      vars: {
+        light: {
+          'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
+          'font-display': '"Outfit", ui-sans-serif, system-ui, sans-serif',
+          'font-serif': '"Lora", ui-serif, Georgia, serif',
+          'font-mono':
+            '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+        },
+        dark: {
+          'font-sans': '"Inter", ui-sans-serif, system-ui, sans-serif',
+        },
+      },
+    });
+    expect(out.sort()).toEqual([
+      'Inter',
+      'JetBrains Mono',
+      'Lora',
+      'Outfit',
+    ]);
+  });
+
   it('ignores generic-only stacks', () => {
     expect(
       extractFontFamilies({

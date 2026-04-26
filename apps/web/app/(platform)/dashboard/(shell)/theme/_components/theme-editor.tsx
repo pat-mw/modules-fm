@@ -39,9 +39,10 @@
  *     `apps/web/collections/theme-draft.ts` for the full rationale.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ResolvedTenant } from '@modules-fm/orpc';
+import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
 import {
   MODE_SHARED_VAR_SET,
   type AcceptedVarName,
@@ -185,6 +186,12 @@ export function ThemeEditor({
   const lightMap = (theme.vars?.light ?? {}) as VarMap;
   const darkMap = (theme.vars?.dark ?? {}) as VarMap;
   const mode: Mode = (theme.defaultMode ?? 'light') as Mode;
+
+  // Inject the Google Fonts <link> for the saved theme into the
+  // dashboard document so both preview surfaces (Components panel +
+  // Live site) render in the chosen families on first paint —
+  // independent of which controls tab is active.
+  useFontsPreviewLink({ vars: { light: lightMap, dark: darkMap } });
 
   /**
    * Atomic mutation helper. Reads the current row from the
@@ -434,4 +441,54 @@ export function ThemeEditor({
       />
     </div>
   );
+}
+
+/**
+ * Mount / update a `<link rel="stylesheet">` pointing at
+ * `fonts.googleapis.com/css2` for every Google family referenced
+ * by the current draft theme. Scoped to a single `<link>` node
+ * via id `__modules-fm-theme-fonts-preview`.
+ *
+ * Lives on `<ThemeEditor>` (not `<FontPickerCard>`) so the link
+ * exists on first paint — without this, the right-pane previews
+ * fall back to the system font stack until the artist visits the
+ * Typography tab. The tenant site's server-rendered layout
+ * handles its own equivalent at
+ * `apps/web/app/s/[host]/layout.tsx`.
+ */
+function useFontsPreviewLink(theme: {
+  vars: { light?: Record<string, string>; dark?: Record<string, string> };
+}) {
+  const families = useMemo(
+    () => extractFontFamilies(theme),
+    [
+      theme.vars.light?.['font-sans'],
+      theme.vars.light?.['font-display'],
+      theme.vars.light?.['font-serif'],
+      theme.vars.light?.['font-mono'],
+      theme.vars.dark?.['font-sans'],
+      theme.vars.dark?.['font-display'],
+      theme.vars.dark?.['font-serif'],
+      theme.vars.dark?.['font-mono'],
+    ],
+  );
+
+  useEffect(() => {
+    const href = googleFontsHref(families);
+    const id = '__modules-fm-theme-fonts-preview';
+    const existing = document.getElementById(id) as HTMLLinkElement | null;
+    if (!href) {
+      existing?.remove();
+      return;
+    }
+    if (existing) {
+      if (existing.href !== href) existing.href = href;
+      return;
+    }
+    const link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = href;
+    document.head.appendChild(link);
+  }, [families]);
 }

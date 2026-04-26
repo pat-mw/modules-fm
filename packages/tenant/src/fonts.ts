@@ -198,7 +198,12 @@ function stripQuotes(raw: string): string {
 
 /* ─── extraction + URL building ──────────────────────────────────── */
 
-const FONT_VAR_NAMES = ['font-sans', 'font-display'] as const;
+const FONT_VAR_NAMES = [
+  'font-sans',
+  'font-display',
+  'font-serif',
+  'font-mono',
+] as const;
 
 /**
  * Collect every primary family referenced by the theme's font
