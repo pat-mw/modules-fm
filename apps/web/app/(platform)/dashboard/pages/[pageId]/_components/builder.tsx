@@ -24,13 +24,14 @@ export function Builder({
   pickerEntries,
   host,
   tenant,
+  themePreview,
 }: BuilderProps) {
   return (
     <BuilderProvider initialPage={page} initialBlocks={initialBlocks}>
       <TopBar pickerEntries={pickerEntries} host={host} />
       <div className="flex flex-1 overflow-hidden">
         <Palette palette={palette} />
-        <Canvas host={host} tenant={tenant} />
+        <Canvas host={host} tenant={tenant} themePreview={themePreview} />
         <Inspector />
       </div>
       <DirtyBanner />

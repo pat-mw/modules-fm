@@ -5,11 +5,13 @@ import { clientEnv } from '@modules-fm/env/client';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 import { resolveTenant } from '@modules-fm/tenant';
 
+import { computeDashboardPreviewAssetsFromSaved } from '../../../../../../lib/theme-preview';
 import { PreviewCanvas } from './_components/preview-canvas';
 import type {
   BuilderBlock,
   PageMeta,
   PagePickerEntry,
+  ThemePreviewAssets,
 } from '../_components/builder-types';
 
 export const metadata = { title: 'Preview · modules.fm' };
@@ -84,6 +86,13 @@ export default async function PreviewPage({
     status: p.status,
   }));
 
+  const previewAssets = computeDashboardPreviewAssetsFromSaved(tenant.theme);
+  const themePreview: ThemePreviewAssets = {
+    css: previewAssets.css,
+    fontsHref: previewAssets.fontsHref,
+    isDark: previewAssets.isDark,
+  };
+
   return (
     <PreviewCanvas
       pageId={pageId}
@@ -91,6 +100,7 @@ export default async function PreviewPage({
       fallbackBlocks={fallbackBlocks}
       pickerEntries={picker}
       tenant={tenant}
+      themePreview={themePreview}
     />
   );
 }

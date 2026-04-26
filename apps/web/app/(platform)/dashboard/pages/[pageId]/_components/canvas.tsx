@@ -16,11 +16,12 @@ import {
 import { FileText } from 'lucide-react';
 
 import type { ResolvedTenant } from '@modules-fm/orpc';
+import { cn } from '@modules-fm/ui/lib/utils';
 
 import { BlockCard } from './block-card';
 import { useBuilder } from './builder-context';
 import { PageStatusPill } from '../../../(shell)/pages/_components/status-pill';
-import type { TenantHostInfo } from './builder-types';
+import type { TenantHostInfo, ThemePreviewAssets } from './builder-types';
 
 /**
  * Centre pane per mockup 2. A compact header strip (inline with the
@@ -37,9 +38,11 @@ import type { TenantHostInfo } from './builder-types';
 export function Canvas({
   host,
   tenant,
+  themePreview,
 }: {
   host: TenantHostInfo;
   tenant: ResolvedTenant;
+  themePreview: ThemePreviewAssets;
 }) {
   const { state, reorderBlocks, selectBlock } = useBuilder();
 
@@ -60,8 +63,8 @@ export function Canvas({
   };
 
   return (
-    <main className="bg-background flex flex-1 flex-col overflow-hidden">
-      <header className="border-border/60 flex h-[42px] shrink-0 items-center justify-between gap-3 border-b px-4">
+    <main className="flex flex-1 flex-col overflow-hidden">
+      <header className="border-border/60 bg-background flex h-[42px] shrink-0 items-center justify-between gap-3 border-b px-4">
         <div className="inline-flex items-center gap-2 overflow-hidden">
           <span className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
             {host.primaryHost.toUpperCase()} /
@@ -73,8 +76,18 @@ export function Canvas({
         <PageStatusPill status={state.page.status} />
       </header>
 
+      {themePreview.css ? (
+        <style dangerouslySetInnerHTML={{ __html: themePreview.css }} />
+      ) : null}
+      {themePreview.fontsHref ? (
+        <link rel="stylesheet" href={themePreview.fontsHref} />
+      ) : null}
       <div
-        className="flex-1 overflow-y-auto"
+        data-theme-preview=""
+        className={cn(
+          'bg-background text-foreground flex-1 overflow-y-auto',
+          themePreview.isDark && 'dark',
+        )}
         onClick={() => selectBlock(null)}
       >
         <div

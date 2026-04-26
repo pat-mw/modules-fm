@@ -55,6 +55,21 @@ export type TenantHostInfo = {
   liveUrl: string;
 };
 
+/**
+ * Server-computed assets that scope the tenant's saved theme to
+ * the canvas. Built via `apps/web/lib/theme-preview.ts` —
+ * passed across the RSC boundary so the client emits them under
+ * the matching `data-theme-preview=""` wrapper.
+ */
+export type ThemePreviewAssets = {
+  /** Ready to drop into `<style dangerouslySetInnerHTML>`. Empty when no theme. */
+  css: string;
+  /** Ready to set as `<link rel="stylesheet" href={...} />`. Null when no families to load. */
+  fontsHref: string | null;
+  /** True when the saved theme's defaultMode is dark — caller adds `.dark` to the wrapper. */
+  isDark: boolean;
+};
+
 export type BuilderProps = {
   page: PageMeta;
   initialBlocks: BuilderBlock[];
@@ -62,6 +77,7 @@ export type BuilderProps = {
   pickerEntries: PagePickerEntry[];
   host: TenantHostInfo;
   tenant: ResolvedTenant;
+  themePreview: ThemePreviewAssets;
 };
 
 export type SaveStatus =

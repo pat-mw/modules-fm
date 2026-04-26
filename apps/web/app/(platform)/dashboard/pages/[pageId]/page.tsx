@@ -6,6 +6,7 @@ import { MODULE_REGISTRY } from '@modules-fm/modules/registry';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 import { resolveTenant } from '@modules-fm/tenant';
 
+import { computeDashboardPreviewAssetsFromSaved } from '../../../../../lib/theme-preview';
 import { Builder } from './_components/builder';
 import type {
   BuilderBlock,
@@ -13,6 +14,7 @@ import type {
   PagePickerEntry,
   PaletteEntry,
   TenantHostInfo,
+  ThemePreviewAssets,
 } from './_components/builder-types';
 
 export const metadata = { title: 'Page builder · modules.fm' };
@@ -125,6 +127,15 @@ export default async function PageBuilder({
     liveUrl,
   };
 
+  const previewAssets = computeDashboardPreviewAssetsFromSaved(
+    tenantContext.theme,
+  );
+  const themePreview: ThemePreviewAssets = {
+    css: previewAssets.css,
+    fontsHref: previewAssets.fontsHref,
+    isDark: previewAssets.isDark,
+  };
+
   return (
     <Builder
       page={pageMeta}
@@ -133,6 +144,7 @@ export default async function PageBuilder({
       pickerEntries={picker}
       host={hostInfo}
       tenant={tenantContext}
+      themePreview={themePreview}
     />
   );
 }
