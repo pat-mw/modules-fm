@@ -183,10 +183,14 @@
  * touches a component, so sliders consistently drive the
  * scale.
  *
- * The same `@theme` block also wires the Tailwind v4
- * `--spacing` base unit and `--tracking-normal` so the
- * artist's `Other` tab sliders flow through to every
- * `p-*` / `m-*` / `tracking-*` utility.
+ * The Tailwind v4 `--spacing` base unit and `--tracking-normal`
+ * are declared in `@modules-fm/tailwind-config/preset.css`'s
+ * `@theme` block (not here). `--spacing` flows through to
+ * every `p-*` / `m-*` utility automatically. `--tracking-normal`
+ * is consumed by the body + `[data-theme-preview]` rules in
+ * the @layer base block above (Tailwind's own `tracking-*`
+ * utilities use fixed values for tight/wide/etc., so the
+ * slider only affects body text).
  */
 @theme {
   --shadow-2xs: var(--shadow-x) var(--shadow-y) 0px var(--shadow-spread)
@@ -229,8 +233,29 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-sans);
+    letter-spacing: var(--tracking-normal);
   }
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
+  }
+
+  /*
+   * Dashboard-preview wrapper. Inside the [data-theme-preview]
+   * scope (inline site preview + Components panel), CSS vars are
+   * overridden to the artist's draft theme. But the body rule
+   * above already resolved its `font-family` and
+   * `letter-spacing` against the dashboard's own --font-sans /
+   * --tracking-normal. Descendants without explicit rules
+   * (e.g. the hero block's <p> subtitle) inherit from <body>,
+   * so they'd get the dashboard's typography — not the tenant's.
+   *
+   * Re-applying the same rules at the wrapper scope re-resolves
+   * both vars in the wrapper's cascade. Descendants now inherit
+   * the override. Headings already work via the global h1..h6
+   * rule (re-resolves at the heading element itself).
+   */
+  [data-theme-preview] {
+    font-family: var(--font-sans);
+    letter-spacing: var(--tracking-normal);
   }
 }
