@@ -17,7 +17,7 @@ import { Button } from '@modules-fm/ui/components/button';
 export default async function MarketingPage() {
   await redirectIfAuthed();
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center gap-8 px-6 py-16 text-center">
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center-safe gap-8 px-6 py-16 text-center">
       <div className="space-y-4">
         <h1 className="text-5xl font-bold tracking-tight">modules.fm</h1>
         <p className="text-muted-foreground text-xl">
