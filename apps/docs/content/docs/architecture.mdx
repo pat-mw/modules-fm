@@ -101,6 +101,8 @@ When the artist enters an apex (`moodflow.ai`), `operations.addDomain` registers
 
 The `/dashboard/domains` list groups apex + `www.<apex>` rows into a **single paired card** with one combined `<DNSTable />` (A record + CNAME together) and one Remove action that tears down both rows. Subdomains and bare apexes without a www sibling render as solo cards. Grouping is render-time over the existing rows; no schema change.
 
+![Domains list — active paired card and a pending paired card with combined DNS table](/domains/list.png)
+
 ### Re-adding domains: resurrect & cross-tenant takeover
 
 `operations.addDomain` doesn't blindly reject every existing row — production showed that artists routinely remove a domain from the Vercel dashboard manually, leaving a stale row behind. The preflight is a four-case decision tree (the same logic runs for the auto-paired `www.<apex>` sibling):
