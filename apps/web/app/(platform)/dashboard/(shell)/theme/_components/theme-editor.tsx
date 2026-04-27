@@ -40,6 +40,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Eye } from 'lucide-react';
 
 import type { ResolvedTenant } from '@modules-fm/orpc';
 import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
@@ -48,6 +49,8 @@ import {
   type AcceptedVarName,
   type ShadcnVarName,
 } from '@modules-fm/tenant/theme';
+import { Button } from '@modules-fm/ui/components/button';
+import { cn } from '@modules-fm/ui/lib/utils';
 
 import {
   themeDraftCollection,
@@ -132,6 +135,11 @@ export function ThemeEditor({
     pages.length > 0 && defaultPageId && defaultPageData ? 'live' : 'components',
   );
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
+  // Mobile (<`lg`, <1024px) shows one panel at a time. Default to
+  // controls; tapping Preview slides the preview in from the right
+  // and slides controls off to the left. Above `lg:` both panels
+  // render side-by-side and the value is ignored.
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
   // Subscribe to the collection — same pattern as
   // `builder-context.tsx`: plain useState + subscribeChanges, NOT
@@ -352,25 +360,52 @@ export function ThemeEditor({
     return () => window.removeEventListener('beforeunload', handler);
   }, [isDirty]);
 
-  // Grid layout note: `grid-rows-[minmax(0,1fr)]` forces the single
-  // row to be exactly the grid's bounded height (instead of CSS
-  // grid's default `auto` behaviour, which sizes the row to the
-  // *taller* column). Without that, expanding categories on the
-  // left or rendering the long Components preview on the right
-  // pushes the whole grid taller and forces the shell wrapper to
-  // scroll — which means both panels move together.
+  // Layout note:
   //
-  // Each column then handles its own scroll: the left controls
-  // tabs already wrap content in `overflow-y-auto`, and
-  // ComponentsPreviewPanel / InlineSitePreviewPanel each include
-  // their own internal scroll containers. With the row bound, both
-  // columns stay inside the viewport and scroll independently.
+  // Desktop (`lg:`+): two columns side-by-side via CSS grid.
+  // `grid-rows-[minmax(0,1fr)]` forces the single row to exactly
+  // the grid's bounded height so each column scrolls independently
+  // (the left controls and the preview each carry their own
+  // `overflow-y-auto` containers). Without the explicit row, CSS
+  // grid sizes to the *taller* column and pushes both panels
+  // through the shell wrapper together.
+  //
+  // Mobile (<`lg`): the dual-column doesn't fold cleanly — both
+  // children compete for viewport height. Switch to a slide-over
+  // pattern: the container becomes `relative overflow-hidden`,
+  // each panel is `absolute inset-0`, and `mobilePreviewOpen`
+  // toggles `translate-x` to slide the controls off-screen left
+  // and the preview in from the right. `lg:`-prefixed utilities
+  // unwind the absolute positioning so the grid takes over on
+  // desktop.
+  //
+  // Off-screen panels get `pointer-events-none` + `aria-hidden` so
+  // their inputs and tooltip triggers don't capture focus or
+  // hover from the visible panel above.
+  const offscreenLeft = mobilePreviewOpen
+    ? '-translate-x-full'
+    : 'translate-x-0';
+  const offscreenRight = mobilePreviewOpen
+    ? 'translate-x-0'
+    : 'translate-x-full';
   return (
-    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+    <div className="relative h-full min-h-0 overflow-hidden lg:grid lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:overflow-visible lg:[grid-template-columns:minmax(0,26rem)_minmax(0,1fr)]">
       {/* Left column: title, mode switcher, preset import, and the
           scrollable controls tabs. Everything previously above the
-          editor lives here so the right column is preview-only. */}
-      <div className="flex min-h-0 flex-col gap-3">
+          editor lives here so the right column is preview-only.
+
+          Mobile: absolute-positioned slide-over track, translates
+          off-screen left when the preview is open. Desktop:
+          unwinds to a normal flex column inside the grid. */}
+      <div
+        className={cn(
+          'absolute inset-0 flex min-h-0 flex-col gap-3 transition-transform duration-300 ease-out',
+          'lg:relative lg:inset-auto lg:translate-x-0 lg:transition-none',
+          offscreenLeft,
+          mobilePreviewOpen && 'pointer-events-none lg:pointer-events-auto',
+        )}
+        aria-hidden={mobilePreviewOpen ? 'true' : undefined}
+      >
         <header className="space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Theme</h1>
           <p className="text-muted-foreground text-xs">
@@ -380,11 +415,25 @@ export function ThemeEditor({
         </header>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <ModeSwitcher mode={mode} onChange={setMode} />
-          <PresetImportCard
-            currentLight={lightMap}
-            currentDark={darkMap}
-            onApply={applyPreset}
-          />
+          <div className="flex items-center gap-2">
+            <PresetImportCard
+              currentLight={lightMap}
+              currentDark={darkMap}
+              onApply={applyPreset}
+            />
+            {/* Mobile-only: open the preview slide-over. Hidden at
+                `lg:`+ where both columns are already visible. */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setMobilePreviewOpen(true)}
+              className="gap-1.5 lg:hidden"
+            >
+              <Eye className="size-3.5" />
+              Preview
+            </Button>
+          </div>
         </div>
         <Tabs defaultValue="colors" className="flex min-h-0 flex-1 flex-col">
           <TabsList variant="line" className="w-full justify-start">
@@ -421,9 +470,34 @@ export function ThemeEditor({
         </Tabs>
       </div>
 
-      {/* Right column: preview tabs + the preview itself, filling
-          the entire column height. No page chrome above it. */}
-      <div className="flex min-h-0 flex-col gap-2">
+      {/* Right column: preview tabs + the preview itself.
+
+          Mobile: starts off-screen right; slides in when
+          `mobilePreviewOpen` flips. A "Back to theme" button at
+          the top dismisses it. Desktop: unwinds to a normal flex
+          column inside the grid. */}
+      <div
+        className={cn(
+          'absolute inset-0 flex min-h-0 flex-col gap-2 transition-transform duration-300 ease-out',
+          'lg:relative lg:inset-auto lg:translate-x-0 lg:transition-none',
+          offscreenRight,
+          !mobilePreviewOpen && 'pointer-events-none lg:pointer-events-auto',
+        )}
+        aria-hidden={!mobilePreviewOpen ? 'true' : undefined}
+      >
+        {/* Mobile-only back-to-controls row. Hidden on desktop. */}
+        <div className="flex items-center gap-2 lg:hidden">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setMobilePreviewOpen(false)}
+            className="-ml-2 gap-1.5"
+          >
+            <ArrowLeft className="size-4" />
+            Back to theme
+          </Button>
+        </div>
         {defaultPageId && defaultPageData ? (
           <PreviewTabs tab={previewTab} onChange={setPreviewTab} />
         ) : null}
