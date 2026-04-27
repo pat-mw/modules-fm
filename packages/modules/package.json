@@ -8,9 +8,12 @@
     "./registry": "./src/registry.ts",
     "./routers": "./src/routers.ts",
     "./schemas": "./src/schemas.ts",
+    "./server-loaders": "./src/server-loaders.ts",
     "./mount-paths": "./src/mount-paths.ts",
     "./hero": "./src/hero/index.ts",
     "./links": "./src/links/index.ts",
+    "./shows": "./src/shows/index.ts",
+    "./shows/routes": "./src/shows/routes/index.ts",
     "./shows/schema": "./src/shows/schema.ts"
   },
   "scripts": {
@@ -27,15 +30,19 @@
     "@modules-fm/env": "workspace:*",
     "@modules-fm/module-kit": "workspace:*",
     "@modules-fm/orpc": "workspace:*",
+    "@modules-fm/tenant": "workspace:*",
     "@modules-fm/ui": "workspace:*",
+    "@orpc/server": "^1.13.14",
     "@tanstack/react-query": "^5.60.0",
     "drizzle-orm": "^0.38.0",
     "lucide-react": "^0.454.0",
     "nanoid": "^5.0.0",
+    "sonner": "^2.0.7",
     "zod": "^3.23.8",
     "zod-to-json-schema": "^3.23.5"
   },
   "peerDependencies": {
+    "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

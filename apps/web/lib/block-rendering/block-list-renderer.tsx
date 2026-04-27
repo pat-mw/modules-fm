@@ -1,5 +1,6 @@
 import { runMigrations } from '@modules-fm/module-kit';
 import { getModule } from '@modules-fm/modules/registry';
+import { SERVER_BLOCK_LOADERS } from '@modules-fm/modules/server-loaders';
 import type { ResolvedTenant } from '@modules-fm/orpc';
 
 /**
@@ -35,7 +36,7 @@ export type RenderableBlock = {
   config: unknown;
 };
 
-export function BlockListRenderer({
+export async function BlockListRenderer({
   blocks,
   tenant,
   filterEnabledModules = false,
@@ -47,49 +48,71 @@ export function BlockListRenderer({
   /** Prefix for the console.warn lines on registry / parse misses. */
   logTag?: string;
 }) {
+  // Resolve each block's parsed config + (optionally) loaded data
+  // before rendering. Blocks whose module ships a server loader (per
+  // `SERVER_BLOCK_LOADERS`) get their data fetched here so the
+  // `Render` component can stay pure and client-bundleable.
+  const prepared = await Promise.all(
+    blocks.map(async (block) => {
+      if (
+        filterEnabledModules &&
+        !tenant.enabledModules.includes(block.moduleSlug)
+      ) {
+        return null;
+      }
+      const mod = getModule(block.moduleSlug);
+      if (!mod) {
+        console.warn(
+          `[${logTag}] unknown module on block ${block.id}: ${block.moduleSlug}`,
+        );
+        return null;
+      }
+      const blockDef = mod.blocks[block.blockSlug];
+      if (!blockDef) {
+        console.warn(
+          `[${logTag}] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
+        );
+        return null;
+      }
+
+      const migratedConfig = runMigrations(
+        block.moduleVersion,
+        mod.manifest.version,
+        block.config,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ((blockDef as any).migrations ?? []) as [],
+      );
+
+      const parsed = blockDef.schema.safeParse(migratedConfig);
+      if (!parsed.success) {
+        console.warn(
+          `[${logTag}] invalid config for block ${block.id}:`,
+          parsed.error.flatten(),
+        );
+        return null;
+      }
+
+      const loader = SERVER_BLOCK_LOADERS[block.moduleSlug]?.[block.blockSlug];
+      const data = loader ? await loader(parsed.data, tenant) : undefined;
+
+      return { block, blockDef, config: parsed.data, data };
+    }),
+  );
+
   return (
     <>
-      {blocks.map((block) => {
-        if (
-          filterEnabledModules &&
-          !tenant.enabledModules.includes(block.moduleSlug)
-        ) {
-          return null;
-        }
-        const mod = getModule(block.moduleSlug);
-        if (!mod) {
-          console.warn(
-            `[${logTag}] unknown module on block ${block.id}: ${block.moduleSlug}`,
-          );
-          return null;
-        }
-        const blockDef = mod.blocks[block.blockSlug];
-        if (!blockDef) {
-          console.warn(
-            `[${logTag}] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
-          );
-          return null;
-        }
-
-        const migratedConfig = runMigrations(
-          block.moduleVersion,
-          mod.manifest.version,
-          block.config,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ((blockDef as any).migrations ?? []) as [],
-        );
-
-        const parsed = blockDef.schema.safeParse(migratedConfig);
-        if (!parsed.success) {
-          console.warn(
-            `[${logTag}] invalid config for block ${block.id}:`,
-            parsed.error.flatten(),
-          );
-          return null;
-        }
-
+      {prepared.map((entry) => {
+        if (!entry) return null;
+        const { block, blockDef, config, data } = entry;
         const Render = blockDef.Render;
-        return <Render key={block.id} config={parsed.data} tenant={tenant} />;
+        return (
+          <Render
+            key={block.id}
+            config={config}
+            tenant={tenant}
+            data={data}
+          />
+        );
       })}
     </>
   );

@@ -37,5 +37,14 @@ export default async function DashboardLayout({
   if (myTenants.length === 0) {
     redirect('/welcome');
   }
-  return <DashboardOrpcProvider>{children}</DashboardOrpcProvider>;
+  // Single-tenant convention: pass the user's primary tenant id to
+  // the provider so module-contributed surfaces (Manager, Settings,
+  // featured-show Editor) can call `tenantProcedure`-backed routes
+  // without each call site computing the tenant id. Swap to the
+  // active tenant id when a switcher lands.
+  return (
+    <DashboardOrpcProvider tenantId={myTenants[0]!.tenant.id}>
+      {children}
+    </DashboardOrpcProvider>
+  );
 }

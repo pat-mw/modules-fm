@@ -20,7 +20,7 @@
  */
 
 import type { ComponentType } from 'react';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 
 import type { ModuleCapabilities } from '@modules-fm/db/schema/core';
 import type { ResolvedTenant } from '@modules-fm/orpc';
@@ -51,10 +51,17 @@ export type TenantContext = ResolvedTenant;
  *   - `config` is parsed through `BlockDef.schema` before the component
  *      is called, so it's guaranteed to match `TConfig`.
  *   - `tenant` is the resolved tenant for the current host.
+ *   - `data` is supplied by the module's optional server loader (see
+ *     `packages/modules/src/server-loaders.ts`) when the block needs
+ *     server-fetched data. Pure-render blocks (hero, link-tree) leave
+ *     it `undefined`. Renders cast it to the shape they expect; the
+ *     `unknown` type keeps `Render` itself client-bundleable so the
+ *     page-builder palette doesn't drag DB imports into the browser.
  */
 export type BlockRenderProps<TConfig> = {
   config: TConfig;
   tenant: TenantContext;
+  data?: unknown;
 };
 
 /**
@@ -122,14 +129,22 @@ export type Manifest = {
  * Optional dashboard surfaces contributed by full-feature modules.
  * Mounted in `/dashboard/modules/<slug>` by the platform app.
  *
- * - `Manager` — CRUD UI over the module's own tables (e.g. shows list).
+ * - `Manager` — CRUD UI over the module's own tables (e.g. shows
+ *   list). Renders prop-less; data fetching happens inside the
+ *   component via the `<ModuleOrpcProvider>` mounted at the
+ *   dashboard layout.
  * - `Settings` — per-tenant settings form driven by `settingsSchema`.
+ *   Receives the current `tenant_modules.settings` JSONB as
+ *   `initialSettings` so it renders against real values on first
+ *   paint (no flash of "loading…"). The module's settings Zod
+ *   schema parses the prop locally; defaults fill in for missing
+ *   keys.
  *
  * Block-only modules omit this field entirely.
  */
 export type ModuleDashboardSlots = {
   Manager?: ComponentType;
-  Settings?: ComponentType;
+  Settings?: ComponentType<{ initialSettings?: unknown }>;
 };
 
 /**
@@ -149,8 +164,16 @@ export type ModuleExport<TSettings = unknown> = {
   blocks: Record<string, BlockDef<any>>;
   /** Module-contributed oRPC router, merged into `modules.<slug>` at the app root. */
   orpcRouter?: unknown;
-  /** Zod schema for the per-tenant settings JSONB (`tenant_modules.settings`). */
-  settingsSchema?: ZodType<TSettings>;
+  /**
+   * Zod schema for the per-tenant settings JSONB
+   * (`tenant_modules.settings`). Asymmetric input/output is fine
+   * here — settings are validated server-side at write time, so
+   * `.default()` / `.optional()` widenings (input `string | undefined`,
+   * output `string`) are a feature: missing keys land defaults.
+   * That's the opposite of `BlockDef.schema` which does require
+   * symmetry.
+   */
+  settingsSchema?: ZodType<TSettings, ZodTypeDef, unknown>;
   /** Dashboard surfaces mounted at `/dashboard/modules/<slug>`. */
   dashboard?: ModuleDashboardSlots;
 };
