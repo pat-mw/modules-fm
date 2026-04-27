@@ -89,7 +89,7 @@ function DialogDrawerContent({
   if (isMobile) {
     return (
       <DrawerContent
-        className={cn("max-h-[92vh]", className)}
+        className={cn("max-h-[92dvh]", className)}
         {...props}
       >
         <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">

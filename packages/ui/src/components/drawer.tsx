@@ -6,27 +6,9 @@ import { Drawer as DrawerPrimitive } from "vaul"
 import { cn } from "@modules-fm/ui/lib/utils"
 
 function Drawer({
-  repositionInputs = false,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
-  // Vaul defaults `repositionInputs` to `true`, which translates the
-  // entire drawer up when an input gets focus and the on-screen
-  // keyboard appears. With our bottom-anchored, `h-[80vh]` content
-  // and inputs near the top of the drawer, that over-corrects and
-  // pushes the focused input above the visible viewport (and leaves
-  // the drawer translated until the user manually drags it down).
-  // Disabling Vaul's repositioning lets the browser's default
-  // scroll-into-view handle keyboard avoidance against the drawer's
-  // own `overflow-y-auto` body — the drawer stays anchored, the
-  // input scrolls into view inside it. Callers can opt back in by
-  // passing `repositionInputs={true}` explicitly.
-  return (
-    <DrawerPrimitive.Root
-      data-slot="drawer"
-      repositionInputs={repositionInputs}
-      {...props}
-    />
-  )
+  return <DrawerPrimitive.Root data-slot="drawer" {...props} />
 }
 
 function DrawerTrigger({

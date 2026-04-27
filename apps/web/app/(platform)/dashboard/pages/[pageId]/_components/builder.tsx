@@ -162,7 +162,7 @@ function BuilderMobile({
       </div>
 
       <Drawer open={paletteOpen} onOpenChange={setPaletteOpen}>
-        <DrawerContent className="h-[80vh]">
+        <DrawerContent className="max-h-[80dvh]">
           <DrawerTitle className="sr-only">Add block</DrawerTitle>
           <DrawerDescription className="sr-only">
             Browse the catalog and tap a block to add it to this page.
@@ -187,7 +187,7 @@ function BuilderMobile({
           if (!open) selectBlock(null);
         }}
       >
-        <DrawerContent className="h-[80vh]">
+        <DrawerContent className="max-h-[80dvh]">
           <DrawerTitle className="sr-only">Inspect block</DrawerTitle>
           <DrawerDescription className="sr-only">
             Edit the selected block&apos;s properties.

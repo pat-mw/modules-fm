@@ -53,29 +53,51 @@ Mobile (375×812) and desktop:
 - [ ] **Open DevTools console.** No unhandled `ZodError` should be
       logged at any point.
 
-### Issue 2 — Vaul drawer no longer slides above viewport on keyboard
+### Issue 2 — Vaul drawer keyboard handling (autosize + dvh)
 
 **Mobile only** — needs an OS keyboard. Use a real phone or a
 device emulator that surfaces the keyboard (Xcode Simulator,
 Android emulator with on-screen keyboard). Desktop browser
 preview can't reproduce.
 
+The architecture (post-revision): Vaul's `repositionInputs={true}`
+default is on; `<DrawerContent>` uses `max-h-[80dvh]` (autosize up
+to 80% of dynamic viewport, which shrinks with the keyboard).
+Critical to test BOTH short and tall inspector cases, since the
+revision specifically addresses the tall case the first fix-up
+short-circuited.
+
+**Short content (Hero — 3 fields):**
 - [ ] Open the page builder on the phone (375×812).
 - [ ] Tap a Hero block → tap **Edit** → inspector drawer slides up.
+      The drawer is **shorter than 80dvh** (height matches Hero's
+      ~3 fields, not forced to 80%).
 - [ ] Tap the **Headline** input. **Expected:** keyboard rises;
-      drawer **stays anchored at the bottom**; the headline input
-      scrolls into view *inside* the drawer's internal scroll
-      container. The drawer's drag handle stays visible.
-- [ ] Tap the **Subtitle** input (further down the form). **Expected:**
-      drawer scrolls its inner content to keep the subtitle visible;
-      the drawer itself does not translate.
-- [ ] Dismiss keyboard (tap "Done" / scroll). **Expected:** drawer
-      remains anchored. **No** stuck-up state requiring a manual
-      drag-down to recover.
-- [ ] Repeat on the **Page settings** dialog: top-bar kebab → Page
-      settings → tap Title field → keyboard rises; same anchored
-      behavior. (DialogDrawer's mobile branch inherits the wrapper
-      default.)
+      drawer stays fully visible above the keyboard (with autosize
+      it doesn't need to translate).
+- [ ] Tap the **Subtitle** input. **Expected:** same — fully visible.
+- [ ] Dismiss keyboard. **Expected:** drawer position unchanged.
+
+**Tall content (test by adding a Links block + populating many rows):**
+- [ ] Tap **+ Add block** → palette drawer opens → tap **Links**.
+      Palette closes, inspector drawer opens with the new Links
+      block. Add ~6+ link rows to make the form taller than 80dvh.
+- [ ] The drawer caps at **80dvh** (it doesn't grow past that).
+      Drag handle visible; you can scroll inside the drawer.
+- [ ] Tap a text input near the **bottom** of the form
+      (e.g. label or URL on row 5+). **Expected:** Vaul scrolls
+      that input into view *inside the drawer*. Drawer itself
+      stays anchored at the bottom of the viewport.
+- [ ] Tap a text input near the **top** of the form
+      (e.g. heading). **Expected:** input remains visible (drawer
+      may translate slightly but never above the viewport).
+- [ ] Dismiss keyboard. **Expected:** drawer returns cleanly to its
+      open position. No stuck-up state, no manual drag needed.
+
+**Page settings dialog (DialogDrawer mobile branch, autosize):**
+- [ ] Top-bar kebab → Page settings → tap Title field → keyboard
+      rises; same well-behaved scrolling. (Same `max-h-[Xdvh]`
+      pattern as the inspector drawer.)
 
 ### Issue 3 — Links block tooltip no longer crashes
 

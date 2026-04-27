@@ -261,14 +261,24 @@ slice — small amendments to the same seam).
   `config` prop as the parsed shape, but in practice tolerate
   in-progress empty values; the cast acknowledges that gap rather
   than papering over it with try/catch around every render.
-- **`repositionInputs={false}` default** on the wrapper at
-  `packages/ui/src/components/drawer.tsx`. With Vaul's repositioning
-  off, the browser's default scroll-into-view kicks in against the
-  inspector body's `overflow-y-auto` container. The drawer stays
-  anchored; the input scrolls into view inside it. One change covers
-  all three call sites (palette drawer, inspector drawer,
-  `<DialogDrawer>`'s mobile branch). Callers can opt back in by
-  passing `repositionInputs={true}` explicitly.
+- **Drawer autosize on `dvh`** (revised — see "Revision" below).
+  The first attempt set `repositionInputs={false}` as a wrapper
+  default, which short-circuited Vaul's keyboard handling entirely.
+  That worked for low-input drawers (Hero — 3 fields) but fights
+  the library and would feel wrong on a tall inspector where the
+  focused input could end up under the keyboard with no
+  repositioning to rescue it. The actual root cause was the *fixed*
+  `h-[80vh]` on `<DrawerContent>`: Vaul's reposition logic measures
+  the drawer with `getBoundingClientRect()`, and a hard 80% viewport
+  height with an input near the top forces a translate so large the
+  drawer's top edge ends up well above the viewport. With
+  `<DrawerContent className="max-h-[80dvh]">`, the drawer's height
+  matches its content (capped at 80% of the dynamic viewport — which
+  shrinks when the keyboard opens), and Vaul's default
+  `repositionInputs={true}` does the right thing: short drawers
+  don't need to translate at all; tall drawers cap at 80dvh and the
+  inspector's existing `flex-1 overflow-y-auto` body scrolls the
+  input into view inside the drawer.
 - **`<TooltipProvider delayDuration={0}>`** wrapping the `Builder`
   return in `_components/builder.tsx`. Wraps `BuilderProvider` (not
   inside it) so `TopBar`, `DirtyBanner`, `ConflictPrompt`, and any
@@ -280,35 +290,80 @@ slice — small amendments to the same seam).
 - **new** `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/parse-config.ts`
 - `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/inspector.tsx` (line 78 swap)
 - `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/block-card.tsx` (line 202 swap)
-- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/builder.tsx` (TooltipProvider wrap)
-- `packages/ui/src/components/drawer.tsx` (`repositionInputs={false}` default)
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/builder.tsx` (TooltipProvider wrap + `h-[80vh]` → `max-h-[80dvh]` on both drawers)
+- `packages/ui/src/components/drawer.tsx` (no behavioural change in the final form — wrapper stays a pass-through)
+- `packages/ui/src/components/dialog-drawer.tsx` (`max-h-[92vh]` → `max-h-[92dvh]` for keyboard-aware viewport)
 - **new** `scratchpads/mobile-optimisation/verification-outstanding.md`
-- this file (Fix-up section)
+- this file (Fix-up + Revision sections)
+
+### Revision (second fix-up commit)
+
+User push-back after the first fix-up: "setting `repositionInputs`
+to `false` is the wrong approach — isn't this property supposed to
+handle this for us? Then instead of having a fixed-height drawer
+we allow autosizing?" Correct read.
+
+Reverted the wrapper-level `repositionInputs={false}` default —
+`packages/ui/src/components/drawer.tsx` is back to a pass-through.
+Vaul's `repositionInputs={true}` default is the canonical pattern
+and the library should own keyboard avoidance.
+
+The actual cause of the over-translate was the *fixed* height on
+`<DrawerContent>`. Vaul's reposition logic measures the drawer with
+`getBoundingClientRect()`; with `h-[80vh]` (a hard 80% viewport
+height) and an input near the top of the drawer's content, Vaul
+translates the drawer up far enough to put the input at viewport
+center, which pushes the drawer's top edge well above the visible
+viewport.
+
+Replacement: autosize content + dynamic-viewport cap.
+
+- `<DrawerContent className="h-[80vh]">` →
+  `<DrawerContent className="max-h-[80dvh]">` on both
+  `BuilderMobile` drawers (palette + inspector).
+- `max-h-[92vh]` → `max-h-[92dvh]` on `DialogDrawerContent` (mobile
+  branch) for the same reason.
+
+What this gives:
+- Short content (Hero — 3 fields): drawer is short, Vaul has nothing
+  to translate.
+- Tall content (Links — many rows, future modules): drawer caps at
+  80dvh, the inspector's `flex-1 overflow-y-auto` body scrolls the
+  focused input into view inside the drawer.
+- `dvh` instead of `vh`: when the keyboard opens, `dvh` shrinks
+  with the visual viewport (iOS Safari + Chrome Android both honor
+  it), so the cap matches the *available* viewport rather than the
+  pre-keyboard one.
+
+This is the canonical Vaul pattern and matches what the user's gut
+was pointing at.
 
 ### Verification
 
-- `pnpm typecheck` — 11/11 green ✅
+- `pnpm typecheck` — 11/11 green (both fix-ups) ✅
 - **Live mobile preview** (375×812 with real keyboard): **owed.**
   Recorded in `scratchpads/mobile-optimisation/verification-outstanding.md`
-  with the full checklist for issues 1, 2 (mobile-only), and 3.
-  Reasons it didn't run in-session: the worktree's active env points
-  at cloud Supabase, which combined with Turbopack HMR rebuilds made
-  the dev preview navigation flaky enough that the page builder
-  route would intermittently 401 on the `tenants.listMine()` call
-  before the inspector flow could be exercised. Switching the
-  worktree's `.env.local` to point at local Supabase didn't bottom
-  out the auth issue in the time available. Code paths are narrow,
-  the schema-parse + provider fixes are deterministic from
-  inspection, and the Vaul fix is grounded in the library's own
-  source — but the user's physical-device flows still need a real
-  pass before merging.
+  with the full checklist for issues 1, 2 (mobile-only — needs both
+  short *and* tall inspector cases now), and 3.
+  Reasons live verification didn't run in-session: the worktree's
+  active env points at cloud Supabase, which combined with Turbopack
+  HMR rebuilds made the dev preview navigation flaky enough that
+  the page builder route would intermittently 401 on the
+  `tenants.listMine()` call before the inspector flow could be
+  exercised. The user re-tested the first fix-up on a real phone
+  and confirmed it worked for short content; the revision to
+  autosize+`dvh` is a more correct architecture but inherits the
+  same "needs a real keyboard to verify" requirement.
 
 ## State
 
-complete (code) — fix-up commit pushed to branch
+complete (code) — both fix-up commits pushed to branch
 `mobile-optimisation/update-08-page-builder-mobile`. Live mobile
 re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
-checklist in `verification-outstanding.md`.
+checklist in `verification-outstanding.md`. The revision should
+make tall inspectors (future Links / shows / multi-field modules)
+behave correctly on a phone keyboard — needs confirmation on
+device.
 
 ## For the next session
 
