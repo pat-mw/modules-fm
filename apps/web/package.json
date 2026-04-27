@@ -22,6 +22,7 @@
     "@modules-fm/module-kit": "workspace:*",
     "@modules-fm/modules": "workspace:*",
     "@modules-fm/orpc": "workspace:*",
+    "@modules-fm/router": "workspace:*",
     "@modules-fm/tenant": "workspace:*",
     "@modules-fm/ui": "workspace:*",
     "@orpc/client": "^1.13.14",

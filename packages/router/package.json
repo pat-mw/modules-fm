@@ -1,0 +1,20 @@
+{
+  "name": "@modules-fm/router",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modules-fm/modules": "workspace:*",
+    "@modules-fm/orpc": "workspace:*"
+  },
+  "devDependencies": {
+    "@modules-fm/typescript-config": "workspace:*",
+    "typescript": "^5.6.0"
+  }
+}

@@ -12,6 +12,7 @@ const config: NextConfig = {
     '@modules-fm/module-kit',
     '@modules-fm/modules',
     '@modules-fm/orpc',
+    '@modules-fm/router',
     '@modules-fm/tenant',
     '@modules-fm/ui',
   ],
