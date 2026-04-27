@@ -296,7 +296,7 @@ slice — small amendments to the same seam).
 - **new** `scratchpads/mobile-optimisation/verification-outstanding.md`
 - this file (Fix-up + Revision sections)
 
-### Revision (second fix-up commit)
+### Revision (second fix-up commit) + scroll fix (third)
 
 User push-back after the first fix-up: "setting `repositionInputs`
 to `false` is the wrong approach — isn't this property supposed to
@@ -338,6 +338,44 @@ What this gives:
 This is the canonical Vaul pattern and matches what the user's gut
 was pointing at.
 
+#### Scroll fix follow-up (third fix-up commit)
+
+User report after applying the autosize+dvh revision: short content
+worked, but tall content (Links inspector with several rows) **did
+not scroll** — the user couldn't reach the "Add link" button at the
+bottom; the content just got clipped past the viewport.
+
+Root cause: a slice 08 incomplete migration. The inspector's
+**with-block** branch (`inspector.tsx:53`) was missing the
+responsive `h-full w-full md:` height/width pattern its **empty
+state** branch (line 33) already had. Specifically the with-block
+aside was `flex w-[360px] shrink-0 flex-col border-l` — fixed
+desktop width, no height management. Without `h-full`, the aside's
+height tracked its content (header + body), and the body's
+`flex-1 overflow-y-auto` had no constrained parent height to
+trigger inner scrolling. The aside grew taller than the drawer's
+`max-h-[80dvh]` cap and the overflow was simply clipped past the
+viewport bottom.
+
+Aligned the with-block aside with the empty-state pattern, plus
+added `min-h-0` to make flex shrinking work for the scrollable
+body. Also added `min-h-0` to Palette's aside + body and to
+PageOutline's body for the same reason — they have the right outer
+shape but were vulnerable to the same min-content-blocks-shrink
+flex gotcha.
+
+Files touched in the third fix-up:
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/inspector.tsx` — with-block aside now matches the empty-state's `h-full min-h-0 w-full md:w-[360px] md:border-l`; body is `min-h-0 flex-1 overflow-y-auto`.
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/palette.tsx` — `min-h-0` added to the aside and to the BlocksTab body.
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/page-outline.tsx` — `min-h-0` added to the scroll body.
+
+`min-h-0` is the standard CSS fix for "flex item with overflow-y-auto
+inside a flex column doesn't actually scroll": flex items default to
+`min-height: auto` (= min-content), which prevents flex-shrink from
+shrinking them below their intrinsic content size. With `min-h-0`,
+flex-1 can actually claim its allocated flex space and the
+overflow-y-auto kicks in.
+
 ### Verification
 
 - `pnpm typecheck` — 11/11 green (both fix-ups) ✅
@@ -357,13 +395,19 @@ was pointing at.
 
 ## State
 
-complete (code) — both fix-up commits pushed to branch
-`mobile-optimisation/update-08-page-builder-mobile`. Live mobile
-re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
-checklist in `verification-outstanding.md`. The revision should
-make tall inspectors (future Links / shows / multi-field modules)
-behave correctly on a phone keyboard — needs confirmation on
-device.
+complete (code) — three fix-up commits pushed to branch
+`mobile-optimisation/update-08-page-builder-mobile`:
+1. graceful block edits + initial drawer keyboard + tooltip provider
+2. drawer keyboard re-revision (autosize + dvh)
+3. inner-scroll fix (`min-h-0` + responsive aside in inspector with-block branch)
+
+Live mobile re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
+checklist in `verification-outstanding.md`. With the scroll fix in
+place, tall inspectors (Links with many rows; future shows /
+multi-field modules) should now (a) cap at 80dvh, (b) scroll their
+inner body to reveal the Add-link button and other below-fold
+controls, and (c) let Vaul reposition the focused input correctly
+when the keyboard opens.
 
 ## For the next session
 

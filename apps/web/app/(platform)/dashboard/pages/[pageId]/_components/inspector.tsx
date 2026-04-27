@@ -50,7 +50,7 @@ export function Inspector() {
   const def = mod?.blocks?.[block.blockSlug];
 
   return (
-    <aside className="border-border bg-card flex w-[360px] shrink-0 flex-col border-l">
+    <aside className="border-border bg-card flex h-full min-h-0 w-full shrink-0 flex-col md:w-[360px] md:border-l">
       <div className="border-border/60 flex h-[42px] shrink-0 items-center justify-between gap-2 border-b px-3">
         <div className="inline-flex items-center gap-2">
           <span className="bg-primary/15 text-primary border-primary/30 inline-flex items-center rounded border px-1 py-0.5 font-mono text-[10px] tracking-[0.15em] uppercase">
@@ -72,7 +72,7 @@ export function Inspector() {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         {def ? (
           <EditorOrpcProvider client={orpcClient}>
             <def.Editor

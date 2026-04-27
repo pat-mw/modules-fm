@@ -83,7 +83,12 @@ short-circuited.
       Palette closes, inspector drawer opens with the new Links
       block. Add ~6+ link rows to make the form taller than 80dvh.
 - [ ] The drawer caps at **80dvh** (it doesn't grow past that).
-      Drag handle visible; you can scroll inside the drawer.
+      Drag handle visible.
+- [ ] **Scroll inside the drawer body.** Expected: you can reach
+      the **"Add link"** button at the bottom of the form by
+      scrolling. (Was broken in the second fix-up — fixed in the
+      third by adding `min-h-0` + `h-full` to the inspector's
+      with-block aside.)
 - [ ] Tap a text input near the **bottom** of the form
       (e.g. label or URL on row 5+). **Expected:** Vaul scrolls
       that input into view *inside the drawer*. Drawer itself
@@ -93,6 +98,11 @@ short-circuited.
       may translate slightly but never above the viewport).
 - [ ] Dismiss keyboard. **Expected:** drawer returns cleanly to its
       open position. No stuck-up state, no manual drag needed.
+
+**Palette with many modules (sanity for the same min-h-0 fix):**
+- [ ] Tap **+ Add block**. If the palette has more modules than
+      fit in 80dvh, you should be able to scroll to reach
+      lower-listed blocks.
 
 **Page settings dialog (DialogDrawer mobile branch, autosize):**
 - [ ] Top-bar kebab → Page settings → tap Title field → keyboard

@@ -37,7 +37,7 @@ export function Palette({
   const [tab, setTab] = useState<Tab>('blocks');
 
   return (
-    <aside className="border-border bg-card flex h-full w-full shrink-0 flex-col md:w-[280px] md:border-r">
+    <aside className="border-border bg-card flex h-full min-h-0 w-full shrink-0 flex-col md:w-[280px] md:border-r">
       <div className="border-border/60 flex h-[42px] shrink-0 border-b">
         <TabButton
           active={tab === 'blocks'}
@@ -154,7 +154,7 @@ function BlocksTab({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-2">
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {filtered.length === 0 ? (
           <p className="text-muted-foreground px-2 py-4 text-xs">
             No blocks match &quot;{state.paletteSearch}&quot;.

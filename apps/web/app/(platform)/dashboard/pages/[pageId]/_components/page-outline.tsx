@@ -65,7 +65,7 @@ export function PageOutline() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-2">
+    <div className="min-h-0 flex-1 overflow-y-auto p-2">
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
