@@ -430,22 +430,73 @@ Files touched in the fourth fix-up:
   autosize+`dvh` is a more correct architecture but inherits the
   same "needs a real keyboard to verify" requirement.
 
+### Vaul keyboard restore — patch upstream Vaul (fifth fix-up)
+
+After the scroll fix in (4), live mobile testing surfaced one more
+issue: "sometimes when i focus on an input and then defocus, the
+size to which the drawer compacts to is smaller than it was before
+i focused. This is not the expected behaviour. It should snap down
+back to the maximum height."
+
+Web search turned up an exact match — open Vaul issues:
+- [#538 — Height not restored to initial when keyboard closes in Android](https://github.com/emilkowalski/vaul/issues/538)
+- [#514 — Drawer doesn't reposition after blurring text input](https://github.com/emilkowalski/vaul/issues/514)
+- [#503 — Drawer does not reposition to bottom of the screen when using input in IOS](https://github.com/emilkowalski/vaul/issues/503)
+
+Upstream fix: [PR #539 — Fix Height not restored to initial when keyboard closes in Android](https://github.com/emilkowalski/vaul/pull/539).
+Open and unmerged at time of writing. Vaul on npm (1.1.2, last
+published Dec 2024) does not have it.
+
+Initial workaround attempt (and the community's stated workaround
+in #503's comments) was `repositionInputs={false}` — opt out of
+Vaul's keyboard handling entirely and rely on `dvh` + browser
+scroll-into-view. User's correct push-back: "Our workaround is
+ugly. If PR #539 truly fixes it, I'd rather you actually patch
+this solution using a patch in this project. And then let vaul
+natively handle it."
+
+So instead of the per-call-site opt-out, **applied PR #539's diff
+to `vaul@1.1.2` via `pnpm patch`**. The generated patch lives at
+`patches/vaul@1.1.2.patch` (referenced from `package.json`'s
+`pnpm.patchedDependencies`). Two changes mirroring the upstream
+PR exactly:
+
+1. Add an `isAndroid()` helper next to `isMobileFirefox()` in the
+   compiled `dist/index.mjs` and `dist/index.js`.
+2. Change `else if (!isMobileFirefox())` →
+   `else if (!isMobileFirefox() && !isAndroid())` on the
+   height-restore branch in the visualViewport handler — same
+   skip Mobile Firefox already had.
+
+That removes the broken Android height-restore call, letting the
+browser handle the natural viewport restoration when the keyboard
+hides. Vaul still owns keyboard repositioning everywhere else
+(`repositionInputs={true}` is back to its default; no opt-out at
+the call site).
+
+Once PR #539 lands upstream and we bump Vaul, the `patches/vaul@*`
+file can be deleted along with the `patchedDependencies` entry —
+`pnpm install` will fail noisily if the patch no longer applies,
+which is the natural reminder.
+
 ## State
 
-complete (code) — four fix-up commits pushed to branch
+complete (code) — five fix-up commits pushed to branch
 `mobile-optimisation/update-08-page-builder-mobile`:
 1. graceful block edits + initial drawer keyboard + tooltip provider
 2. drawer keyboard re-revision (autosize + dvh)
 3. inner-scroll attempt (`min-h-0` + matching aside structure) — insufficient
 4. inner-scroll actual fix (replace unconditional `shrink-0` with `md:flex-none`; mobile aside flexes inside the drawer column)
+5. patch Vaul (PR #539) so Android height-restore on keyboard-close skips the buggy code path; Vaul native keyboard handling stays on
 
 Live mobile re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
-checklist in `verification-outstanding.md`. With the scroll fix in
-place, tall inspectors (Links with many rows; future shows /
-multi-field modules) should now (a) cap at 80dvh, (b) scroll their
-inner body to reveal the Add-link button and other below-fold
-controls, and (c) let Vaul reposition the focused input correctly
-when the keyboard opens.
+checklist in `verification-outstanding.md`. With the patch + the
+prior structural fixes in place, tall inspectors should now
+(a) cap at 80dvh, (b) scroll their inner body to reveal the
+Add-link button and other below-fold controls, (c) let Vaul
+reposition the focused input correctly when the keyboard opens,
+AND (d) snap back to full height when the keyboard hides without
+getting stuck at an intermediate height.
 
 ## For the next session
 
