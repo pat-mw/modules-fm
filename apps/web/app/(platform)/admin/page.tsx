@@ -25,7 +25,7 @@ export default async function AdminHome() {
   const moduleByStatus = bucket(moduleRows, (m) => m.status);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-8 py-10">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10 sm:px-6 md:px-8">
       <header className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">
           Platform admin
