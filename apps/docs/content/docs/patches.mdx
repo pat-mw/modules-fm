@@ -1,0 +1,152 @@
+---
+title: Patches
+description: Local patches we apply to upstream packages — what each one fixes, why we patched instead of waiting, and how to remove each patch when upstream lands the fix.
+---
+
+We occasionally patch an upstream npm package directly when a bug
+materially affects modules.fm and the upstream fix is open but
+unmerged. Patches live in [`patches/`](https://github.com/pat-mw/modules-fm/tree/main/patches)
+at the repo root and are applied by `pnpm` via the
+`pnpm.patchedDependencies` entry in the root `package.json`. Each
+patch is a unified diff against the package's installed contents
+(usually compiled `dist/`); pnpm reapplies it on every
+`pnpm install`.
+
+Two ground rules:
+
+1. **Document the patch here.** A patch you can't trace later is
+   technical debt with no half-life — when something breaks, the
+   first person to touch the package needs to know *why* this diff
+   exists, *what* upstream issue it tracks, and *when* it can be
+   deleted.
+2. **Remove the patch the moment upstream merges.** Bump the
+   package, run `pnpm install`. If the patch no longer applies,
+   pnpm will fail loudly — that's the prompt to delete the patch
+   file *and* the `patchedDependencies` entry.
+
+---
+
+## Active patches
+
+### `vaul@1.1.2`
+
+**File:** [`patches/vaul@1.1.2.patch`](https://github.com/pat-mw/modules-fm/blob/main/patches/vaul@1.1.2.patch)
+
+**Why:** On Android, Vaul's bottom-anchored `<Drawer>` doesn't
+restore its height after the on-screen keyboard hides. The drawer
+gets stuck at a partial height and the user has to manually drag
+it down to recover. Affects every drawer in the app once it
+contains a focusable input — the page-builder palette and inspector
+drawers were the trigger.
+
+**Tracking:**
+
+- [vaul#538 — Height not restored to initial when keyboard closes in Android](https://github.com/emilkowalski/vaul/issues/538) — root issue.
+- [vaul#514 — Drawer doesn't reposition after blurring text input](https://github.com/emilkowalski/vaul/issues/514) — sister issue (iOS).
+- [vaul#503 — Drawer does not reposition to bottom of the screen on iOS](https://github.com/emilkowalski/vaul/issues/503) — same family.
+- [vaul#539 — Fix Height not restored to initial when keyboard closes in Android](https://github.com/emilkowalski/vaul/pull/539) — **this is the upstream fix we ship as a local patch**. Open and unmerged at the time of writing. Latest published Vaul (`1.1.2`, Dec 2024) does not include it.
+
+**What the patch does:** mirrors PR #539's diff applied to the
+compiled `dist/index.mjs` and `dist/index.js`:
+
+1. Adds an `isAndroid()` helper next to `isMobileFirefox()`.
+2. Adds `&& !isAndroid()` to the height-restore branch in the
+   `onVisualViewportChange` handler — the same skip Mobile Firefox
+   already had upstream for similar reasons.
+
+After the patch, when an Android user blurs an input inside a
+drawer, Vaul no longer overwrites `drawerRef.current.style.height`
+with the captured `initialDrawerHeight`. The browser handles
+viewport restoration naturally via `dvh`-based sizing on the
+drawer's `<DrawerContent>` (`max-h-[80dvh]` on the page builder,
+`max-h-[92dvh]` on `<DialogDrawer>`).
+
+The community workaround mentioned in the upstream issues —
+`repositionInputs={false}` — works but disables Vaul's keyboard
+handling everywhere, including the parts that still work
+correctly. The patch is more surgical: keep Vaul's repositioning,
+just skip the one broken line on Android.
+
+**Remove when:** vaul#539 (or any upstream release that ships an
+equivalent fix) is merged and we bump our `vaul` dependency past
+that release. `pnpm install` will then fail to apply the patch
+(line numbers / context will have shifted), which is the cue to:
+
+```bash
+pnpm remove vaul   # or just bump the version in packages/ui/package.json
+pnpm install       # confirms upstream now ships the fix
+rm patches/vaul@1.1.2.patch
+```
+
+…and remove the `vaul@1.1.2` entry under `pnpm.patchedDependencies`
+in the root `package.json`.
+
+If the upstream PR merges but the diff drifts (different line
+numbers, slightly different variable names), regenerate the patch
+against the new version using the workflow below rather than hand-
+fixing the existing patch.
+
+---
+
+## Adding a new patch
+
+When you decide the cost of waiting on upstream is higher than the
+cost of carrying a local patch, here's the workflow:
+
+```bash
+# 1. Open the package for editing. pnpm copies the installed
+#    contents into a temp directory under
+#    node_modules/.pnpm_patches/ and prints the path.
+pnpm patch <package>@<version>
+
+# 2. Edit the files in that temp directory (usually `dist/*`).
+#    Match an upstream PR's diff exactly when one exists — write
+#    your own change only when no upstream fix is in flight.
+
+# 3. Commit the patch. pnpm:
+#      - generates patches/<package>@<version>.patch
+#      - adds an entry under pnpm.patchedDependencies in root package.json
+#      - reinstalls the package with the patch applied
+pnpm patch-commit '<temp-dir-from-step-1>'
+```
+
+Then **document the patch in this file** — a new `### <package>@<version>`
+section under "Active patches", with the same fields as `vaul@1.1.2`
+above:
+
+- **File** — direct link to the patch.
+- **Why** — what the bug is and how it manifests in our app.
+- **Tracking** — upstream issue(s) and PR(s) being mirrored.
+- **What the patch does** — the actual change, in prose.
+- **Remove when** — the explicit condition for deleting the patch.
+
+A patch without a "Remove when" row is just a fork in disguise.
+Always have a path back to the unpatched upstream.
+
+---
+
+## Removing a patch
+
+When the upstream release ships the fix:
+
+1. Bump the package version (`packages/<consumer>/package.json` or
+   wherever it's pinned).
+2. `pnpm install`. If the patch no longer applies, pnpm prints a
+   "patch failed to apply" error — that's expected. If the patch
+   *does* still apply, the upstream release didn't actually include
+   the fix; investigate before deleting.
+3. Delete the patch file: `rm patches/<package>@<version>.patch`.
+4. Remove the corresponding entry under `pnpm.patchedDependencies`
+   in the root `package.json`.
+5. `pnpm install` again to re-resolve cleanly.
+6. Move the section in this doc from "Active patches" to a new
+   "Recently removed" section at the bottom (with the date and the
+   release that landed the fix), so the historical context isn't
+   lost. Keep that section short — once two or three releases have
+   passed without regressions, the entry can be deleted entirely.
+
+---
+
+## Recently removed
+
+(none yet)
