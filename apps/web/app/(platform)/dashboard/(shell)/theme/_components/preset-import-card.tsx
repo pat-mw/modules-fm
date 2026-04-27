@@ -20,10 +20,13 @@
  * to typed edits.
  *
  * UI surface: a single button sits inline next to the mode toggle;
- * clicking opens a shadcn Dialog modal containing the textarea +
- * diff preview + warnings + Apply / Clear / Close. The dialog
- * scrolls vertically so long pastes / large diffs don't spill
- * off-screen.
+ * clicking opens a `DialogDrawer` (centered Dialog on desktop,
+ * bottom Drawer on mobile) containing the textarea + diff preview
+ * + warnings + Apply / Clear / Close. Long pastes / large diffs
+ * scroll vertically rather than spilling off-screen — desktop via
+ * the `md:max-h-[85vh] md:overflow-y-auto` overrides on the
+ * content, mobile via the primitive's built-in `max-h-[92dvh]`
+ * + inner `overflow-y-auto` body wrapper.
  */
 
 import { AlertCircle, ClipboardPaste, FileDown, Info } from 'lucide-react';
@@ -31,14 +34,14 @@ import { useMemo, useState } from 'react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@modules-fm/ui/components/dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+  DialogDrawerTrigger,
+} from '@modules-fm/ui/components/dialog-drawer';
 import { Label } from '@modules-fm/ui/components/label';
 import { Textarea } from '@modules-fm/ui/components/textarea';
 import { cn } from '@modules-fm/ui/lib/utils';
@@ -82,18 +85,18 @@ export function PresetImportCard({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
+    <DialogDrawer open={open} onOpenChange={handleOpenChange}>
+      <DialogDrawerTrigger asChild>
         <Button type="button" variant="outline" size="sm">
           <ClipboardPaste className="size-3.5" />
           Import preset
         </Button>
-      </DialogTrigger>
+      </DialogDrawerTrigger>
 
-      <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Import a preset</DialogTitle>
-          <DialogDescription>
+      <DialogDrawerContent className="md:max-h-[85vh] md:max-w-2xl md:overflow-y-auto">
+        <DialogDrawerHeader>
+          <DialogDrawerTitle>Import a preset</DialogDrawerTitle>
+          <DialogDrawerDescription>
             Paste a theme from{' '}
             <a
               href="https://tweakcn.com"
@@ -106,8 +109,8 @@ export function PresetImportCard({
             or any shadcn-compatible generator — either the JSON registry
             format or a <code>:root {'{…}'}</code> CSS block. Unknown
             variables and unsafe values are skipped with a warning.
-          </DialogDescription>
-        </DialogHeader>
+          </DialogDrawerDescription>
+        </DialogDrawerHeader>
 
         <div className="space-y-3">
           <div className="space-y-2">
@@ -134,7 +137,7 @@ export function PresetImportCard({
           ) : null}
         </div>
 
-        <DialogFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <DialogDrawerFooter className="flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <label className="text-muted-foreground inline-flex cursor-pointer items-center gap-2 text-xs">
             <input
               type="checkbox"
@@ -176,9 +179,9 @@ export function PresetImportCard({
               Apply
             </Button>
           </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogDrawerFooter>
+      </DialogDrawerContent>
+    </DialogDrawer>
   );
 }
 
