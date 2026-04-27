@@ -1,0 +1,46 @@
+diff --git a/dist/index.js b/dist/index.js
+index 7f343be1fafe1cf302ee6afc7268c29490895e34..dbddadae33057aa0b4d2bef5ba9026674b90073c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -89,6 +89,9 @@ function isMobileFirefox() {
+     /FxiOS/.test(userAgent) // iOS Firefox
+     );
+ }
++function isAndroid() {
++    return typeof window !== 'undefined' && /Android/.test(navigator.userAgent);
++}
+ function isMac() {
+     return testPlatform(/^Mac/);
+ }
+@@ -1171,7 +1174,7 @@ function Root({ open: openProp, onOpenChange, children, onDrag: onDragProp, onRe
+                     } else {
+                         drawerRef.current.style.height = `${Math.max(newDrawerHeight, visualViewportHeight - offsetFromTop)}px`;
+                     }
+-                } else if (!isMobileFirefox()) {
++                } else if (!isMobileFirefox() && !isAndroid()) {
+                     drawerRef.current.style.height = `${initialDrawerHeight.current}px`;
+                 }
+                 if (snapPoints && snapPoints.length > 0 && !keyboardIsOpen.current) {
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 0dbbce5526681925a81804ced237a045a53c0355..bb0e12bdbfcf2b23c270160d4581a1dade087419 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -67,6 +67,9 @@ function isMobileFirefox() {
+     /FxiOS/.test(userAgent) // iOS Firefox
+     );
+ }
++function isAndroid() {
++    return typeof window !== 'undefined' && /Android/.test(navigator.userAgent);
++}
+ function isMac() {
+     return testPlatform(/^Mac/);
+ }
+@@ -1149,7 +1152,7 @@ function Root({ open: openProp, onOpenChange, children, onDrag: onDragProp, onRe
+                     } else {
+                         drawerRef.current.style.height = `${Math.max(newDrawerHeight, visualViewportHeight - offsetFromTop)}px`;
+                     }
+-                } else if (!isMobileFirefox()) {
++                } else if (!isMobileFirefox() && !isAndroid()) {
+                     drawerRef.current.style.height = `${initialDrawerHeight.current}px`;
+                 }
+                 if (snapPoints && snapPoints.length > 0 && !keyboardIsOpen.current) {

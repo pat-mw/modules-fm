@@ -1,13 +1,13 @@
 'use client';
 
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@modules-fm/ui/components/dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+} from '@modules-fm/ui/components/dialog-drawer';
 import { Button } from '@modules-fm/ui/components/button';
 
 import { useBuilder } from './builder-context';
@@ -38,20 +38,22 @@ export function ConflictPrompt() {
   };
 
   return (
-    <Dialog
+    <DialogDrawer
       open
       onOpenChange={(next) => {
         if (!next) resolveConflict('discard');
       }}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>This page was updated somewhere else</DialogTitle>
-          <DialogDescription>
+      <DialogDrawerContent>
+        <DialogDrawerHeader>
+          <DialogDrawerTitle>
+            This page was updated somewhere else
+          </DialogDrawerTitle>
+          <DialogDrawerDescription>
             Another session saved changes to this page after your local
             draft was last in sync. Pick one side — no automatic merge.
-          </DialogDescription>
-        </DialogHeader>
+          </DialogDrawerDescription>
+        </DialogDrawerHeader>
         <div className="text-muted-foreground flex flex-col gap-1 text-xs">
           <p>
             Your local draft was last synced{' '}
@@ -68,15 +70,15 @@ export function ConflictPrompt() {
             .
           </p>
         </div>
-        <DialogFooter>
+        <DialogDrawerFooter>
           <Button variant="outline" onClick={() => resolveConflict('discard')}>
             Discard local
           </Button>
           <Button onClick={() => resolveConflict('keep')}>
             Keep local (saving overwrites server)
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogDrawerFooter>
+      </DialogDrawerContent>
+    </DialogDrawer>
   );
 }

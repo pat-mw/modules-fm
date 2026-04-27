@@ -8,6 +8,8 @@
     "modules",
     "page-builder",
     "theme",
-    "tanstack-db-collections"
+    "tanstack-db-collections",
+    "ui-components",
+    "patches"
   ]
 }

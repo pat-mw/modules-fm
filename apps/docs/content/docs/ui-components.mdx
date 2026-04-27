@@ -1,0 +1,106 @@
+---
+title: UI components
+description: Cross-cutting patterns from `packages/ui` — when to use which primitive, with an emphasis on responsive ones.
+---
+
+`packages/ui` is the shadcn-style component layer shared by every app
+(web, docs, ui-smoke). Most components are thin wrappers around radix
+or vaul primitives — see
+[shadcn.com](https://ui.shadcn.com/docs/components) for the canonical
+API of each one. This page covers our project-specific patterns:
+custom compositions, when to reach for one primitive vs. another, and
+modules.fm-specific conventions.
+
+---
+
+## DialogDrawer
+
+`<DialogDrawer>` is a **responsive modal** that renders as a centered
+`<Dialog>` on desktop (≥768px) and as a bottom-anchored `<Drawer>`
+(Vaul) on mobile. The compound API mirrors shadcn's `<Dialog>` so it
+can be a drop-in replacement for any dialog whose content makes sense
+in both modes.
+
+```tsx
+import {
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+} from '@modules-fm/ui/components/dialog-drawer';
+
+<DialogDrawer open={open} onOpenChange={setOpen}>
+  <DialogDrawerContent>
+    <DialogDrawerHeader>
+      <DialogDrawerTitle>Page settings</DialogDrawerTitle>
+      <DialogDrawerDescription>
+        Rename, change slug, unpublish, or delete.
+      </DialogDrawerDescription>
+    </DialogDrawerHeader>
+    {/* form content */}
+    <DialogDrawerFooter>
+      <Button variant="outline">Cancel</Button>
+      <Button>Save</Button>
+    </DialogDrawerFooter>
+  </DialogDrawerContent>
+</DialogDrawer>
+```
+
+### When to use it
+
+**Use `<DialogDrawer>` for:** any modal that the user might encounter
+on mobile and that contains a form, settings panel, or
+confirm/cancel-style choices. Settings dialogs (e.g. Page settings,
+account preferences), confirmation prompts (e.g. conflict resolution),
+edit forms — all of these read better as a bottom drawer on mobile
+and a centered dialog on desktop.
+
+**Stick with `<Dialog>` directly for:** desktop-only surfaces (admin
+tools where the mobile UX has been deliberately deferred), modals
+that visually depend on being centered (e.g. alert dialogs that need
+to interrupt the flow), and edge cases where the drawer's
+bottom-anchored geometry would obscure context the user needs to see
+behind the modal.
+
+**Stick with `<Drawer>` directly for:** surfaces that are explicitly
+mobile-only (the page builder's palette / inspector) or that benefit
+from drag-to-dismiss gestures even on desktop.
+
+### Why not just keep using `<Dialog>` everywhere?
+
+On a 375px viewport, a centered `<Dialog>` becomes a small island in
+the middle of the screen with a lot of dimmed canvas around it. That
+geometry is a desktop convention; it doesn't match what users expect
+on phones. A bottom drawer with a drag handle reads as native to
+mobile, and Vaul's swipe-to-dismiss gesture is a meaningful
+affordance touch users already know.
+
+`<DialogDrawer>` lets us write the modal once with the same form
+content, and have it adapt at the breakpoint without forking the JSX.
+
+### Internals
+
+The Root component checks `useIsMobile()` once and provides an
+`isMobile` value via context to its compound children. Each child
+(`DialogDrawerContent`, `DialogDrawerHeader`, etc.) reads that
+context and renders the matching `<Dialog…>` or `<Drawer…>` part. The
+mobile path also wraps the body in an inner `<div>` with
+`overflow-y-auto px-4 pb-4` so long forms scroll within the drawer
+without overflowing the viewport.
+
+Source: `packages/ui/src/components/dialog-drawer.tsx`. The desktop
+path delegates to `<Dialog>` (radix); the mobile path delegates to
+`<Drawer>` (vaul).
+
+---
+
+## When something here belongs in shadcn instead
+
+Most components in `packages/ui/src/components/` are unmodified
+shadcn output. Document only the ones that are project-specific
+(custom compositions, opinionated defaults, or wrappers like
+`DialogDrawer`). For everything else, link to shadcn's docs from the
+component file's leading docblock and avoid duplicating their API
+reference here.

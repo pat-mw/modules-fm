@@ -1,18 +1,17 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Settings, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@modules-fm/ui/components/dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+} from '@modules-fm/ui/components/dialog-drawer';
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
 
@@ -37,15 +36,28 @@ import { useBuilder } from './builder-context';
  * Unpublish / delete still call their server actions directly —
  * they're status / lifecycle transitions, not draft edits.
  */
-export function PageSettingsDialog() {
+/**
+ * Controlled by the TopBar so the same dialog can be opened from the
+ * desktop gear icon and from the mobile kebab menu's "Page settings"
+ * item. The dialog itself doesn't render a trigger — callers wire one
+ * (or two) up and pass the resulting `open` / `onOpenChange` here.
+ */
+export function PageSettingsDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+}) {
   const { state, setPageStatus, updatePageMeta } = useBuilder();
-  const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(state.page.title);
   const [slug, setSlug] = useState(state.page.slug);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const onOpenChange = (next: boolean) => {
+  const setOpen = onOpenChange;
+
+  const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (next) {
       setTitle(state.page.title);
@@ -98,19 +110,14 @@ export function PageSettingsDialog() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" title="Page settings">
-          <Settings className="size-4" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Page settings</DialogTitle>
-          <DialogDescription>
+    <DialogDrawer open={open} onOpenChange={handleOpenChange}>
+      <DialogDrawerContent>
+        <DialogDrawerHeader>
+          <DialogDrawerTitle>Page settings</DialogDrawerTitle>
+          <DialogDrawerDescription>
             Rename the page, change its slug, unpublish, or delete it.
-          </DialogDescription>
-        </DialogHeader>
+          </DialogDrawerDescription>
+        </DialogDrawerHeader>
 
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -174,7 +181,7 @@ export function PageSettingsDialog() {
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogDrawerFooter>
           <Button
             type="button"
             variant="outline"
@@ -186,8 +193,8 @@ export function PageSettingsDialog() {
           <Button onClick={onSave} disabled={isPending}>
             {isPending ? 'Saving…' : 'Save'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogDrawerFooter>
+      </DialogDrawerContent>
+    </DialogDrawer>
   );
 }

@@ -37,8 +37,10 @@ export function PagePicker({
         )}
       >
         <FileText className="text-muted-foreground size-3.5" />
-        <span className="font-medium">{current.title}</span>
-        <span className="text-muted-foreground font-mono text-xs">
+        <span className="max-w-[7rem] truncate font-medium sm:max-w-none">
+          {current.title}
+        </span>
+        <span className="text-muted-foreground hidden font-mono text-xs sm:inline">
           {current.slug === 'home' ? '/' : `/${current.slug}`}
         </span>
         <ChevronsUpDown className="text-muted-foreground ml-1 size-3" />
