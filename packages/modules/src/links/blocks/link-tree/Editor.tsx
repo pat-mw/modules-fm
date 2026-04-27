@@ -22,7 +22,8 @@ import { Files, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { nanoid } from 'nanoid';
 
 import type { BlockEditorProps } from '@modules-fm/module-kit';
-import { useEditorOrpc } from '@modules-fm/module-kit/editor-context';
+import { useModuleOrpc } from '@modules-fm/module-kit/orpc-context';
+import type { CoreRouter } from '@modules-fm/module-kit/procedures';
 import { Button } from '@modules-fm/ui/components/button';
 import {
   DropdownMenu,
@@ -86,7 +87,7 @@ export function LinkTreeEditor({
   config,
   onChange,
 }: BlockEditorProps<LinkTreeConfig>) {
-  const orpcClient = useEditorOrpc();
+  const orpcClient = useModuleOrpc<CoreRouter>();
   const pagesQuery = useQuery({
     queryKey: ['editor', 'pages', 'list'],
     queryFn: () =>
