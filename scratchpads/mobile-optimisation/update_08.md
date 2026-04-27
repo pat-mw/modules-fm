@@ -338,7 +338,7 @@ What this gives:
 This is the canonical Vaul pattern and matches what the user's gut
 was pointing at.
 
-#### Scroll fix follow-up (third fix-up commit)
+#### Scroll fix follow-up (third + fourth fix-up commits)
 
 User report after applying the autosize+dvh revision: short content
 worked, but tall content (Links inspector with several rows) **did
@@ -376,6 +376,43 @@ shrinking them below their intrinsic content size. With `min-h-0`,
 flex-1 can actually claim its allocated flex space and the
 overflow-y-auto kicks in.
 
+**Still didn't scroll** after the third fix-up. User confirmed:
+"i can't add more than 4 links because i lose the button and i
+can't scroll to it". Fourth fix-up identified the actual culprit:
+**unconditional `shrink-0`** on the aside.
+
+The aside renders in two parents with opposing flex axes:
+- Desktop three-pane: `<div className="flex flex-1 overflow-hidden">`
+  is a flex **row**. `shrink-0` correctly prevents the aside from
+  shrinking below its `w-[360px]` width.
+- Mobile drawer: `<DrawerContent>` is a flex **column**. `shrink-0`
+  prevents the aside from shrinking *vertically* — exactly what we
+  need for the drawer's `max-h-[80dvh]` cap to bind. Without
+  shrink, the aside grew to its full content height; the body
+  inside (`flex-1 overflow-y-auto`) was given that full height as
+  its allocated flex space, so it never overflowed and never
+  scrolled. The drawer cap clipped the visual but not the layout
+  — the Add link button sat below the viewport unreachable.
+
+Fix: move `shrink-0` behind `md:` so it only applies on the desktop
+row, plus replace `h-full` with `flex-1` so the aside actually
+claims the column's available height on mobile (and `md:flex-none`
+on desktop to restore the `flex: 0 0 auto` shape that pairs with
+the fixed 360px width).
+
+Final inspector with-block aside:
+```
+border-border bg-card flex w-full min-h-0 flex-1 flex-col md:w-[360px] md:flex-none md:border-l
+```
+
+Same pattern applied to Palette's aside (which had the identical
+shape and would have shown the same bug for a busy module catalog
+or long page outline).
+
+Files touched in the fourth fix-up:
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/inspector.tsx` — with-block aside switched to `flex-1` mobile / `md:flex-none` desktop, dropped unconditional `shrink-0`.
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/palette.tsx` — same pattern.
+
 ### Verification
 
 - `pnpm typecheck` — 11/11 green (both fix-ups) ✅
@@ -395,11 +432,12 @@ overflow-y-auto kicks in.
 
 ## State
 
-complete (code) — three fix-up commits pushed to branch
+complete (code) — four fix-up commits pushed to branch
 `mobile-optimisation/update-08-page-builder-mobile`:
 1. graceful block edits + initial drawer keyboard + tooltip provider
 2. drawer keyboard re-revision (autosize + dvh)
-3. inner-scroll fix (`min-h-0` + responsive aside in inspector with-block branch)
+3. inner-scroll attempt (`min-h-0` + matching aside structure) — insufficient
+4. inner-scroll actual fix (replace unconditional `shrink-0` with `md:flex-none`; mobile aside flexes inside the drawer column)
 
 Live mobile re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
 checklist in `verification-outstanding.md`. With the scroll fix in

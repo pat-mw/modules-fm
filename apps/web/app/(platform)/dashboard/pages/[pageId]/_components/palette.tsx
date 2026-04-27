@@ -37,7 +37,7 @@ export function Palette({
   const [tab, setTab] = useState<Tab>('blocks');
 
   return (
-    <aside className="border-border bg-card flex h-full min-h-0 w-full shrink-0 flex-col md:w-[280px] md:border-r">
+    <aside className="border-border bg-card flex w-full min-h-0 flex-1 flex-col md:w-[280px] md:flex-none md:border-r">
       <div className="border-border/60 flex h-[42px] shrink-0 border-b">
         <TabButton
           active={tab === 'blocks'}
