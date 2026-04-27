@@ -8,6 +8,8 @@
     "./schema": "./src/schema/index.ts",
     "./schema/core": "./src/schema/core.ts",
     "./queries": "./src/queries/index.ts",
+    "./storage/url": "./src/storage/url.ts",
+    "./storage/server": "./src/storage/server.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {
