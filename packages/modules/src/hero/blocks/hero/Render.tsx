@@ -25,7 +25,7 @@ export function HeroRender({ config, tenant }: BlockRenderProps<HeroConfig>) {
       data-module="hero"
       data-block="hero"
     >
-      <h1 className="text-5xl font-bold tracking-tight">
+      <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
         {config.headline || tenant.name}
       </h1>
       {config.subtitle ? (
