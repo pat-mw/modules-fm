@@ -50,7 +50,7 @@ export default async function DomainsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-8 py-10">
+    <div className="mx-auto max-w-4xl space-y-8 px-4 py-10 sm:px-6 md:px-8">
       <div className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">Domains</h1>
         <p className="text-muted-foreground text-sm">
