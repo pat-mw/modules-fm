@@ -8,6 +8,7 @@ import { getModule } from '@modules-fm/modules/registry';
 import { client as orpcClient } from '../../../../../orpc';
 
 import { useBuilder } from './builder-context';
+import { safeParseBlockConfig } from './parse-config';
 
 /**
  * Right pane per mockup 2. Selection-driven:
@@ -75,7 +76,7 @@ export function Inspector() {
         {def ? (
           <EditorOrpcProvider client={orpcClient}>
             <def.Editor
-              config={def.schema.parse(block.config)}
+              config={safeParseBlockConfig(def.schema, block.config)}
               onChange={(next) =>
                 updateBlockConfig(block.id, next as Record<string, unknown>)
               }

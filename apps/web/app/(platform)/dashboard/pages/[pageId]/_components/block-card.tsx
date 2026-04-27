@@ -17,6 +17,7 @@ import { cn } from '@modules-fm/ui/lib/utils';
 
 import { useBuilder } from './builder-context';
 import type { BuilderBlock } from './builder-types';
+import { safeParseBlockConfig } from './parse-config';
 
 /**
  * One block card on the canvas.
@@ -199,7 +200,7 @@ export function BlockCard({
       >
         {def ? (
           <def.Render
-            config={def.schema.parse(block.config)}
+            config={safeParseBlockConfig(def.schema, block.config)}
             tenant={tenant}
           />
         ) : (

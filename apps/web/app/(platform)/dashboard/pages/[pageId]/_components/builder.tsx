@@ -11,6 +11,7 @@ import {
   DrawerDescription,
   DrawerTitle,
 } from '@modules-fm/ui/components/drawer';
+import { TooltipProvider } from '@modules-fm/ui/components/tooltip';
 import { useIsMobile } from '@modules-fm/ui/hooks/use-mobile';
 
 import { BuilderProvider, useBuilder } from './builder-context';
@@ -50,17 +51,26 @@ export function Builder({
   themePreview,
 }: BuilderProps) {
   return (
-    <BuilderProvider initialPage={page} initialBlocks={initialBlocks}>
-      <TopBar pickerEntries={pickerEntries} host={host} />
-      <BuilderBody
-        palette={palette}
-        host={host}
-        tenant={tenant}
-        themePreview={themePreview}
-      />
-      <DirtyBanner />
-      <ConflictPrompt />
-    </BuilderProvider>
+    // The page builder route lives outside the dashboard `(shell)`
+    // group, so it doesn't inherit the sidebar's `TooltipProvider`.
+    // Block editors (Links today, future modules) freely render
+    // `<Tooltip>` for their affordances — without a provider here
+    // every such tooltip throws on mount. React context propagates
+    // through portals, so this single wrapper covers both the
+    // desktop three-pane and the mobile Vaul drawers.
+    <TooltipProvider delayDuration={0}>
+      <BuilderProvider initialPage={page} initialBlocks={initialBlocks}>
+        <TopBar pickerEntries={pickerEntries} host={host} />
+        <BuilderBody
+          palette={palette}
+          host={host}
+          tenant={tenant}
+          themePreview={themePreview}
+        />
+        <DirtyBanner />
+        <ConflictPrompt />
+      </BuilderProvider>
+    </TooltipProvider>
   );
 }
 

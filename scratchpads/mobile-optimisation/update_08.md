@@ -215,11 +215,100 @@ Candidates outside this slice: `(shell)/pages/_components/create-page-dialog.tsx
 any block editor dialogs, admin tooling dialogs. Audit and migrate
 in a future workstream slice.
 
+## Fix-up (post-merge of slice 08 first push, same branch)
+
+Live mobile testing surfaced three regressions on PR [#62](https://github.com/pat-mw/modules-fm/pull/62)
+that were addressed as a single fix-up commit on the same
+`mobile-optimisation/update-08-page-builder-mobile` branch (no new
+slice — small amendments to the same seam).
+
+### Issues + root causes
+
+1. **Hero block crash on empty `headline`.** The Hero schema
+   requires `z.string().min(1)`. Two render-time call sites
+   (`inspector.tsx:78`, `block-card.tsx:202`) ran `def.schema.parse`
+   on every keystroke. As soon as the user cleared the headline, the
+   `ZodError` propagated to the root error boundary at
+   `apps/web/app/error.tsx`. The corrupt local draft persisted in
+   localStorage (the row schema stores `config: z.record(z.string(),
+   z.unknown())`, so structurally it was fine), so reload re-fired
+   the crash. Only clearing browser storage recovered.
+2. **Vaul `<Drawer>` slides above the viewport on keyboard open.**
+   Vaul's `repositionInputs` defaults to `true` (verified at
+   `node_modules/vaul/dist/index.mjs:879`). Combined with a
+   bottom-anchored, `h-[80vh]` drawer and an input near the top of
+   its content, Vaul's translate-to-fit logic over-corrects and
+   pushes the drawer above the visible viewport. When the keyboard
+   closes, the drawer stays in the broken position until manually
+   dragged down.
+3. **`Tooltip must be used within TooltipProvider`.** The Links
+   block editor (`packages/modules/src/links/blocks/link-tree/Editor.tsx:296-313`)
+   uses `<Tooltip>`. The page builder route lives outside the
+   dashboard `(shell)` group, so it didn't inherit the sidebar's
+   `TooltipProvider` (the only one mounted in the repo). React
+   context propagates through portals, so a single provider above
+   `Builder` covers desktop + mobile + Vaul drawers.
+
+### Fixes
+
+- **`safeParseBlockConfig` helper** at
+  `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/parse-config.ts`
+  (new file). Falls back to the raw config cast to the schema's
+  inferred type when `safeParse` fails. `inspector.tsx:78` and
+  `block-card.tsx:202` now call this instead of `.parse()`. Save-time
+  validation continues to live server-side in `commitPageDraft`,
+  unchanged. The block Editor / Render contracts type their
+  `config` prop as the parsed shape, but in practice tolerate
+  in-progress empty values; the cast acknowledges that gap rather
+  than papering over it with try/catch around every render.
+- **`repositionInputs={false}` default** on the wrapper at
+  `packages/ui/src/components/drawer.tsx`. With Vaul's repositioning
+  off, the browser's default scroll-into-view kicks in against the
+  inspector body's `overflow-y-auto` container. The drawer stays
+  anchored; the input scrolls into view inside it. One change covers
+  all three call sites (palette drawer, inspector drawer,
+  `<DialogDrawer>`'s mobile branch). Callers can opt back in by
+  passing `repositionInputs={true}` explicitly.
+- **`<TooltipProvider delayDuration={0}>`** wrapping the `Builder`
+  return in `_components/builder.tsx`. Wraps `BuilderProvider` (not
+  inside it) so `TopBar`, `DirtyBanner`, `ConflictPrompt`, and any
+  future block editor share the provider. `delayDuration={0}`
+  matches the sidebar's existing convention.
+
+### Files changed
+
+- **new** `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/parse-config.ts`
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/inspector.tsx` (line 78 swap)
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/block-card.tsx` (line 202 swap)
+- `apps/web/app/(platform)/dashboard/pages/[pageId]/_components/builder.tsx` (TooltipProvider wrap)
+- `packages/ui/src/components/drawer.tsx` (`repositionInputs={false}` default)
+- **new** `scratchpads/mobile-optimisation/verification-outstanding.md`
+- this file (Fix-up section)
+
+### Verification
+
+- `pnpm typecheck` — 11/11 green ✅
+- **Live mobile preview** (375×812 with real keyboard): **owed.**
+  Recorded in `scratchpads/mobile-optimisation/verification-outstanding.md`
+  with the full checklist for issues 1, 2 (mobile-only), and 3.
+  Reasons it didn't run in-session: the worktree's active env points
+  at cloud Supabase, which combined with Turbopack HMR rebuilds made
+  the dev preview navigation flaky enough that the page builder
+  route would intermittently 401 on the `tenants.listMine()` call
+  before the inspector flow could be exercised. Switching the
+  worktree's `.env.local` to point at local Supabase didn't bottom
+  out the auth issue in the time available. Code paths are narrow,
+  the schema-parse + provider fixes are deterministic from
+  inspection, and the Vaul fix is grounded in the library's own
+  source — but the user's physical-device flows still need a real
+  pass before merging.
+
 ## State
 
-complete — page builder is mobile-usable, both responsive modes
-verified, `<DialogDrawer>` shipped as a reusable primitive with
-docs. Ready to push as stacked PR off PR #61.
+complete (code) — fix-up commit pushed to branch
+`mobile-optimisation/update-08-page-builder-mobile`. Live mobile
+re-verification still owed before merging PR [#62](https://github.com/pat-mw/modules-fm/pull/62);
+checklist in `verification-outstanding.md`.
 
 ## For the next session
 
