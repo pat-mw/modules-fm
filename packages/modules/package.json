@@ -10,7 +10,8 @@
     "./schemas": "./src/schemas.ts",
     "./mount-paths": "./src/mount-paths.ts",
     "./hero": "./src/hero/index.ts",
-    "./links": "./src/links/index.ts"
+    "./links": "./src/links/index.ts",
+    "./shows/schema": "./src/shows/schema.ts"
   },
   "scripts": {
     "modules:sync": "tsx --env-file-if-exists=../../.env.local scripts/sync.ts",

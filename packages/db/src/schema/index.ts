@@ -1,13 +1,20 @@
 /**
- * Schema barrel. Drizzle migrations see whatever is re-exported here.
+ * Schema barrel. Powers the runtime Drizzle client's typed `db.query.*`
+ * surface — only re-exports core tables here, intentionally NOT
+ * module-owned tables.
  *
- * Core tables live in ./core. Module-owned tables (prefixed `m_<slug>_`)
- * will be re-exported from here as each module lands, e.g.:
+ * Why: importing `@modules-fm/modules/schemas` from this file would
+ * close a `db → modules` workspace cycle (modules already depends on
+ * db). Turborepo blocks the build, and pnpm circular workspace deps
+ * are a pain even when they install. Module-owned tables are visible
+ * to drizzle-kit's migration generator via a multi-path `schema`
+ * setting in `packages/db/drizzle.config.ts`, which reads source
+ * files directly — no Node import resolution, no cycle.
  *
- *   export * from '@modules-fm/modules/shows/schema';
- *
- * Keep re-exports explicit — no wildcard re-exports from external packages
- * because they'd pull in non-table exports and confuse drizzle-kit.
+ * Module code that uses Drizzle (e.g. `shows/server/queries.ts`)
+ * imports each table object directly from its module's `schema.ts`
+ * (`import { shows } from '../schema'`), which is the cleaner path
+ * regardless and avoids relying on the typed `db.query.shows` form.
  */
 
 export * from './core';

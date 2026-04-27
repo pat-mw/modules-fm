@@ -1,23 +1,19 @@
 /**
- * Schema barrel — the one import the `@modules-fm/db` schema barrel reads
- * to pull module-owned tables into the migration generator.
+ * Schema barrel — the one import the `@modules-fm/db` schema barrel
+ * reads to pull module-owned tables into the migration generator.
  *
- * When a module lands with its own tables (e.g. `m_shows_shows`), it
- * exports them from `packages/modules/src/<slug>/schema.ts` and that file
- * is re-exported here:
- *
- *   export * from './shows/schema';
- *
- * Then `packages/db/src/schema/index.ts` adds a single line:
+ * Consumed via `packages/db/src/schema/index.ts`:
  *
  *   export * from '@modules-fm/modules/schemas';
  *
- * and drizzle-kit sees every module's tables through one stable import.
+ * That single line gives drizzle-kit visibility into every module's
+ * tables. Adding a module with its own table is one new line here.
  *
- * Hero has no owned tables (block-only), so this file is intentionally
- * empty on the first land. Do NOT export anything non-table from here —
- * drizzle-kit's schema scan walks every exported value looking for pg
- * tables, and will choke on arbitrary objects.
+ * Strict re-export rule: every export from this file must be a
+ * `pgTable` instance. drizzle-kit's schema scan walks every exported
+ * value looking for tables, and chokes on arbitrary objects. Type
+ * exports stay in the module's own `schema.ts` and are not re-
+ * exported here.
  */
 
-export {};
+export { shows } from './shows/schema';
