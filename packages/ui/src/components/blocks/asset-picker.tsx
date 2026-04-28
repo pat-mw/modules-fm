@@ -23,49 +23,47 @@ import { cn } from '../../lib/utils';
  * the prop. Defining the shape locally — instead of importing from
  * `@modules-fm/orpc` — keeps `@modules-fm/ui` from depending on the
  * orpc package.
+ *
+ * The current `@orpc/client` returns a callable proxy where each
+ * procedure is invoked directly (e.g. `orpcClient.assets.list()`).
+ * The previous `.query()` / `.mutate()` suffix style was dropped
+ * upstream — calling `.mutate()` on a procedure now POSTs to
+ * `/api/orpc/<path>/mutate`, which 404s.
  */
 export type AssetPickerOrpc = {
   assets: {
-    list: {
-      query: () => Promise<
-        Array<{
-          id: string;
-          storageKey: string;
-          mimeType: string;
-          width: number | null;
-          height: number | null;
-        }>
-      >;
-    };
-    signUpload: {
-      mutate: (input: {
-        filename: string;
-        mimeType: string;
-        sizeBytes: number;
-      }) => Promise<{
-        assetId: string;
-        storageKey: string;
-        uploadUrl: string;
-        token: string;
-      }>;
-    };
-    register: {
-      mutate: (input: {
-        assetId: string;
+    list: () => Promise<
+      Array<{
+        id: string;
         storageKey: string;
         mimeType: string;
-        sizeBytes: number;
-        width?: number | null;
-        height?: number | null;
-      }) => Promise<unknown>;
-    };
-    delete: {
-      mutate: (input: { assetId: string }) => Promise<unknown>;
-    };
+        width: number | null;
+        height: number | null;
+      }>
+    >;
+    signUpload: (input: {
+      filename: string;
+      mimeType: string;
+      sizeBytes: number;
+    }) => Promise<{
+      assetId: string;
+      storageKey: string;
+      uploadUrl: string;
+      token: string;
+    }>;
+    register: (input: {
+      assetId: string;
+      storageKey: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+    }) => Promise<unknown>;
+    delete: (input: { assetId: string }) => Promise<unknown>;
   };
 };
 
-type Asset = Awaited<ReturnType<AssetPickerOrpc['assets']['list']['query']>>[number];
+type Asset = Awaited<ReturnType<AssetPickerOrpc['assets']['list']>>[number];
 
 const ALLOWED_MIME = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -135,7 +133,7 @@ export function AssetPicker({
   const refresh = async () => {
     setLoadingList(true);
     try {
-      const rows = await orpcClient.assets.list.query();
+      const rows = await orpcClient.assets.list();
       setAssetList(rows);
     } finally {
       setLoadingList(false);
@@ -155,7 +153,7 @@ export function AssetPicker({
     setUploading(true);
     try {
       const dims = await probeImageDimensions(file);
-      const signed = await orpcClient.assets.signUpload.mutate({
+      const signed = await orpcClient.assets.signUpload({
         filename: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
@@ -168,7 +166,7 @@ export function AssetPicker({
       if (!putResp.ok) {
         throw new Error(`Storage PUT failed: ${putResp.status} ${putResp.statusText}`);
       }
-      await orpcClient.assets.register.mutate({
+      await orpcClient.assets.register({
         assetId: signed.assetId,
         storageKey: signed.storageKey,
         mimeType: file.type,
@@ -187,7 +185,7 @@ export function AssetPicker({
   };
 
   const handleDelete = async (id: string) => {
-    await orpcClient.assets.delete.mutate({ assetId: id });
+    await orpcClient.assets.delete({ assetId: id });
     if (assetId === id) onChange(null);
     await refresh();
   };
