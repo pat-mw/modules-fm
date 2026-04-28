@@ -1,0 +1,299 @@
+---
+title: CI/CD
+description: GitHub Actions workflows that keep the repo consistent and the remote Supabases in sync — what each one does, when it runs, and what it requires.
+---
+
+GitHub Actions live under `.github/workflows/`. The repo runs three
+workflows today, falling into two groups:
+
+| Workflow                | Trigger                       | What it gates                                              |
+|-------------------------|-------------------------------|------------------------------------------------------------|
+| `ci.yml`                | `pull_request` + `push: main` | Typecheck, lint, drift checks, full build                  |
+| `migrate-prod.yml`      | `push: main` (path-filtered)  | Apply Drizzle migrations + sync modules catalog (prod DB)  |
+| `migrate-preview.yml`   | `workflow_dispatch` (manual)  | Same, against the preview Supabase                         |
+
+Vercel handles deploy (preview per-PR, production on `main`).
+Migration jobs run **separately** from deploys — see
+[Why migrations don't run from the Vercel build](#why-migrations-dont-run-from-the-vercel-build)
+below for the rationale.
+
+---
+
+## `ci.yml` — PR gate + main branch verifier
+
+The single CI gate that every PR must pass before merge, and that
+re-runs on `push: main` as a safety net. One job (`checks`), eight
+sequential steps.
+
+`concurrency: { group: ci-${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true }`
+cancels in-flight runs on the same ref when a new commit lands —
+keeps Actions minutes lean on push-heavy branches.
+
+### Steps
+
+1. **Checkout / Install pnpm / Setup Node 20 / Install deps** —
+   standard. pnpm version comes from the root `package.json`'s
+   `packageManager` field; `setup-node` caches `~/.pnpm-store`.
+2. **Typecheck** (`pnpm typecheck`) — runs `tsc --noEmit` across all
+   packages. Turbo schedules `@modules-fm/modules#modules:codegen` as
+   a dependency, so the generated route shims under
+   `apps/web/app/s/[host]/(modules)/` exist before tsc walks
+   `apps/web`.
+3. **Lint** (`pnpm lint`) — ESLint across all packages. Same codegen
+   dep as typecheck.
+4. **Check mount-paths drift** (`pnpm modules:check-mount-paths`) —
+   fails if `packages/modules/src/mount-paths.ts` is out of sync
+   with what `pnpm modules:sync` would regenerate from the current
+   `MODULE_REGISTRY`. The check produces a unified diff on drift and
+   points at `pnpm modules:sync` as the fix.
+5. **Check vercel.json drift** (`pnpm modules:check-vercel-json`) —
+   fails if `apps/web/vercel.json` is out of sync with what
+   `pnpm modules:sync` would regenerate from every module's
+   `capabilities.server.cron` declarations.
+6. **Check module-routes drift** (`pnpm modules:check-module-routes`) —
+   fails if `apps/web/app/s/[host]/(modules)/<slug>/...` is out of
+   sync with what the codegen produces from each module's
+   `capabilities.routes` declaration. Also validates manifest
+   invariants: mountPath uniqueness, pattern uniqueness within a
+   module, layouts must have at least one page underneath them. See
+   [Tenant routing](./tenant-routing) for the manifest schema.
+7. **Check google-fonts.ts drift** (`pnpm tenant:check-fonts-drift`) —
+   fails if `packages/tenant/src/google-fonts.ts` was hand-edited or
+   the formatter changed without re-running `pnpm fonts:refresh`.
+   Also fails if a `CURATED_GOOGLE_FONTS` family is no longer present
+   in the snapshot (e.g. a Google rename). **Offline by design** —
+   does not re-fetch from Google, so it doesn't churn every time
+   Google adds a new family.
+8. **Build** (`pnpm build`) — full turbo build across the monorepo.
+   Catches "compiles in dev, fails on Vercel" regressions before they
+   reach the preview deploy.
+
+### Placeholder env
+
+Most steps inline the same minimum env block:
+
+```yaml
+NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+NEXT_PUBLIC_APP_URL: http://localhost:3000
+DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+DEV_STUB_VERCEL: "true"
+```
+
+These satisfy `@modules-fm/env`'s import-time Zod validator without
+ever being dereferenced — CI has no `.env.local` and no Supabase, so
+it provides exactly enough for the validator to pass schema checks.
+The fonts-drift step is the single exception: the tenant package has
+no env validators in its import chain, so it doesn't need them.
+
+### When it doesn't run
+
+Nothing on `ci.yml` is path-filtered — every PR (and every push to
+`main`) goes through the full check. If you want to skip CI on
+docs-only changes, that's not currently wired in.
+
+---
+
+## `migrate-prod.yml` — push-on-`main`
+
+Triggered automatically on `push: branches: [main]` whenever a merge
+commit touches schema-related paths:
+
+- `packages/db/drizzle/**` — generated migration files.
+- `packages/db/src/schema/**` — Drizzle schema sources (so a barrel
+  rename here triggers the job even without a new `.sql` file).
+- `packages/modules/src/**/{schema,manifest,settings}.ts` — module-
+  owned tables, manifests (including `capabilities.server.cron` for
+  vercel.json regen and `capabilities.routes` for module-route
+  codegen), and settings schemas.
+- `packages/modules/src/{registry,schemas}.ts` — catalog wiring.
+- `.github/workflows/migrate-prod.yml` — so changes to the workflow
+  itself trigger a run that exercises the change.
+
+Pure-frontend PRs don't trigger this job.
+
+### Steps
+
+1. **Apply Drizzle migrations** (`pnpm db:migrate`) against
+   `PROD_DATABASE_URL`. Drizzle records applied files in
+   `__drizzle_migrations` (an internal Drizzle table), so re-runs
+   are idempotent — already-applied files are skipped.
+2. **Sync modules catalog** (`pnpm modules:sync`) — upserts a
+   `modules` row per `MODULE_REGISTRY` entry against the production
+   Supabase. Idempotent on conflict.
+
+The `modules:sync` script also regenerates `mount-paths.ts` and
+`vercel.json` as a side-effect, but those are no-ops in CI because
+the PR-time drift checks already enforce both files are in sync on
+every merge.
+
+### Concurrency
+
+```yaml
+concurrency:
+  group: migrate-prod
+  cancel-in-progress: false
+```
+
+Two close merges serialise rather than race the
+`__drizzle_migrations` insert lock. `cancel-in-progress: false`
+matters here — we want the second run to wait, not skip.
+
+### Bound to the `production` Environment
+
+The job declares `environment: production`, so secrets and approvals
+can be scoped under **Settings → Environments → production** rather
+than living at the repo root. Optional but recommended.
+
+---
+
+## `migrate-preview.yml` — manual dispatch
+
+Same shape as `migrate-prod.yml`, but `workflow_dispatch` only — no
+auto-run on PR open or push.
+
+Trigger from the GH Actions UI, or from the CLI:
+
+```bash
+gh workflow run "Migrate (preview)" --ref <branch>
+```
+
+### Inputs
+
+- **`ref`** (required, default `main`) — branch / tag / SHA to check
+  out and migrate from. `pnpm db:migrate` against the preview DB
+  applies whatever migration files exist on that ref beyond what's
+  already applied. The `__drizzle_migrations` table on the preview
+  Supabase tracks state, so re-runs and partial re-applies are safe.
+- **`sync_catalog`** (optional, default `true`) — boolean.
+  Skip the `pnpm modules:sync` step on rare hot-fix runs that only
+  want to apply DDL (e.g. a hot-fix migration on a branch where the
+  registry hasn't moved).
+
+Bound to the `preview` GitHub Environment.
+
+### Why manual instead of auto-on-PR
+
+- Every PR's Vercel preview points at the **same** preview Supabase.
+  An auto-on-PR migration would advance the schema in a way other
+  in-flight PRs may not expect.
+- Avoids racing the `__drizzle_migrations` insert lock when multiple
+  PRs trigger close together.
+- Avoids burning Actions minutes on draft PRs that don't need a
+  migration applied yet.
+- Human-in-the-loop gate for "this PR's schema is OK to apply to
+  the shared preview DB."
+
+### Notes on the shared preview DB
+
+Every PR's Vercel preview points at the same preview Supabase.
+Running migrations from one PR's branch advances the schema in a way
+other PRs may not expect. That's fine for typical workflows where
+PRs land in roughly linear order; if two unrelated PRs introduce
+conflicting migrations, sequence the manual triggers (or move to
+per-PR ephemeral DBs via Supabase branches — out of scope today).
+
+---
+
+## Required environment secrets
+
+Both migration workflows source secrets from GitHub Environment
+secrets (recommended) or repo secrets. Configure under
+**Settings → Environments → production** and **→ preview**:
+
+| Production                                 | Preview                                       |
+|--------------------------------------------|-----------------------------------------------|
+| `PROD_DATABASE_URL`                        | `PREVIEW_DATABASE_URL`                        |
+| `PROD_SUPABASE_SECRET_KEY`                 | `PREVIEW_SUPABASE_SECRET_KEY`                 |
+| `PROD_NEXT_PUBLIC_SUPABASE_URL`            | `PREVIEW_NEXT_PUBLIC_SUPABASE_URL`            |
+| `PROD_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`| `PREVIEW_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`|
+| `PROD_NEXT_PUBLIC_ROOT_DOMAIN`             | `PREVIEW_NEXT_PUBLIC_ROOT_DOMAIN`             |
+| `PROD_NEXT_PUBLIC_APP_URL`                 | `PREVIEW_NEXT_PUBLIC_APP_URL`                 |
+
+The `NEXT_PUBLIC_*` values are required because `@modules-fm/env`'s
+validator runs at module-init even for the db-migrate /
+modules-sync scripts (Drizzle's CLI loads schemas which transitively
+load the env validator). They're never dereferenced at runtime by
+these jobs — the validator just needs them to satisfy the Zod
+schema.
+
+`DATABASE_URL` should be the Supabase **pooler** URL (port `6543`,
+transactional), not the direct port. Drizzle's CLI works with both,
+but pooler connections handle migration runs more cleanly.
+
+---
+
+## Why migrations don't run from the Vercel build
+
+A natural alternative is to inline `pnpm db:migrate` into the Vercel
+build step. We considered and rejected that approach:
+
+- **Race conditions across concurrent preview deploys.** Two PRs
+  open at once would have their builds racing the same preview
+  Supabase, partially applying migrations in non-deterministic
+  order.
+- **Abandoned schema state.** A PR that gets closed without merging
+  would leave its migrations applied to the preview DB. Cleaning
+  that up post-hoc is messy and error-prone.
+- **Coupling deploy success to migration success.** A migration
+  failure would block an unrelated frontend rollback. Splitting
+  "apply schema" and "deploy app" into independent operations
+  preserves the ability to deploy purely-frontend rollbacks even
+  when a migration is broken.
+- **Build-time migrations break rollback semantics.** Deploys can be
+  rolled back by reverting the commit and redeploying. Migrations
+  cannot — they're forward-only. Coupling them in the build pipeline
+  pretends they have the same shape; they don't.
+
+The dedicated workflow keeps the two operations independent.
+
+---
+
+## Vercel deploys (out-of-scope for these workflows)
+
+Vercel handles per-PR preview deploys and production deploys on
+`main` automatically — those are configured in the Vercel project
+dashboard, not in this repo's workflows. The migration workflows
+above only sync the **schema**; the **app** ships through Vercel
+on its own cadence.
+
+When a schema-changing PR is open and you want its preview deploy to
+actually have the new tables in place, the typical sequence is:
+
+1. Open the PR. Vercel builds a preview deploy automatically.
+2. Manually trigger `migrate-preview.yml` with `ref: <pr-branch>`
+   (see [`migrate-preview.yml` — manual dispatch](#migrate-previewyml--manual-dispatch)
+   above).
+3. Test the preview deploy against the now-migrated preview DB.
+4. Merge the PR. `migrate-prod.yml` triggers automatically on the
+   merge commit and applies the migrations to production.
+
+---
+
+## Follow-ups (not blocking)
+
+Each of these is worth doing once a real consumer arrives, but none
+is gating any current work:
+
+- **`drizzle-kit generate` drift check** as a PR-time CI step.
+  Catches "I edited `schema.ts` but forgot to commit the regenerated
+  migration." Today the `migrate-prod` job catches it post-merge by
+  failing to find the expected `.sql` file, which is later than ideal.
+- **`db:migrate:status` script** that lists pending migrations
+  against a target DB. Useful UX for the preview workflow ("here's
+  what running this would apply").
+- **Supabase branching** for per-PR ephemeral preview DBs. Worth
+  considering once the team grows or PRs commonly conflict on
+  schema. Single-developer scale — overkill today.
+- **Skip CI on docs-only changes.** Not currently wired; the full
+  CI runs on every PR regardless of paths touched.
+
+---
+
+## See also
+
+- [Monorepo](./monorepo) — package layout, generated artefacts, drift checks.
+- [Tenant routing](./tenant-routing) — manifest schema for `routes` (the source the `check-module-routes` step validates).
+- [Getting started](./getting-started) — the equivalent local commands (`pnpm db:migrate`, `pnpm modules:sync`, the drift checks) that CI runs in CI.

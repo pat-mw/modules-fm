@@ -84,8 +84,10 @@ The canonical docs live in the Fumadocs app under [`apps/docs/content/docs/`](ap
 2. [`architecture.mdx`](apps/docs/content/docs/architecture.mdx) - end-to-end system design (routing, modules, DB, oRPC, caching, auth, custom domains)
 3. [`monorepo.mdx`](apps/docs/content/docs/monorepo.mdx) - packages, boundaries, conventions
 4. [`modules.mdx`](apps/docs/content/docs/modules.mdx) - implementation targets for the first modules
-5. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview, mobile shell)
-6. [`theme.mdx`](apps/docs/content/docs/theme.mdx) - tenant theme editor (shadcn variable overrides, inline preview)
-7. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
-8. [`ui-components.mdx`](apps/docs/content/docs/ui-components.mdx) - cross-cutting `packages/ui` patterns (e.g. `DialogDrawer` — responsive Dialog/Drawer)
-9. [`patches.mdx`](apps/docs/content/docs/patches.mdx) - local patches applied to upstream npm packages (current: `vaul@1.1.2` Android keyboard fix)
+5. [`tenant-routing.mdx`](apps/docs/content/docs/tenant-routing.mdx) - how tenant URLs resolve, module-route codegen, manifest schema for `routes`/`layouts`/`loading`/`error`, and deferred Next.js capabilities
+6. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview, mobile shell)
+7. [`theme.mdx`](apps/docs/content/docs/theme.mdx) - tenant theme editor (shadcn variable overrides, inline preview)
+8. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
+9. [`ui-components.mdx`](apps/docs/content/docs/ui-components.mdx) - cross-cutting `packages/ui` patterns (`DialogDrawer` responsive modal incl. `drawerDesktop`; `AssetPicker` / `AssetImage` / `AssetImageBare`)
+10. [`ci-cd.mdx`](apps/docs/content/docs/ci-cd.mdx) - GitHub Actions workflows (`ci.yml` PR gate; `migrate-prod.yml` push-on-`main` schema sync; `migrate-preview.yml` manual preview-DB migrations) + required secrets and rationale
+11. [`patches.mdx`](apps/docs/content/docs/patches.mdx) - local patches applied to upstream npm packages (current: `vaul@1.1.2` Android keyboard fix)

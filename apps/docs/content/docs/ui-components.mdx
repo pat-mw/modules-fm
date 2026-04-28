@@ -92,19 +92,146 @@ affordance touch users already know.
 `<DialogDrawer>` lets us write the modal once with the same form
 content, and have it adapt at the breakpoint without forking the JSX.
 
+### `drawerDesktop` — drawer-everywhere variant
+
+Some forms are too tall to render comfortably as a centered desktop
+dialog. The new-show form on `/dashboard/modules/shows`, for example,
+is date inputs + address fields + an `<AssetPicker>` + a markdown
+textarea — taller than a desktop viewport can fit without internal
+scrolling that obscures footer actions.
+
+For those cases, opt into the drawer variant at every breakpoint:
+
+```tsx
+<DialogDrawer drawerDesktop open={open} onOpenChange={setOpen}>
+  <DialogDrawerContent>
+    {/* tall form */}
+  </DialogDrawerContent>
+</DialogDrawer>
+```
+
+`drawerDesktop` (default `false`) forces the Vaul `<Drawer>` path
+regardless of viewport. The drawer is capped at `92dvh` and scrolls
+its body internally, so footer actions stay visible even on the
+shortest screens.
+
+Internally the context flag the compound children read is
+`useDrawer = drawerDesktop || isMobile` — every child renders the
+drawer subcomponent when either condition is true.
+
 ### Internals
 
-The Root component checks `useIsMobile()` once and provides an
-`isMobile` value via context to its compound children. Each child
-(`DialogDrawerContent`, `DialogDrawerHeader`, etc.) reads that
-context and renders the matching `<Dialog…>` or `<Drawer…>` part. The
-mobile path also wraps the body in an inner `<div>` with
-`overflow-y-auto px-4 pb-4` so long forms scroll within the drawer
-without overflowing the viewport.
+The Root component checks `useIsMobile()` once, combines it with the
+`drawerDesktop` prop, and provides a `useDrawer` value via context to
+its compound children. Each child (`DialogDrawerContent`,
+`DialogDrawerHeader`, etc.) reads that context and renders the matching
+`<Dialog…>` or `<Drawer…>` part. The drawer path also wraps the body
+in an inner `<div>` with `overflow-y-auto px-4 pb-4` so long forms
+scroll within the drawer without overflowing the viewport.
 
-Source: `packages/ui/src/components/dialog-drawer.tsx`. The desktop
-path delegates to `<Dialog>` (radix); the mobile path delegates to
+Source: `packages/ui/src/components/dialog-drawer.tsx`. The dialog
+path delegates to `<Dialog>` (radix); the drawer path delegates to
 `<Drawer>` (vaul).
+
+---
+
+## AssetPicker / AssetImage / AssetImageBare
+
+Three primitives that wrap the tenant-scoped Supabase Storage asset
+pipeline. They live under `packages/ui/src/components/blocks/` and
+are reusable across any module that needs image uploads — the shows
+module (cover images on `m_shows_shows.cover_asset_id`) is the first
+consumer; future modules like `photo-gallery` and `bio` will reuse
+the same primitives.
+
+### `<AssetPicker>` — client (dashboard / editors)
+
+Modal picker with two tabs: *Library* (existing tenant assets,
+fetched via `assets.list`) and *Upload* (drop / select to upload via
+the `signUpload` → PUT → `register` lifecycle). Selecting an asset
+fires `onChange(assetId | null)`.
+
+```tsx
+'use client';
+
+import { AssetPicker } from '@modules-fm/ui/components/blocks/asset-picker';
+import { useModuleOrpc } from '@modules-fm/module-kit';
+
+export function ShowFormCoverField({ value, onChange, tenantId }) {
+  const orpc = useModuleOrpc<AssetPickerOrpc>();
+  return (
+    <AssetPicker
+      assetId={value}
+      onChange={onChange}
+      tenantId={tenantId}
+      orpc={orpc}
+    />
+  );
+}
+```
+
+The `orpc` prop is structurally typed (see `AssetPickerOrpc` in
+`asset-picker.tsx`) so `@modules-fm/ui` doesn't depend on
+`@modules-fm/orpc`. Modules pass their own `useModuleOrpc()`
+narrowing.
+
+The picker renders inside `<DialogDrawer drawerDesktop>` so the upload
+zone + library grid behave as a bottom drawer at every viewport — the
+contents are tall enough that the desktop dialog variant felt cramped.
+
+### `<AssetImage>` — server component, self-loading
+
+Accepts `assetId` + `tenantId`, fetches the asset row via
+`loadAsset(tenantId, assetId)` (server-only), and renders via
+`next/image`. Returns `null` when the asset is missing or
+cross-tenant — caller decides the empty-state UI.
+
+```tsx
+import { AssetImage } from '@modules-fm/ui/components/blocks/asset-image';
+
+<AssetImage
+  assetId={show.coverAssetId}
+  tenantId={tenant.id}
+  alt={show.title}
+  priority
+  sizes="(min-width: 1024px) 720px, 100vw"
+/>;
+```
+
+Use it in pure server components — tenant route renderers,
+`generateMetadata`, RSCs that don't appear in the page-builder
+palette.
+
+### `<AssetImageBare>` — pure presentational
+
+Same `next/image` shell, but takes a pre-resolved `storageKey`
+instead of fetching the asset row. Critical for blocks whose Render
+runs through the page-builder canvas: `<AssetImage>`'s `loadAsset`
+import drags `@modules-fm/db/storage/server` (and transitively
+`postgres-js`) into the client bundle, which webpack rejects.
+
+```tsx
+import { AssetImageBare } from '@modules-fm/ui/components/blocks/asset-image-bare';
+
+<AssetImageBare
+  storageKey={data.cover.storageKey}
+  alt={data.cover.alt}
+  width={data.cover.width}
+  height={data.cover.height}
+/>;
+```
+
+The block's server-side data loader fetches the asset row and passes
+`storageKey` (plus dimensions) into the block's `data` prop. The
+Render stays bundle-clean.
+
+**Picking between the two image variants:**
+
+- Tenant route renderer (server component, e.g. `ShowPage.tsx`) →
+  `<AssetImage>`. Single import, less plumbing.
+- Block `Render.tsx` (rendered by `<BlockListRenderer>` and the
+  page-builder canvas / preview) → `<AssetImageBare>`. The block's
+  loader hands the storage key in via `data`.
 
 ---
 

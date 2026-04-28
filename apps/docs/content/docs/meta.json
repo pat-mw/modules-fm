@@ -11,6 +11,7 @@
     "theme",
     "tanstack-db-collections",
     "ui-components",
+    "ci-cd",
     "patches"
   ]
 }

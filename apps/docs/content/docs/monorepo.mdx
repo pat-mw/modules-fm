@@ -643,5 +643,15 @@ Route files in `apps/web` become trivial one-liner re-exports; all real code liv
 
 - **`modules` as one package** (not one-per-module) — starts simpler. Promote individually later if needed.
 - **No `@modules-fm/payments`, `@modules-fm/storage`** yet — extract when a second module/consumer appears.
-- **Generated files committed** (`mount-paths.ts`, vercel.json crons) — keeps changes reviewable; CI verifies they're in sync.
+- **Generated files committed** (`mount-paths.ts`, vercel.json crons) — keeps changes reviewable; CI verifies they're in sync. See [CI/CD](./ci-cd) for the drift-check breakdown.
 - **Edge runtime for middleware** — `packages/tenant/host` stays edge-compatible. The DB-backed `resolveTenant` runs only in RSCs on the server.
+
+---
+
+## CI/CD
+
+GitHub Actions workflows under `.github/workflows/` keep the repo
+consistent and the remote Supabases in sync with `packages/db/drizzle/*.sql`.
+See [CI/CD](./ci-cd) for the full breakdown of every workflow on `main`,
+required secrets, and the architectural rationale (why migrations don't
+run from the Vercel build, why preview migrations are manual).
