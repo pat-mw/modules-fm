@@ -26,14 +26,19 @@ Every page the tenant has is listed here, newest-edited first. Columns:
 - **Title** — the human-readable name. The table row as a whole links
   to the builder for that page.
 - **Slug** — the URL path. `home` renders as `/` (the site root);
-  every other slug renders at `/{slug}`.
+  every other slug renders at `/{slug}`. The home row is tagged with
+  a small uppercase `HOME` chip next to the `/` so the artist can
+  tell which row IS the home page (otherwise a `/` row by itself
+  reads like an empty placeholder, which used to confuse artists into
+  opening the New-page dialog and hitting a duplicate-home error).
 - **Status** — `DRAFT` (unpublished, 404s on the public site) or
   `PUBLISHED` (live).
 - **Last edited** — relative time.
 
-Click **New page** to open the create dialog (title + auto-kebab slug).
-The dialog redirects into the builder for the new page on submit, so
-there's no intermediate "page created" step.
+Click **New page** to open the create dialog (title + auto-kebab slug
+— or leave the slug blank for the tenant's home page). The dialog
+redirects into the builder for the new page on submit, so there's no
+intermediate "page created" step.
 
 New pages default to `draft`. Nothing in the UI auto-publishes them —
 the artist has to click the top-bar Publish button explicitly before
@@ -215,9 +220,38 @@ blur (lowercase, replace non-alphanumerics with hyphens, collapse
 runs, trim), but can be overridden before submit. Submit redirects
 into the builder for the freshly-created draft page.
 
-Validation happens on the server — reserved slugs and collisions
-surface as inline errors without losing the form state, so a retry
-after a rename doesn't force the artist to re-type the title.
+### Empty slug → home page
+
+Leaving the slug field blank creates the page with `slug = 'home'`,
+matching the public renderer's `slug ?? 'home'` convention for `/`.
+This is the natural first-page flow on a fresh tenant — the artist
+types a title, leaves the slug blank, and lands in the builder for
+the home page. The dialog's helper text reflects this on the fly:
+when the slug input is empty, it reads *"Your home page renders at
+`/` (saved with slug `home`)."* instead of the path preview.
+
+### Inline collision validation
+
+The dialog receives the tenant's existing pages from the server-loaded
+list and checks the effective slug against them before submit. When
+a collision is detected (including the empty-slug → existing-home
+case), the slug helper turns destructive and offers a deep-link to
+the colliding page so the artist can edit it directly:
+
+- **Empty slug, home already exists:** *"You already have a home
+  page — open "Home" to edit it, or pick a different slug here for
+  a new page."*
+- **Typed slug, in use:** *"`/about` is already used by "About".
+  Pick a different slug."*
+
+The submit button stays disabled while a collision is detected;
+the in-form error block is the keyboard-submit fallback.
+
+The server-side check in `pages.create` is still authoritative for
+the race window (two tabs creating the same slug at once) and for
+reserved-slug rejection, both of which surface as inline errors
+without losing the form state — a retry after a rename doesn't
+force the artist to re-type the title.
 
 ---
 
