@@ -39,6 +39,16 @@ New pages default to `draft`. Nothing in the UI auto-publishes them —
 the artist has to click the top-bar Publish button explicitly before
 the page becomes reachable on the public URL.
 
+### Mobile (`<md`)
+
+![Mobile pages list — card-stack fold](/page-builder/mobile/pages-list.png)
+
+On mobile viewports the four-column shadcn `<Table>` would force
+horizontal scroll, which the workstream rejected as a safety net. The
+list folds into a tappable card stack instead — title, slug, status
+pill, dirty pill, and last-edited timestamp on each card, the whole
+card linking to the builder for that page. Desktop keeps the table.
+
 ### Reserved slugs
 
 Slugs are validated against `RESERVED_SUBDOMAINS` (e.g. `admin`,
@@ -62,6 +72,11 @@ platform-reserved subdomain list.
 The builder is full-viewport — the usual dashboard sidebar steps
 aside so the three panes (palette, canvas, inspector) have room to
 breathe. The top bar is the only persistent chrome.
+
+The desktop layout above is the `≥md` (≥768px) shell. On mobile the
+canvas takes the full viewport and palette / inspector live in
+bottom-anchored Vaul `<Drawer>`s — see
+[§2.6 Mobile shell](#26-mobile-shell) for the wiring.
 
 ### Top bar
 
@@ -185,6 +200,54 @@ that's a headline input, a subtitle input, and an alignment select.
 The builder doesn't prescribe a form layout; each block renders its
 own.
 
+### 2.6 Mobile shell
+
+![Mobile builder — canvas full-bleed with + Add block FAB](/page-builder/mobile/builder-canvas.png)
+
+![Mobile builder — palette drawer open from the FAB](/page-builder/mobile/builder-palette-drawer.png)
+
+On `<md` viewports the three panes don't fit side-by-side, so the
+builder switches to a **canvas-first** layout. The same `<Palette>`,
+`<Canvas>`, and `<Inspector>` components render — they're written
+with `w-full md:w-[fixed]` so they fill the drawer on mobile and
+keep their fixed widths inside the desktop flex.
+
+**Layout:**
+
+- Top bar — same row, with **Preview**, **Open live**, and **Page
+  settings** collapsed into a `<MoreHorizontal>` kebab
+  `<DropdownMenu>`. The picker, save status (icon-only), and
+  primary action stay inline.
+- Canvas — full viewport.
+- **+ Add block** FAB, bottom-right — opens the palette drawer.
+- Palette — bottom-anchored Vaul `<Drawer>`,
+  `max-h-[80dvh]`. Adding a block from the palette closes this
+  drawer and auto-opens the inspector for the new block.
+- Inspector — bottom-anchored Vaul `<Drawer>`, also `max-h-[80dvh]`.
+  Closing it clears block selection so the canvas toolbar
+  disappears.
+
+**Selection / drawer wiring on the canvas:**
+
+Tapping a block selects it (highlight + floating toolbar) but does
+**not** auto-open any drawer. The block's toolbar gains an explicit
+**Edit** button on the mobile shell — tapping it opens the
+inspector drawer. Drag-handle reorder, ↑/↓ move, duplicate, and
+delete all stay on the toolbar; the user gets the full block
+toolkit without leaving the canvas.
+
+**Why FAB + bottom drawers:**
+
+A floating "+" + bottom sheet maps to native-app conventions; users
+don't have to discover a hidden left-edge drawer. `dvh`-based sizing
+keeps the drawer the right height with the on-screen keyboard open
+(see [Patches — `vaul@1.1.2`](/docs/patches#vaul112) for the
+Android keyboard-restore fix that ships alongside this).
+
+The breakpoint is `useIsMobile()` (`<768px`) — same hook the
+`<DialogDrawer>` primitive uses, see
+[UI components — DialogDrawer](/docs/ui-components#dialogdrawer).
+
 ---
 
 ## 3. Page settings dialog
@@ -203,6 +266,12 @@ Opened by the gear icon in the top bar. Three regions:
 - **Delete** — `window.confirm` guard, then hard-deletes the page
   plus all its blocks (FK cascade). Redirects back to the pages
   list.
+
+The settings, create-page, and conflict prompts are all rendered
+through the responsive `<DialogDrawer>` primitive (see
+[UI components — DialogDrawer](/docs/ui-components#dialogdrawer)),
+so the centred dialog on desktop becomes a bottom-anchored drawer
+on mobile without any forked JSX.
 
 ---
 
@@ -402,6 +471,11 @@ preview and the draft layer itself.
   keys) works out of the box.
 - Save-status "X ago" counter ticks once a second while nothing is
   in flight. On a new save, it resets silently — no flash.
+- Mobile drawers (palette / inspector) close via Vaul's
+  swipe-down gesture or by tapping the dimmed backdrop. The
+  inspector drawer's `onOpenChange(false)` clears block
+  selection — re-tapping the same block then re-opens the
+  drawer cleanly.
 
 ---
 
