@@ -106,9 +106,18 @@ function DialogDrawerContent({
 }: React.ComponentProps<"div">) {
   const { useDrawer } = useDialogDrawerContext()
   if (useDrawer) {
+    // `sm:mx-auto sm:max-w-2xl` only kicks in at the sm breakpoint
+    // (≥640px), so the drawer stays edge-to-edge on phones but
+    // centers with a sensible container width on desktop when
+    // mounted via `drawerDesktop`. Without this the Vaul drawer
+    // would stretch full-screen on a 1440px desktop, which looks
+    // broken for a dialog-shaped form.
     return (
       <DrawerContent
-        className={cn("max-h-[92dvh]", className)}
+        className={cn(
+          "max-h-[92dvh] sm:mx-auto sm:max-w-2xl",
+          className,
+        )}
         {...props}
       >
         <div className="flex flex-col gap-4 overflow-y-auto px-4 pb-4">

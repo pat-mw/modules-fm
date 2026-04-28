@@ -1,6 +1,6 @@
 'use client';
 
-import { MousePointerSquareDashed, Trash2 } from 'lucide-react';
+import { ExternalLink, MousePointerSquareDashed, Trash2 } from 'lucide-react';
 
 import { getModule } from '@modules-fm/modules/registry';
 
@@ -46,6 +46,18 @@ export function Inspector() {
   const mod = getModule(block.moduleSlug);
   const def = mod?.blocks?.[block.blockSlug];
 
+  // Manifest-driven cross-link: when the block's module ships any
+  // dashboard surface (Manager, Settings, or both), expose a quick
+  // shortcut to its `/dashboard/modules/<slug>` page so the artist
+  // can jump from the page builder to the module's data backend
+  // without losing their editing context. Opens in a new tab so the
+  // builder's local-draft state isn't unmounted. The check is
+  // structural — adding a Manager/Settings to a future module
+  // automatically makes the link appear; nothing per-module to wire.
+  const hasDashboard = Boolean(
+    mod?.dashboard?.Manager || mod?.dashboard?.Settings,
+  );
+
   return (
     <aside className="border-border bg-card flex w-full min-h-0 flex-1 flex-col md:w-[360px] md:flex-none md:border-l">
       <div className="border-border/60 flex h-[42px] shrink-0 items-center justify-between gap-2 border-b px-3">
@@ -55,18 +67,33 @@ export function Inspector() {
           </span>
           <span className="text-sm font-medium">{def?.name ?? 'Block'}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            void removeBlock(block.id);
-            selectBlock(null);
-          }}
-          className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-md p-1"
-          title="Delete block"
-          aria-label="Delete block"
-        >
-          <Trash2 className="size-4" />
-        </button>
+        <div className="inline-flex items-center gap-1">
+          {hasDashboard ? (
+            <a
+              href={`/dashboard/modules/${block.moduleSlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-muted-foreground hover:bg-accent/60 hover:text-foreground inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs"
+              title={`Manage ${mod?.manifest.name ?? block.moduleSlug} (opens in a new tab)`}
+              aria-label={`Manage ${mod?.manifest.name ?? block.moduleSlug}`}
+            >
+              <span className="hidden sm:inline">Manage</span>
+              <ExternalLink className="size-3.5" />
+            </a>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => {
+              void removeBlock(block.id);
+              selectBlock(null);
+            }}
+            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive rounded-md p-1"
+            title="Delete block"
+            aria-label="Delete block"
+          >
+            <Trash2 className="size-4" />
+          </button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

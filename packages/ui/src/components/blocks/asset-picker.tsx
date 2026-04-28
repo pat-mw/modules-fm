@@ -7,13 +7,12 @@ import { getAssetPublicUrl } from '@modules-fm/db/storage/url';
 
 import { Button } from '../button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '../dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+} from '../dialog-drawer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../tabs';
 import { cn } from '../../lib/utils';
 
@@ -193,34 +192,38 @@ export function AssetPicker({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {label ? <label className="text-sm font-medium">{label}</label> : null}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <button
-            type="button"
-            className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
-          >
-            {currentAsset ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={getAssetPublicUrl(currentAsset.storageKey)}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="text-muted-foreground flex flex-col items-center gap-1">
-                <ImageIcon className="size-6" />
-                <span>Click to add an image</span>
-              </div>
-            )}
-          </button>
-        </DialogTrigger>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Choose an image</DialogTitle>
-            <DialogDescription>
+      {/* The trigger button is rendered outside the DialogDrawer
+          (controlled-open via setOpen). DialogDrawer doesn't expose a
+          Trigger primitive — the underlying Vaul Drawer's Trigger and
+          Radix Dialog's DialogTrigger don't share a contract — so the
+          consumer drives `open` directly. */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
+      >
+        {currentAsset ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={getAssetPublicUrl(currentAsset.storageKey)}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="text-muted-foreground flex flex-col items-center gap-1">
+            <ImageIcon className="size-6" />
+            <span>Click to add an image</span>
+          </div>
+        )}
+      </button>
+      <DialogDrawer open={open} onOpenChange={setOpen}>
+        <DialogDrawerContent>
+          <DialogDrawerHeader>
+            <DialogDrawerTitle>Choose an image</DialogDrawerTitle>
+            <DialogDrawerDescription>
               Upload a new file or pick from your existing assets. JPEG, PNG, WebP, GIF up to 10 MB.
-            </DialogDescription>
-          </DialogHeader>
+            </DialogDrawerDescription>
+          </DialogDrawerHeader>
           <Tabs defaultValue="upload">
             <TabsList>
               <TabsTrigger value="upload">Upload</TabsTrigger>
@@ -330,8 +333,8 @@ export function AssetPicker({
               )}
             </TabsContent>
           </Tabs>
-        </DialogContent>
-      </Dialog>
+        </DialogDrawerContent>
+      </DialogDrawer>
     </div>
   );
 }
