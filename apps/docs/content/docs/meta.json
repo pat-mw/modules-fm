@@ -6,6 +6,7 @@
     "architecture",
     "monorepo",
     "modules",
+    "tenant-routing",
     "page-builder",
     "theme",
     "tanstack-db-collections",

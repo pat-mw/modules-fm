@@ -521,28 +521,32 @@ export default async function BuilderPage({ params }) {
 
 ### Module routes with layout guards
 
-Dedicated module pages live under `apps/web/app/s/[host]/(modules)/<mountPath>/...` with a shared guard:
+Modules declare routes on their manifest; the file shims under
+`apps/web/app/s/[host]/(modules)/<mountPath>/...` are **generated**
+by `pnpm modules:codegen` (or `pnpm modules:sync`). The directory is
+gitignored except for `.gitignore` and `README.md`. See
+[Tenant routing](./tenant-routing) for the full schema, the
+deferred-capabilities list, and the whitelabel fork story.
 
-```tsx
-// apps/web/app/s/[host]/(modules)/shows/layout.tsx
-import { notFound } from 'next/navigation';
-import { resolveTenant } from '@modules-fm/tenant';
+In short, a module manifest declares:
 
-export default async function ShowsLayout({ params, children }) {
-  const { host } = await params;
-  const tenant = await resolveTenant(decodeURIComponent(host));
-  if (!tenant?.enabledModules.includes('shows')) notFound();
-  return <>{children}</>;
+```ts
+capabilities: {
+  routes: {
+    mountPath: '/shows',
+    pages: [
+      { pattern: '', page: 'ShowsIndex' },
+      { pattern: '[showSlug]', page: 'ShowPage' },
+    ],
+  },
 }
 ```
 
-The actual page files are thin re-exports pointing into the module package:
-
-```tsx
-// apps/web/app/s/[host]/(modules)/shows/page.tsx
-import { ShowsIndex } from '@modules-fm/modules/shows/routes';
-export default ShowsIndex;
-```
+and the codegen writes the matching `layout.tsx` (auto-emitted with
+the `resolveTenant` + `enabledModules` guard) plus a `page.tsx` per
+route. The actual route components live in
+`packages/modules/src/<slug>/routes/` and are re-exported through
+the module's `routes/index.ts` barrel.
 
 ### Module oRPC routers
 

@@ -1,0 +1,428 @@
+---
+title: Tenant routing
+description: How tenant-host requests resolve to pages, and how modules contribute their own routes.
+---
+
+This document is the authoritative reference for how tenant URLs (the
+public-facing site for each tenant on a `<tenant>.modules.fm` host)
+get resolved to React components.
+
+It covers:
+
+1. The middleware → catch-all path that handles every tenant request.
+2. How a module declares routes that mount alongside the catch-all,
+   without writing files in `apps/web`.
+3. The codegen that materialises module route shims under
+   `apps/web/app/s/[host]/(modules)/`.
+4. Routing precedence and collision handling.
+5. Capabilities the manifest schema doesn't cover yet, with sketches
+   of how each would slot in when a real consumer needs them.
+6. The whitelabel template-fork story.
+
+For the full module abstraction (blocks, oRPC routers, schemas,
+dashboard surfaces), see [Modules](./modules). For the broader
+package layout, see [Architecture](./architecture).
+
+## Overview
+
+Every request to a `<tenant>.modules.fm` host is rewritten by the
+edge middleware to `app/s/<host>/<original-path>`. From there,
+Next.js's filesystem-based App Router takes over.
+
+Two routing surfaces coexist under `app/s/[host]/`:
+
+- **`app/s/[host]/[[...slug]]/page.tsx`** — the optional catch-all.
+  Resolves the tenant, looks up a `pages` row by slug, runs each
+  block through its server-side data loader (when one is declared),
+  and renders the result via `BlockListRenderer`. Unpublished pages
+  return 404.
+- **`app/s/[host]/(modules)/<mountPath>/...`** — module-contributed
+  routes. The `(modules)` route group is filesystem-shaped, so
+  Next.js statically resolves these segments before falling through
+  to the catch-all. Files under `(modules)/` are **generated** —
+  see [The codegen](#the-codegen) below.
+
+Static segments (e.g. `/shows`) win over the optional catch-all, so a
+module's mountPath always resolves to the module's own routes
+regardless of what page slugs the artist has created.
+
+## The codegen
+
+`apps/web/app/s/[host]/(modules)/` is owned by
+`pnpm modules:codegen` (or the wider `pnpm modules:sync`, which
+includes the same codegen step plus DB upserts). The directory is
+gitignored except for `.gitignore` and `README.md`; everything else
+is regenerated from each module's `manifest.capabilities.routes`
+declaration.
+
+### Why generate, not dispatch
+
+A natural alternative is to extend the catch-all into a generic
+module-route dispatcher: read the slug, look up a registry, render.
+We considered and rejected that approach because it forecloses
+filesystem-tied Next.js features the platform expects to use:
+
+- **Layout persistence across navigation.** Catch-all dispatch
+  re-mounts the whole tree on every URL change. Filesystem layouts
+  use Next's partial rendering to keep layout state alive — real UX
+  difference for any module shipping sticky tabs / sidebar / mounted
+  state.
+- **`generateMetadata`** for per-page SEO (title, description, OG
+  image). Filesystem-tied; would have to be reimplemented inside the
+  dispatcher.
+- **`generateStaticParams`** for ISR. Same.
+- **Per-segment `loading.tsx` / `error.tsx`** (see
+  [Loading + error states](#loading--error-states)).
+
+Codegen pays one-time scripting cost in exchange for keeping every
+Next.js capability available to modules as they grow.
+
+### Manifest schema
+
+A module declares routes on its manifest:
+
+```ts
+// packages/modules/src/shows/manifest.ts
+export const manifest = {
+  slug: 'shows',
+  version: 1,
+  name: 'Shows',
+  category: 'events',
+  capabilities: {
+    blocks: ['upcoming-shows', 'featured-show'],
+    routes: {
+      mountPath: '/shows',
+      pages: [
+        { pattern: '', page: 'ShowsIndex' },
+        { pattern: '[showSlug]', page: 'ShowPage' },
+      ],
+    },
+    server: { orpc: true },
+    schema: { prefix: 'm_shows_' },
+    settings: true,
+  },
+} as const;
+```
+
+Each entry in `pages` (and the optional `layouts` array) carries:
+
+- **`pattern`** — URL pattern relative to `mountPath`, in
+  filesystem-shape:
+  - `''` — module root (e.g. `/shows`).
+  - `'[showSlug]'` — single dynamic segment (e.g. `/shows/abc`).
+  - `'products/[slug]'` — nested.
+  - `'(gated)'` — route group (folder name in parens; folder
+    persists, URL segment doesn't — see Next.js docs).
+- **`page`** / **`export`** — named export from the module's
+  `routes/index.ts` barrel that the generated shim re-exports as
+  `default`.
+
+The module's route-component barrel is the only file Next.js's App
+Router will ever import indirectly:
+
+```ts
+// packages/modules/src/shows/routes/index.ts
+export { ShowsIndex } from './ShowsIndex';
+export { ShowPage } from './ShowPage';
+```
+
+### The generated tree
+
+For the shows manifest above, `pnpm modules:codegen` writes:
+
+```
+apps/web/app/s/[host]/(modules)/shows/
+├── layout.tsx          # auto-emitted guard: resolveTenant + notFound
+├── page.tsx            # default = ShowsIndex
+└── [showSlug]/
+    └── page.tsx        # default = ShowPage
+```
+
+Each generated file carries an
+`// AUTO-GENERATED by @modules-fm/modules sync — do not edit.`
+header. The codegen will refuse to delete files under `(modules)/`
+that don't carry this exact header — protects against accidental
+loss of hand-written content during a migration.
+
+### The auto-guard
+
+Every module-root `layout.tsx` is generated with a tenant + enabled-
+modules check:
+
+```tsx
+import { notFound } from 'next/navigation';
+import { resolveTenant } from '@modules-fm/tenant';
+
+export default async function ShowsModuleLayout({
+  params,
+  children,
+}: {
+  params: Promise<{ host: string }>;
+  children: React.ReactNode;
+}) {
+  const { host } = await params;
+  const tenant = await resolveTenant(decodeURIComponent(host));
+  if (!tenant?.enabledModules.includes('shows')) notFound();
+  return <>{children}</>;
+}
+```
+
+Disabling a module via the dashboard makes its routes 404 immediately
+(the `host:<host>` cache tag is busted by the
+`tenantModules.disable` handler).
+
+### Optional layouts
+
+Modules can declare additional layout segments. The auto-guard always
+wraps everything; an additional layout at `pattern: ''` wraps
+children inside the guard:
+
+```ts
+routes: {
+  mountPath: '/shows',
+  layouts: [
+    { pattern: '', export: 'ShowsLayout' },         // wraps the whole module
+    { pattern: '[showSlug]', export: 'ShowDetailShell' }, // wraps just the detail page
+  ],
+  pages: [...],
+}
+```
+
+The codegen emits the additional layouts as thin re-export shims
+(no guard — the parent layout already covers the subtree).
+
+## Routing precedence
+
+Next.js resolves URLs in static-first order:
+
+1. Static-segment matches under `(modules)/` (e.g. `/shows`).
+2. Single-dynamic segment matches under `(modules)/` (e.g.
+   `/shows/[showSlug]`).
+3. The optional catch-all `[[...slug]]` for everything else.
+
+So a tenant page named `home` whose slug is `shows` would be
+shadowed by the shows module's mountPath. The
+`pnpm modules:check-mount-paths` CI check enforces that every mount
+path is unique across modules; a future check could also warn on
+collisions with builder-page slugs (deferred —
+[Deferred capabilities](#deferred-capabilities) below).
+
+## Loading + error states
+
+> **Status:** ships in slice C alongside the codegen MVP. Manifest
+> schema for `loading?` / `error?` per segment is forward-compatible
+> with the slice B shape.
+
+Next.js's filesystem-based fallback semantics are the reason we use
+codegen rather than a catch-all dispatcher. A `loading.tsx` at any
+ancestor segment becomes the suspense fallback for every descendant
+page. Same for `error.tsx`.
+
+The manifest extension:
+
+```ts
+routes: {
+  mountPath: '/shows',
+  layouts: [
+    {
+      pattern: '',
+      export: 'ShowsLayout',
+      loading: 'ShowsListSkeleton',  // fallback for /shows
+    },
+  ],
+  pages: [
+    { pattern: '', page: 'ShowsIndex' },
+    {
+      pattern: '[showSlug]',
+      page: 'ShowPage',
+      loading: 'ShowDetailSkeleton',  // overrides the parent for /shows/<slug>
+      error: 'ShowDetailError',       // client component for the error boundary
+    },
+  ],
+}
+```
+
+Generated tree for the example above:
+
+```
+(modules)/shows/
+├── layout.tsx              (auto-guard + ShowsLayout)
+├── loading.tsx             (re-exports ShowsListSkeleton — covers /shows)
+├── page.tsx                (re-exports ShowsIndex)
+└── [showSlug]/
+    ├── loading.tsx         (re-exports ShowDetailSkeleton — overrides parent)
+    ├── error.tsx           (`'use client'` + re-exports ShowDetailError)
+    └── page.tsx            (re-exports ShowPage)
+```
+
+Modules that don't declare any `loading` / `error` get no shims for
+those slots — Next.js's default behavior takes over (no skeleton, no
+error boundary).
+
+## Deferred capabilities
+
+Each of the following Next.js features is **not** in the manifest
+schema today. Adding any of them is an additive change — existing
+manifests stay valid, new fields are optional. Order matches likely
+real-world need.
+
+### `metadata` / `generateMetadata`
+
+**When it'd matter.** SEO-critical detail pages: per-show `<title>`,
+`<meta description>`, `og:image`. Today the shows module sets static
+metadata inside the route component (Next.js picks it up via the
+exported `metadata` const), which works but is per-renderer rather
+than per-route-segment.
+
+**Manifest extension.**
+```ts
+{ pattern: '[showSlug]', page: 'ShowPage', metadata: 'showMetadata' }
+{ pattern: '[showSlug]', page: 'ShowPage', generateMetadata: 'generateShowMetadata' }
+```
+
+**Codegen change.** Generated `page.tsx` adds a re-export:
+```tsx
+export { showMetadata as metadata } from '@modules-fm/modules/shows/routes';
+```
+or:
+```tsx
+export { generateShowMetadata as generateMetadata } from '@modules-fm/modules/shows/routes';
+```
+
+The two are mutually exclusive; the validator should enforce that.
+
+### `generateStaticParams`
+
+**When it'd matter.** Pre-generating a known finite set of param
+values at build time for ISR — e.g. a `bio` or `releases` module
+where the artist has a fixed, slow-changing list of detail pages.
+
+**Manifest extension.**
+```ts
+{ pattern: '[slug]', page: 'BioPage', generateStaticParams: 'generateBioSlugs' }
+```
+
+**Codegen change.** Add a re-export of the named function alongside
+the page export. The page's export stays `as default`.
+
+### `segmentConfig`
+
+**When it'd matter.** Force-dynamic pages (auth-gated dashboards,
+time-sensitive content), edge-runtime opt-in, fetch-cache overrides,
+ISR `revalidate` TTL.
+
+**Manifest extension.**
+```ts
+{
+  pattern: 'cart',
+  page: 'CartPage',
+  segmentConfig: { dynamic: 'force-dynamic', runtime: 'edge', revalidate: false },
+}
+```
+
+**Codegen change.** Each `segmentConfig` field becomes a top-level
+`export const <key> = <value> as const;` line in the generated
+`page.tsx`. Next.js picks them up via App Router's segment-config
+convention.
+
+### Per-route `not-found.tsx`
+
+**When it'd matter.** Custom not-found UI for a module's nested
+pages — e.g. "this show was cancelled and the page was retired" with
+a CTA back to the upcoming list.
+
+**Manifest extension.**
+```ts
+{ pattern: '[showSlug]', page: 'ShowPage', notFound: 'ShowNotFound' }
+```
+
+**Codegen change.** Emits a `not-found.tsx` re-export sibling to
+the page. Today the auto-guard's root `notFound()` is enough — every
+disabled-module URL gets the app-level 404.
+
+### Route handlers (`route.ts`)
+
+**When it'd matter.** Per-tenant RSS feed, sitemap, OG image
+endpoint, RSS-to-Atom redirector. Anything where the response is
+not HTML.
+
+**Manifest extension.**
+```ts
+routes: {
+  ...,
+  handlers: [
+    { pattern: 'rss', export: 'rssHandler', methods: ['GET'] },
+    { pattern: 'feed.xml', export: 'feedHandler', methods: ['GET'] },
+  ],
+}
+```
+
+**Codegen change.** Emit `<dir>/route.ts` files re-exporting the
+named function as `GET` / `POST` / etc.
+
+### Parallel routes (`@slot`)
+
+**When it'd matter.** A module dashboard surface where two
+independent panels load and stream side-by-side — e.g. a "now
+playing" sidebar that refreshes independently of the main feed.
+
+**Manifest extension.** New axis: each layout can declare named
+slots, each slot has its own page tree.
+
+**Codegen change.** Substantial. Defer until a real consumer.
+
+### Intercepting routes (`(.)`, `(..)`)
+
+**When it'd matter.** A modal that opens "in front of" a list page
+without unmounting the list. Common e-commerce pattern: click a
+product card → modal with detail, URL changes, browser-back closes
+the modal.
+
+**Manifest extension.** Pattern format extends to support `(.)`,
+`(..)`, etc.
+
+**Codegen change.** Filesystem placement matters; codegen needs to
+handle the parent-relative resolution. Defer until needed.
+
+### Page-slug ↔ mount-path collision check
+
+**When it'd matter.** An artist creates a page with slug `shows` on
+a tenant where the shows module is enabled — Next.js routes `/shows`
+to the module, the page is silently shadowed.
+
+**Mitigation today.** Builder doesn't prevent the artist from picking
+the slug; the page builder save would succeed, the page just wouldn't
+render publicly.
+
+**Eventual fix.** Extend the page-creation oRPC procedure to read
+`RESERVED_MOUNT_PATHS` from `@modules-fm/modules/mount-paths` and
+reject conflicting slugs with a clear error message.
+
+## Whitelabel use case
+
+The platform's docs describe a future where the repo template can be
+re-used for non-music-industry whitelabels. Modules are the unit of
+swap-in / swap-out:
+
+1. `git rm -rf packages/modules/src/<unwanted-slug>` for each module
+   the whitelabel doesn't need (e.g. an art gallery deployment might
+   keep `bio` + `events` but drop `shows` + `releases`).
+2. Remove the corresponding entries from
+   `packages/modules/src/registry.ts`, `routers.ts`, `schemas.ts`,
+   and `package.json`'s exports map.
+3. Run `pnpm modules:sync`.
+
+The route codegen wipes the `(modules)/<slug>/` subtree for every
+deleted module. The `apps/web` shell stays generic — no per-module
+file-tree cleanup needed.
+
+## See also
+
+- [Architecture §6 — Module system](./architecture#6-modules) for the
+  module abstraction and dep-graph rules.
+- [Modules](./modules) for the full module shape (blocks, oRPC,
+  schemas, dashboard).
+- [Next.js App Router docs](https://nextjs.org/docs/app) for the
+  underlying Next.js conventions referenced here.
+- [Page builder](./page-builder) for the catch-all page resolution
+  side of tenant routing.

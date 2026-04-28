@@ -22,7 +22,11 @@
 import type { ComponentType } from 'react';
 import type { ZodType, ZodTypeDef } from 'zod';
 
-import type { ModuleCapabilities } from '@modules-fm/db/schema/core';
+import type {
+  ModuleCapabilities,
+  ModuleRouteLayout,
+  ModuleRoutePage,
+} from '@modules-fm/db/schema/core';
 import type { ResolvedTenant } from '@modules-fm/orpc';
 
 /**
@@ -34,6 +38,15 @@ import type { ResolvedTenant } from '@modules-fm/orpc';
  * without reaching into the db package.
  */
 export type Capabilities = ModuleCapabilities;
+
+/**
+ * One layout / page segment a module contributes via
+ * `manifest.capabilities.routes`. The codegen
+ * (`pnpm modules:sync`) materialises each into a thin re-export
+ * shim under `apps/web/app/s/[host]/(modules)/<mountPath>/`.
+ */
+export type RouteLayout = ModuleRouteLayout;
+export type RoutePage = ModuleRoutePage;
 
 /**
  * The resolved-tenant shape a block renderer sees on the public site.

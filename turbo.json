@@ -25,6 +25,31 @@
     "test": { "dependsOn": ["^build"], "cache": true },
     "dev": { "cache": false, "persistent": true },
 
+    // The route-codegen materialises shims under
+    // `apps/web/app/s/[host]/(modules)/`; only `@modules-fm/web`'s
+    // dev / build / typecheck / lint need them. Scoping the cross-task
+    // dependency to the web package avoids running codegen (and its
+    // transitive @modules-fm/env-client load) for unrelated apps like
+    // `docs`, whose Vercel project doesn't set the supabase env stubs.
+    "@modules-fm/web#build": {
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "env": ["NODE_ENV"]
+    },
+    "@modules-fm/web#lint": {
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
+      "cache": true
+    },
+    "@modules-fm/web#typecheck": {
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
+      "cache": true
+    },
+    "@modules-fm/web#dev": {
+      "dependsOn": ["@modules-fm/modules#modules:codegen"],
+      "cache": false,
+      "persistent": true
+    },
+
     "db:generate": { "cache": false },
     "db:migrate": { "cache": false },
     "db:push": { "cache": false },
@@ -35,10 +60,16 @@
       "cache": false,
       "dependsOn": ["@modules-fm/db#db:migrate"]
     },
+    "modules:codegen": {
+      "cache": false
+    },
     "modules:check-mount-paths": {
       "cache": false
     },
     "modules:check-vercel-json": {
+      "cache": false
+    },
+    "modules:check-module-routes": {
       "cache": false
     },
 

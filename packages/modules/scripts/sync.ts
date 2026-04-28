@@ -38,6 +38,7 @@ import { modules } from '@modules-fm/db/schema/core';
 import { MODULE_REGISTRY } from '../src/registry';
 import { buildMountPathsFile } from './mount-paths-codegen';
 import { buildVercelJsonFile } from './vercel-json-codegen';
+import { writeModuleRouteFiles } from './module-routes-codegen';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MOUNT_PATHS_FILE = resolve(__dirname, '../src/mount-paths.ts');
@@ -65,6 +66,22 @@ async function regenerateVercelJson(): Promise<number> {
   const { body, crons } = buildVercelJsonFile();
   await writeFile(VERCEL_JSON_FILE, body, 'utf8');
   return crons.length;
+}
+
+/**
+ * Regenerate the module-route shim tree under
+ * `apps/web/app/s/[host]/(modules)/`. Walks each manifest's
+ * `capabilities.routes` and emits a `layout.tsx` (with the
+ * tenant-resolution + enabled-modules guard) plus a `page.tsx` per
+ * declared route. Orphan files (no matching manifest entry) are
+ * deleted; hand-written files trigger an explicit error so they
+ * can be migrated rather than silently overwritten.
+ */
+async function regenerateModuleRoutes(): Promise<{
+  written: number;
+  removed: number;
+}> {
+  return writeModuleRouteFiles();
 }
 
 /**
@@ -139,6 +156,13 @@ async function main() {
   console.log('› regenerating apps/web/vercel.json');
   const cronCount = await regenerateVercelJson();
   console.log(`  ✓ ${cronCount} cron job${cronCount === 1 ? '' : 's'}`);
+
+  console.log('› regenerating apps/web/app/s/[host]/(modules)/');
+  const { written, removed } = await regenerateModuleRoutes();
+  console.log(
+    `  ✓ ${written} file${written === 1 ? '' : 's'} written` +
+      (removed > 0 ? `, ${removed} orphan${removed === 1 ? '' : 's'} removed` : ''),
+  );
 
   console.log(`› upserting ${Object.keys(MODULE_REGISTRY).length} modules`);
   await syncCatalogRows();

@@ -1,0 +1,10 @@
+# Generated module-route shims — see ./README.md
+# Materialised by `pnpm modules:codegen` from each module's manifest.
+# This .gitignore lives inside (modules)/ rather than at the repo or
+# apps/web root because the parent path contains `[host]`, which git
+# treats as a character class in pathspec patterns. Local `*` here
+# is unambiguous. `.gitignore` and README.md are the only tracked
+# files; either one is enough to keep the directory present in git.
+*
+!.gitignore
+!README.md

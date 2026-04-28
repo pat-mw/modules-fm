@@ -6,10 +6,13 @@ import type { Manifest } from '@modules-fm/module-kit';
  * Surfaces it exercises:
  *   - `blocks: ['upcoming-shows', 'featured-show']` — page-builder
  *     blocks artists drop on any page.
- *   - `routes.mountPath: '/shows'` — dedicated public routes
- *     (`/shows`, `/shows/[showSlug]`) mirrored under
- *     `apps/web/app/s/[host]/(modules)/shows/`. Reserved at sync
- *     time via `pnpm modules:sync`'s mount-paths codegen.
+ *   - `routes.mountPath: '/shows'` + declarative `pages` — dedicated
+ *     public routes (`/shows`, `/shows/[showSlug]`) materialised by
+ *     `pnpm modules:sync`'s route codegen into thin shims under
+ *     `apps/web/app/s/[host]/(modules)/shows/`. The actual route
+ *     components live in `routes/{ShowsIndex,ShowPage}.tsx` and are
+ *     re-exported through `routes/index.ts`. The shim tree is
+ *     gitignored — see `apps/docs/content/docs/tenant-routing.mdx`.
  *   - `server.orpc: true` — declares this module ships an oRPC
  *     router (`server/orpc.ts`) merged into the app router via
  *     `packages/modules/src/routers.ts`.
@@ -36,7 +39,13 @@ export const manifest = {
   category: 'events',
   capabilities: {
     blocks: ['upcoming-shows', 'featured-show'],
-    routes: { mountPath: '/shows' },
+    routes: {
+      mountPath: '/shows',
+      pages: [
+        { pattern: '', page: 'ShowsIndex' },
+        { pattern: '[showSlug]', page: 'ShowPage' },
+      ],
+    },
     server: { orpc: true },
     schema: { prefix: 'm_shows_' },
     settings: true,
