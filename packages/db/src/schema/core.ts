@@ -134,8 +134,26 @@ export type TenantTheme = {
    * editor's mode toggle. Absent → treated as `'light'`. v1 emits
    * the chosen scheme unconditionally (`light-only` / `dark-only`)
    * — no `@media (prefers-color-scheme)` fallback.
+   *
+   * When `userToggleable === true` (see below), `defaultMode` is
+   * still emitted to distinguish "the artist's preferred initial
+   * appearance" from runtime visitor choice; the public layout
+   * then emits BOTH modes' CSS and lets `next-themes` flip
+   * `<html>.dark` at runtime.
    */
   defaultMode?: TenantThemeDefaultMode;
+  /**
+   * When true, the public site emits both light + dark CSS blocks
+   * and lets the operator-side `next-themes` provider (mounted at
+   * the app root) flip between them at runtime via a visitor-side
+   * toggle block. When absent / false, behaviour is preserved
+   * exactly: only `defaultMode`'s CSS is emitted and a `.dark`
+   * wrapper is added when dark.
+   *
+   * Scoping in `scratchpads/dashboard-theme-updates/update_04.md`;
+   * incremental rollout in update_05+.
+   */
+  userToggleable?: boolean;
 };
 
 /* ─── profiles (extends Supabase auth.users) ──────────────────────── */
