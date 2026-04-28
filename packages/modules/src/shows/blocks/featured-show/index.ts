@@ -6,6 +6,7 @@ import {
   featuredShowConfigSchema,
   type FeaturedShowConfig,
 } from './schema';
+import { useFeaturedShowData } from './useData';
 
 export const featuredShowBlock = defineBlock<FeaturedShowConfig>({
   slug: 'featured-show',
@@ -14,4 +15,5 @@ export const featuredShowBlock = defineBlock<FeaturedShowConfig>({
   default: { showId: '' },
   Render: FeaturedShowRender,
   Editor: FeaturedShowEditor,
+  useData: useFeaturedShowData,
 });

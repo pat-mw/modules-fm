@@ -6,6 +6,7 @@ import {
   upcomingShowsConfigSchema,
   type UpcomingShowsConfig,
 } from './schema';
+import { useUpcomingShowsData } from './useData';
 
 export const upcomingShowsBlock = defineBlock<UpcomingShowsConfig>({
   slug: 'upcoming-shows',
@@ -14,4 +15,5 @@ export const upcomingShowsBlock = defineBlock<UpcomingShowsConfig>({
   default: { heading: 'Upcoming shows', limit: 5 },
   Render: UpcomingShowsRender,
   Editor: UpcomingShowsEditor,
+  useData: useUpcomingShowsData,
 });

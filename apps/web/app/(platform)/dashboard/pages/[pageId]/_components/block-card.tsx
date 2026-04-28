@@ -15,6 +15,7 @@ import type { ResolvedTenant } from '@modules-fm/orpc';
 import { getModule } from '@modules-fm/modules/registry';
 import { cn } from '@modules-fm/ui/lib/utils';
 
+import { BlockRenderWithData } from '../../../../../../lib/block-rendering/block-render-with-data';
 import { useBuilder } from './builder-context';
 import type { BuilderBlock } from './builder-types';
 import { safeParseBlockConfig } from './parse-config';
@@ -199,7 +200,8 @@ export function BlockCard({
         )}
       >
         {def ? (
-          <def.Render
+          <BlockRenderWithData
+            def={def}
             config={safeParseBlockConfig(def.schema, block.config)}
             tenant={tenant}
           />

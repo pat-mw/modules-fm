@@ -102,6 +102,10 @@ export type BlockDef<TConfig = unknown> = {
    * blocks (e.g. shows' upcoming-shows) render live in the builder
    * without a server round-trip.
    *
+   * Receives the same `tenant` the matching server loader sees, so
+   * settings-driven shape (e.g. `tenant.moduleSettings.shows.timezone`)
+   * stays identical across the server and client paths.
+   *
    * This complements the server-side `SERVER_BLOCK_LOADERS` registry:
    * server contexts (public tenant routes) use the server loader;
    * client contexts (canvas, preview) use this hook. Both feed the
@@ -111,7 +115,7 @@ export type BlockDef<TConfig = unknown> = {
    * a client component on every render, so use `useQuery` /
    * `useState` / `useMemo` etc. as appropriate.
    */
-  useData?: (config: TConfig) => unknown;
+  useData?: (config: TConfig, tenant: TenantContext) => unknown;
 };
 
 /**

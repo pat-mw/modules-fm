@@ -35,6 +35,7 @@ import {
   publicTenantProcedure,
 } from '@modules-fm/module-kit/procedures';
 import { tenantModules } from '@modules-fm/db/schema/core';
+import { loadAsset } from '@modules-fm/db/storage/server';
 import { notFound } from '@modules-fm/orpc';
 
 import { shows } from '../schema';
@@ -191,6 +192,27 @@ export const showsRouter = {
     .input(z.object({ id: z.string().uuid() }))
     .handler(async ({ context, input }) => {
       return loadShowById(context.tenant.id, input.id);
+    }),
+
+  /**
+   * Fetch a show plus its cover asset's storageKey in one round-trip.
+   * Mirrors the join in `loadFeaturedShowBlockData` so the
+   * client-side `useData` hook on the `featured-show` block can
+   * render the hero band identically to the server-side path. Returns
+   * `null` when the show is missing; `coverStorageKey` is `null` when
+   * the show has no cover or the asset row is gone.
+   */
+  getWithCover: moduleProcedure('shows')
+    .input(z.object({ id: z.string().uuid() }))
+    .handler(async ({ context, input }) => {
+      const show = await loadShowById(context.tenant.id, input.id);
+      if (!show) return null;
+      let coverStorageKey: string | null = null;
+      if (show.coverAssetId) {
+        const asset = await loadAsset(context.tenant.id, show.coverAssetId);
+        coverStorageKey = asset?.storageKey ?? null;
+      }
+      return { show, coverStorageKey };
     }),
 
   /**
