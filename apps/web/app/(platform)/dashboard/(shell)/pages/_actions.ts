@@ -3,8 +3,28 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
+import { RESERVED_MOUNT_PATHS } from '@modules-fm/modules/mount-paths';
 import { ORPCError } from '@modules-fm/orpc';
 import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
+
+/**
+ * Reserved-mount-path validation: a tenant page slug whose URL would
+ * collide with any module's mountPath gets a clear error before the
+ * round-trip. Hard-reservation (rejects regardless of which modules
+ * the tenant has enabled) so the artist can never lose a page by
+ * later toggling a module on. The full reserved set is the union
+ * of `RESERVED_SUBDOMAINS` (checked server-side in `pages.ts` ::
+ * `assertSlugAllowed`) and `RESERVED_MOUNT_PATHS` (checked here);
+ * `pages.ts` couldn't reach the mount-paths array without closing a
+ * module → orpc → module dep cycle, so the layered check happens at
+ * the apps/web boundary.
+ */
+function reservedMountPathError(slug: string): string | null {
+  if (RESERVED_MOUNT_PATHS.includes(`/${slug}`)) {
+    return `/${slug} is reserved by a module's routes. Pick a different slug.`;
+  }
+  return null;
+}
 
 /**
  * Server actions for the `/dashboard/pages` list: create + delete.
@@ -34,6 +54,8 @@ export async function createPage(input: {
   slug: string;
   title: string;
 }): Promise<CreatePageResult> {
+  const reservedError = reservedMountPathError(input.slug);
+  if (reservedError) return { ok: false, error: reservedError };
   const caller = await callerForTenant();
   let pageId: string;
   try {

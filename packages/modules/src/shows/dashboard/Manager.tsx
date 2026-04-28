@@ -239,9 +239,15 @@ export function ShowsManager() {
         <div>
           <h3 className="text-lg font-semibold">Shows</h3>
           <p className="text-muted-foreground text-sm">
-            {ordered.length === 0
-              ? 'No shows yet.'
-              : `${ordered.length} show${ordered.length === 1 ? '' : 's'}, drag to reorder.`}
+            {/* `list.isPending` is the right "we don't yet have a
+                snapshot" gate. `isLoading` would also flip true on
+                background refetches and flicker the count between
+                renders. */}
+            {list.isPending
+              ? 'Loading…'
+              : ordered.length === 0
+                ? 'No shows yet.'
+                : `${ordered.length} show${ordered.length === 1 ? '' : 's'}, drag to reorder.`}
           </p>
         </div>
         <Button
@@ -254,7 +260,33 @@ export function ShowsManager() {
         </Button>
       </div>
 
-      {ordered.length > 0 ? (
+      {list.isPending ? (
+        // Skeleton while the first list query is in flight. Avoids the
+        // "No shows yet" → real data flash that the user flagged: the
+        // empty-state used to render unconditionally on `length === 0`,
+        // including during the initial pending state.
+        <ul
+          className="border-border/60 flex flex-col gap-1 rounded-md border p-1"
+          aria-busy="true"
+          aria-live="polite"
+        >
+          {[0, 1, 2].map((i) => (
+            <li
+              key={i}
+              className="bg-card flex items-center gap-2 rounded-md p-2"
+            >
+              <div className="bg-muted size-6 shrink-0 animate-pulse rounded" />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="bg-muted h-4 w-1/2 animate-pulse rounded" />
+                <div className="bg-muted h-3 w-3/4 animate-pulse rounded" />
+              </div>
+              <div className="bg-muted size-9 shrink-0 animate-pulse rounded" />
+              <div className="bg-muted size-9 shrink-0 animate-pulse rounded" />
+            </li>
+          ))}
+          <span className="sr-only">Loading shows…</span>
+        </ul>
+      ) : ordered.length > 0 ? (
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}

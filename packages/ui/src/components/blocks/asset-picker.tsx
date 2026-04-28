@@ -139,11 +139,18 @@ export function AssetPicker({
     }
   };
 
-  // Refresh on dialog open so newly-uploaded assets land in Browse.
+  // Refresh on dialog open so newly-uploaded assets land in Browse,
+  // AND on mount whenever the picker boots with a pre-existing
+  // `assetId` — without this the trigger button can't render the
+  // current selection's thumbnail (it depends on `assetList` being
+  // populated, which previously only happened on first dialog open).
+  // The "edit show" flow hit this: opening Edit immediately mounted
+  // the picker with `assetId` set but the trigger showed the
+  // placeholder until the user clicked into the picker.
   useEffect(() => {
-    if (open) void refresh();
+    if (open || assetId) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, assetId]);
 
   const currentAsset = assetList.find((a) => a.id === assetId);
 

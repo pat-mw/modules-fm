@@ -111,15 +111,33 @@ function DialogDrawerContent({
     // the dimmed overlay reads correctly as a modal. The visible
     // *contents* (header, scrolling form, sticky footer) live
     // inside an `mx-auto max-w-2xl` container so a tall form on
-    // a 1440px desktop doesn't span gutter-to-gutter — the
-    // sticky footer's `-mx-4` extension matches the inner
-    // container's edges, not the full drawer pane.
+    // a 1440px desktop doesn't span gutter-to-gutter.
+    //
+    // `flex-1 min-h-0` is load-bearing. shadcn's `DrawerContent`
+    // is a `flex flex-col` whose height is content-driven (capped
+    // at the data-attr `max-h-[80vh]`). Without `flex-1`, the
+    // inner container sizes to its content and sits at the top of
+    // the drawer when the content is shorter than the drawer's
+    // natural height — leaving empty space below where the
+    // sticky footer would otherwise pin. With `flex-1 min-h-0`,
+    // the inner container always fills the drawer interior, so
+    // the sticky footer pins to the actual bottom edge.
     return (
       <DrawerContent
         className={cn("max-h-[92dvh]", className)}
         {...props}
       >
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 overflow-y-auto px-4 pb-4">
+        {/*
+          Container does NOT have `pb-4` — `position: sticky bottom-0`
+          on the footer sticks at the top of the container's
+          padding-box, so any bottom padding here creates a gap
+          between the footer and the true bottom (content shows
+          through that gap when scrolling). The footer carries its
+          own `pb-4` for inner spacing instead. Last form field
+          gets `gap-4` of breathing room from the footer's top
+          border.
+        */}
+        <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-4 overflow-y-auto px-4">
           {children}
         </div>
       </DrawerContent>
@@ -195,7 +213,14 @@ function DialogDrawerFooter({
     return (
       <DrawerFooter
         className={cn(
-          "sticky bottom-0 -mx-4 -mb-4 mt-auto flex-row gap-2 border-t bg-background px-4 pb-4 pt-3",
+          // `-mx-4` extends edge-to-edge through the scroll
+          // container's px-4 gutter. NO `-mb-4` — the parent
+          // dropped its `pb-4` so sticky bottom-0 lands at the
+          // actual bottom (a negative margin here would bleed
+          // BELOW the drawer pane). `pb-4` on the footer itself
+          // gives the buttons breathing room above the bottom
+          // edge.
+          "sticky bottom-0 -mx-4 mt-auto flex-row gap-2 border-t bg-background px-4 pb-4 pt-3",
           "[&>*]:flex-1",
           className,
         )}

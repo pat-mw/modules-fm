@@ -187,6 +187,42 @@ export const showsRouter = {
       return loadUpcomingShows(context.tenant.id);
     }),
 
+  /**
+   * Same shape as `list({ includePast: false })` plus each row gets
+   * its cover asset's `storageKey` resolved (or `null` when the show
+   * has no cover or the asset row is gone). Fed by the
+   * `upcoming-shows` block's client-side `useData` hook so the
+   * canvas + preview renderers can paint the per-row thumbnail
+   * identically to the public site (which uses
+   * `loadUpcomingShowsBlockData` server-side).
+   *
+   * Separate procedure rather than a flag on `list` to keep the
+   * existing `Show[]` return shape stable for Manager.tsx and
+   * FeaturedShowEditor.tsx callers.
+   */
+  listUpcomingWithCovers: moduleProcedure('shows')
+    .input(
+      z
+        .object({
+          limit: z.number().int().min(1).max(50).default(10),
+        })
+        .optional(),
+    )
+    .handler(async ({ context, input }) => {
+      const limit = input?.limit ?? 10;
+      const rows = await loadUpcomingShows(context.tenant.id, limit);
+      return Promise.all(
+        rows.map(async (show) => {
+          let coverStorageKey: string | null = null;
+          if (show.coverAssetId) {
+            const asset = await loadAsset(context.tenant.id, show.coverAssetId);
+            coverStorageKey = asset?.storageKey ?? null;
+          }
+          return { ...show, coverStorageKey };
+        }),
+      );
+    }),
+
   /** Fetch one show by id, scoped to the caller's tenant. */
   get: moduleProcedure('shows')
     .input(z.object({ id: z.string().uuid() }))

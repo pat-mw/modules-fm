@@ -52,6 +52,7 @@ function suggestSlug(title: string): string {
 
 export function CreatePageDialog({
   existingPages,
+  reservedMountPaths,
 }: {
   /**
    * Pages the tenant has already created. Used for two things:
@@ -63,6 +64,15 @@ export function CreatePageDialog({
    * (two tabs creating the same slug at once).
    */
   existingPages: readonly ExistingPageRef[];
+  /**
+   * Mount paths reserved by enabled modules' routes (e.g. `/shows`).
+   * Comes from `@modules-fm/modules/mount-paths`'s
+   * `RESERVED_MOUNT_PATHS`. Inline warning fires when the slug
+   * resolves to one of these — same UX as the existing
+   * page-collision warning, with a different copy. Server-side
+   * `createPage` action enforces the same rule authoritatively.
+   */
+  reservedMountPaths: readonly string[];
 }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -77,11 +87,19 @@ export function CreatePageDialog({
     return map;
   }, [existingPages]);
 
+  const reservedMountPathSet = useMemo(
+    () => new Set(reservedMountPaths.map((p) => p.toLowerCase())),
+    [reservedMountPaths],
+  );
+
   // Effective slug the server will see. Empty user input → 'home'.
   const effectiveSlug = slug.trim().length === 0 ? HOME_SLUG : slug.trim();
   const isHomeMode = slug.trim().length === 0;
   const collisionPage = pageBySlug.get(effectiveSlug.toLowerCase()) ?? null;
   const slugCollision = collisionPage !== null;
+  const reservedByModule = reservedMountPathSet.has(
+    `/${effectiveSlug.toLowerCase()}`,
+  );
 
   const handleTitleChange = (next: string) => {
     setTitle(next);
@@ -111,6 +129,12 @@ export function CreatePageDialog({
         isHomeMode
           ? 'You already have a home page.'
           : `A page with slug "${effectiveSlug}" already exists.`,
+      );
+      return;
+    }
+    if (reservedByModule) {
+      setError(
+        `/${effectiveSlug} is reserved by a module's routes. Pick a different slug.`,
       );
       return;
     }
@@ -185,12 +209,18 @@ export function CreatePageDialog({
               <p
                 id="new-page-slug-helper"
                 className={
-                  slugCollision
+                  slugCollision || reservedByModule
                     ? 'text-destructive text-xs'
                     : 'text-muted-foreground text-xs'
                 }
               >
-                {slugCollision && collisionPage ? (
+                {reservedByModule ? (
+                  <>
+                    <span className="font-mono">/{effectiveSlug}</span> is
+                    reserved by a module&rsquo;s routes — pick a different
+                    slug.
+                  </>
+                ) : slugCollision && collisionPage ? (
                   isHomeMode ? (
                     <>
                       You already have a home page —{' '}
@@ -247,7 +277,12 @@ export function CreatePageDialog({
             </Button>
             <Button
               type="submit"
-              disabled={isPending || slugCollision || title.trim().length === 0}
+              disabled={
+                isPending ||
+                slugCollision ||
+                reservedByModule ||
+                title.trim().length === 0
+              }
             >
               {isPending ? 'Creating…' : 'Create page'}
             </Button>

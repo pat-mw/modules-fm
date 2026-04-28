@@ -32,8 +32,20 @@ import type { Show } from '../schema';
 import type { UpcomingShowsConfig } from '../blocks/upcoming-shows/schema';
 import type { FeaturedShowConfig } from '../blocks/featured-show/schema';
 
+/**
+ * Each row carries its cover asset's `storageKey` already resolved
+ * (or `null` when the show has no cover or the asset row is gone),
+ * so the block's pure `Render` can paint a thumbnail without
+ * importing the server-only `loadAsset` helper. The client-side
+ * `useData` hook reaches `modules.shows.listUpcomingWithCovers`
+ * which produces the same shape.
+ */
+export type UpcomingShowsRowWithCover = Show & {
+  coverStorageKey: string | null;
+};
+
 export type UpcomingShowsRenderData = {
-  rows: Show[];
+  rows: UpcomingShowsRowWithCover[];
   timezone: string;
 };
 
@@ -61,7 +73,23 @@ async function loadUpcomingShowsBlockData(
   const tenantId = tenant.id;
   const limit = config.limit;
   const load = unstable_cache(
-    () => loadUpcomingShows(tenantId, limit),
+    async (): Promise<UpcomingShowsRowWithCover[]> => {
+      const rows = await loadUpcomingShows(tenantId, limit);
+      // Resolve each show's cover-asset storageKey once at load time
+      // so the pure Render can `<AssetImageBare storageKey>` without
+      // importing the server-only `loadAsset` helper. Pure-Render
+      // contract: no DB / no `next/cache` from the rendering side.
+      return Promise.all(
+        rows.map(async (show) => {
+          let coverStorageKey: string | null = null;
+          if (show.coverAssetId) {
+            const asset = await loadAsset(tenantId, show.coverAssetId);
+            coverStorageKey = asset?.storageKey ?? null;
+          }
+          return { ...show, coverStorageKey };
+        }),
+      );
+    },
     ['shows:block:upcoming', tenantId, String(limit)],
     { tags: [`tenant:${tenantId}:shows`], revalidate: 300 },
   );
