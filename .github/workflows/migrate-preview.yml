@@ -1,0 +1,98 @@
+name: Migrate (preview)
+
+# Manually-triggered migration of the preview Supabase from any
+# branch. Use when a PR introduces a schema change and you want
+# Vercel preview deploys for that PR (or any branch that builds on
+# it) to actually have the new tables / columns / Storage buckets
+# in place before testing.
+#
+# Triggered from the GH Actions UI, or from the CLI:
+#
+#   gh workflow run "Migrate (preview)" \
+#     --ref shows-module/full-feature
+#
+# `--ref <branch>` is what the workflow checks out and migrates from
+# — `pnpm db:migrate` against the preview DB applies whatever
+# migration files exist on that branch beyond what's already
+# applied. The `__drizzle_migrations` table on the preview Supabase
+# tracks state, so re-runs are safe and partial application is
+# resumable.
+#
+# Note on shared preview DBs: every PR's Vercel preview points at
+# the same preview Supabase. Running migrations from one PR's
+# branch advances the schema in a way other PRs may not expect.
+# That's fine for typical workflows where PRs land in roughly
+# linear order; if two unrelated PRs introduce conflicting
+# migrations, address it by sequencing the manual triggers
+# (or per-PR ephemeral DBs via Supabase branches — out of scope
+# here).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Branch / tag / SHA to check out and migrate from'
+        required: true
+        default: 'main'
+      sync_catalog:
+        description: 'Also run `pnpm modules:sync` to upsert the catalog rows'
+        required: false
+        type: boolean
+        default: true
+
+# Same single-flight guard as the prod job. Two manual triggers in
+# quick succession serialise rather than racing the migrations
+# table.
+concurrency:
+  group: migrate-preview
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply migrations + (optionally) sync catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: preview
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply Drizzle migrations
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: ${{ secrets.PREVIEW_NEXT_PUBLIC_ROOT_DOMAIN }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.PREVIEW_NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PREVIEW_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PREVIEW_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.PREVIEW_SUPABASE_SECRET_KEY }}
+        run: pnpm db:migrate
+
+      - name: Sync modules catalog
+        # Same idempotent upsert as the prod job. Skippable via the
+        # `sync_catalog: false` workflow input on rare runs that
+        # only want to apply DDL (e.g. a hot-fix migration on a
+        # branch where the registry hasn't moved).
+        if: ${{ inputs.sync_catalog }}
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: ${{ secrets.PREVIEW_NEXT_PUBLIC_ROOT_DOMAIN }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.PREVIEW_NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PREVIEW_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PREVIEW_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.PREVIEW_SUPABASE_SECRET_KEY }}
+        run: pnpm modules:sync
