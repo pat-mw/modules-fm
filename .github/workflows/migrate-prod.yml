@@ -1,0 +1,90 @@
+name: Migrate (production)
+
+# Apply Drizzle migrations + sync the modules catalog against the
+# production Supabase whenever changes that affect the schema land
+# on `main`. The path filter scopes runs to PRs whose merge commit
+# actually touches schema-related files; pure-frontend PRs don't
+# trigger a migration job.
+#
+# Pair: `.github/workflows/migrate-preview.yml` does the same against
+# the preview Supabase but only on manual `workflow_dispatch` —
+# Vercel preview deployments don't trigger migrations on their own
+# (running migrations from the build would race across concurrent
+# preview builds and let half-merged PRs migrate the shared DB).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/db/drizzle/**"
+      - "packages/db/src/schema/**"
+      - "packages/modules/src/**/schema.ts"
+      - "packages/modules/src/**/manifest.ts"
+      - "packages/modules/src/**/settings.ts"
+      - "packages/modules/src/registry.ts"
+      - "packages/modules/src/schemas.ts"
+      - ".github/workflows/migrate-prod.yml"
+
+# Serialise so two merges in quick succession can't race the
+# `__drizzle_migrations` insert lock and partially apply.
+concurrency:
+  group: migrate-prod
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply migrations + sync modules catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Optional: bind to a GitHub Environment so secrets / approvals
+    # can be scoped to "production". Configure under
+    # Settings → Environments → production. Comment out if you
+    # prefer plain repo secrets.
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply Drizzle migrations
+        # `pnpm db:migrate` runs `drizzle-kit migrate` against the URL
+        # in `DATABASE_URL`. Drizzle keys applied migrations in the
+        # `__drizzle_migrations` table, so already-applied files are
+        # skipped — running this job repeatedly is idempotent.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: ${{ secrets.PROD_NEXT_PUBLIC_ROOT_DOMAIN }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.PROD_NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.PROD_SUPABASE_SECRET_KEY }}
+        run: pnpm db:migrate
+
+      - name: Sync modules catalog
+        # `pnpm modules:sync` upserts a `modules` row per
+        # `MODULE_REGISTRY` entry (idempotent on conflict). It also
+        # regenerates `mount-paths.ts` and `vercel.json`, which are
+        # already up-to-date in `main` (CI's `check-mount-paths` /
+        # `check-vercel-json` enforce that on every PR), so those
+        # writes are no-ops here. Only the catalog upsert is
+        # meaningful in this CI run.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: ${{ secrets.PROD_NEXT_PUBLIC_ROOT_DOMAIN }}
+          NEXT_PUBLIC_APP_URL: ${{ secrets.PROD_NEXT_PUBLIC_APP_URL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PROD_NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.PROD_SUPABASE_SECRET_KEY }}
+        run: pnpm modules:sync
