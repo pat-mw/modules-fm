@@ -50,7 +50,16 @@ export default async function DashboardModuleDetail({
   const Settings = mod.dashboard?.Settings;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 px-8 py-10">
+    // `w-full` is load-bearing on mobile: this wrapper is a flex
+    // item of the dashboard's flex-col scroll container, and
+    // `mx-auto` short-circuits the default cross-axis stretch
+    // behaviour. Without an explicit width, the wrapper sizes to
+    // its widest intrinsic child (the timezone `<select>`'s longest
+    // option) and overflows the viewport on narrow screens.
+    // `w-full` + `max-w-4xl` keeps the original "centered, capped"
+    // behaviour on desktop while pinning the wrapper to 100% on
+    // narrow viewports.
+    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6 sm:px-8 sm:py-10">
       <Link
         href="/dashboard/modules"
         className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs"
@@ -60,8 +69,10 @@ export default async function DashboardModuleDetail({
       </Link>
 
       <header className="space-y-2">
-        <div className="flex items-center gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">
+        {/* `flex-wrap` so version + category pills drop below the heading
+            on narrow viewports instead of pushing the heading off-screen. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {mod.manifest.name}
           </h1>
           <span className="text-muted-foreground font-mono text-xs">
@@ -108,12 +119,12 @@ export default async function DashboardModuleDetail({
       ) : (
         <>
           {Manager ? (
-            <section className="border-border/60 bg-card rounded-lg border p-6">
+            <section className="border-border/60 bg-card rounded-lg border p-4 sm:p-6">
               <h2 className="mb-4 text-sm font-medium">Manage</h2>
               <Manager />
             </section>
           ) : (
-            <section className="border-border/60 bg-card space-y-1 rounded-lg border border-dashed p-6 text-center">
+            <section className="border-border/60 bg-card space-y-1 rounded-lg border border-dashed p-4 text-center sm:p-6">
               <p className="text-sm font-medium">No manager UI</p>
               <p className="text-muted-foreground text-sm">
                 This module doesn&apos;t ship a manager. Its blocks appear in
@@ -123,13 +134,16 @@ export default async function DashboardModuleDetail({
           )}
 
           {Settings ? (
-            <section className="border-border/60 bg-card rounded-lg border p-6">
+            <section className="border-border/60 bg-card rounded-lg border p-4 sm:p-6">
               <h2 className="mb-4 text-sm font-medium">Settings</h2>
               <Settings initialSettings={enabledRow?.settings} />
             </section>
           ) : null}
 
-          <section className="border-border/60 flex items-center justify-between rounded-lg border p-4">
+          {/* Disable footer: stack body + button on mobile so the button
+              gets its own row at full width — same pattern as
+              mvp / mobile-optimisation slice 06's flex-col → sm:flex-row. */}
+          <section className="border-border/60 flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <p className="text-sm font-medium">Disable this module</p>
               <p className="text-muted-foreground text-xs">
@@ -143,7 +157,12 @@ export default async function DashboardModuleDetail({
                 await disableModule(moduleSlug);
               }}
             >
-              <Button type="submit" variant="outline" size="sm">
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto"
+              >
                 Disable
               </Button>
             </form>

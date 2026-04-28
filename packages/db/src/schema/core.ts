@@ -53,20 +53,33 @@ export const moduleStatus = pgEnum('module_status', [
  *   '[showSlug]'        single dynamic segment
  *   'products/[slug]'   nested
  *   '(gated)'           route group (folder, no URL segment)
+ *
+ * Optional `loading` / `error` fields generate the matching
+ * `<dir>/loading.tsx` / `<dir>/error.tsx` Next.js convention files.
+ * Next.js cascades these up the tree: a `loading` declared at a
+ * layout's pattern covers every page underneath it unless a child
+ * pattern overrides. Same for `error`.
  */
 export type ModuleRouteLayout = {
   pattern: string;
   export: string;
+  loading?: string;
+  error?: string;
 };
 
 /**
  * One page segment a module contributes. Translated by the route
  * codegen into a `<dir>/page.tsx` re-export shim. The `page` field
  * is the named export from the module's `routes/index.ts` barrel.
+ *
+ * `loading` / `error` cascade per Next.js convention — see the
+ * matching fields on `ModuleRouteLayout`.
  */
 export type ModuleRoutePage = {
   pattern: string;
   page: string;
+  loading?: string;
+  error?: string;
 };
 
 export type ModuleCapabilities = {

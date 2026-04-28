@@ -209,10 +209,6 @@ collisions with builder-page slugs (deferred —
 
 ## Loading + error states
 
-> **Status:** ships in slice C alongside the codegen MVP. Manifest
-> schema for `loading?` / `error?` per segment is forward-compatible
-> with the slice B shape.
-
 Next.js's filesystem-based fallback semantics are the reason we use
 codegen rather than a catch-all dispatcher. A `loading.tsx` at any
 ancestor segment becomes the suspense fallback for every descendant
@@ -258,6 +254,42 @@ Generated tree for the example above:
 Modules that don't declare any `loading` / `error` get no shims for
 those slots — Next.js's default behavior takes over (no skeleton, no
 error boundary).
+
+### Server vs client component re-export barrels
+
+`error.tsx` MUST be a client component per Next.js. The codegen
+generates the error shim with `'use client'` and re-exports from a
+**different** barrel — `@modules-fm/modules/<slug>/routes/client`,
+not the main `@modules-fm/modules/<slug>/routes`.
+
+The reason: the main routes barrel re-exports server-side components
+(`ShowsIndex`, `ShowPage`) whose import graph reaches `next/cache` /
+`next/headers` / `@modules-fm/db`. Re-exporting a client component
+through the same barrel pulls those server-only modules into the
+client bundle and webpack rejects the build with errors like
+"You're importing a component that needs `revalidateTag`".
+
+Convention for module authors:
+
+```ts
+// packages/modules/src/<slug>/routes/index.ts
+//   Server route components + server-renderable skeletons.
+export { ShowsIndex } from './ShowsIndex';
+export { ShowPage } from './ShowPage';
+export { ShowsListSkeleton } from './ShowsListSkeleton';
+export { ShowDetailSkeleton } from './ShowDetailSkeleton';
+
+// packages/modules/src/<slug>/routes/client.ts
+//   Client-only components. The codegen sources `error` slots
+//   through this file. Add a matching subpath to package.json
+//   exports: `"./<slug>/routes/client": "./src/<slug>/routes/client.ts"`.
+'use client'; // optional — the file's components carry their own.
+export { ShowDetailError } from './ShowDetailError';
+```
+
+`loading.tsx` shims still re-export from the main `routes` barrel —
+loading components are server-renderable by default and don't need
+the split.
 
 ## Deferred capabilities
 

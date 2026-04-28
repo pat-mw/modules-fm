@@ -32,13 +32,13 @@ import {
 } from '@modules-fm/ui/components/blocks/asset-picker';
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@modules-fm/ui/components/dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+} from '@modules-fm/ui/components/dialog-drawer';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -232,7 +232,10 @@ export function ShowsManager() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      {/* Mobile: title + count stack on top, "New show" button gets its
+          own full-width row underneath. Desktop: original side-by-side
+          layout. Same fold pattern as mobile-optimisation slice 06. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-lg font-semibold">Shows</h3>
           <p className="text-muted-foreground text-sm">
@@ -241,7 +244,11 @@ export function ShowsManager() {
               : `${ordered.length} show${ordered.length === 1 ? '' : 's'}, drag to reorder.`}
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} disabled={!orpcClient}>
+        <Button
+          onClick={() => setCreateOpen(true)}
+          disabled={!orpcClient}
+          className="w-full sm:w-auto"
+        >
           <Plus className="mr-2 size-4" />
           New show
         </Button>
@@ -392,17 +399,20 @@ function ShowRow({
     >
       <button
         type="button"
-        className="text-muted-foreground hover:text-foreground cursor-grab p-1"
+        className="text-muted-foreground hover:text-foreground shrink-0 cursor-grab p-1"
         aria-label="Drag to reorder"
         {...sortable.attributes}
         {...sortable.listeners}
       >
         <GripVertical className="size-4" />
       </button>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Title + slug-pill: pill is hidden on mobile (the title already
+            implies the slug, and the pill was wrapping mid-row at narrow
+            widths). Re-appears at sm. Title always truncates. */}
+        <div className="flex min-w-0 items-center gap-2">
           <p className="truncate font-medium">{show.title}</p>
-          <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 font-mono text-[10px]">
+          <span className="bg-muted text-muted-foreground hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] sm:inline-block">
             /{show.slug}
           </span>
         </div>
@@ -410,7 +420,15 @@ function ShowRow({
           {formatShowDateShort(show.startsAt)} · {show.venue}, {show.city}
         </p>
       </div>
-      <Button variant="ghost" size="icon" onClick={onEdit} aria-label="Edit">
+      {/* Action buttons stay visible at every viewport — `shrink-0` so a
+          long title can't push them off-screen. */}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onEdit}
+        aria-label="Edit"
+        className="shrink-0"
+      >
         <Pencil className="size-4" />
       </Button>
       <Button
@@ -418,7 +436,7 @@ function ShowRow({
         size="icon"
         onClick={onDelete}
         aria-label="Delete"
-        className="text-muted-foreground hover:text-destructive"
+        className="text-muted-foreground hover:text-destructive shrink-0"
       >
         <Trash2 className="size-4" />
       </Button>
@@ -465,14 +483,19 @@ function ShowFormDialog({
     setValues((v) => ({ ...v, ...next }));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
+    // `drawerDesktop` forces the Drawer variant at every viewport.
+    // The form is too tall for a centered desktop dialog (date inputs,
+    // address fields, asset picker, markdown textarea). The drawer
+    // caps at 92dvh and scrolls its body internally — header / form
+    // fields / footer all share the inner scrolling container.
+    <DialogDrawer drawerDesktop open={open} onOpenChange={onOpenChange}>
+      <DialogDrawerContent>
+        <DialogDrawerHeader>
+          <DialogDrawerTitle>{title}</DialogDrawerTitle>
+          <DialogDrawerDescription>
             Fill the gig details. Markdown supported in the description.
-          </DialogDescription>
-        </DialogHeader>
+          </DialogDrawerDescription>
+        </DialogDrawerHeader>
         <form
           className="flex flex-col gap-4"
           onSubmit={async (e) => {
@@ -609,16 +632,16 @@ function ShowFormDialog({
           {error ? (
             <p className="text-destructive text-sm">{error}</p>
           ) : null}
-          <DialogFooter>
+          <DialogDrawerFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting ? 'Saving…' : submitLabel}
             </Button>
-          </DialogFooter>
+          </DialogDrawerFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </DialogDrawerContent>
+    </DialogDrawer>
   );
 }

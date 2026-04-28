@@ -25,6 +25,11 @@ import { cn } from "@modules-fm/ui/lib/utils"
  * Responsive dialog: renders as a centered `<Dialog>` on desktop
  * (≥768px) and as a bottom-anchored `<Drawer>` (Vaul) on mobile.
  *
+ * Pass `drawerDesktop` to force the `<Drawer>` variant at every
+ * viewport — useful for forms tall enough that the desktop dialog
+ * would overflow the viewport. The drawer caps at 92dvh and scrolls
+ * its body internally, so a tall form stays usable.
+ *
  * The compound API mirrors shadcn's `<Dialog>` so it can be a
  * drop-in replacement for any dialog whose content makes sense in
  * both modes (settings panels, simple forms, confirmation prompts).
@@ -45,6 +50,11 @@ import { cn } from "@modules-fm/ui/lib/utils"
  *     </DialogDrawerFooter>
  *   </DialogDrawerContent>
  * </DialogDrawer>
+ *
+ * // Force drawer mode at every viewport:
+ * <DialogDrawer drawerDesktop open={open} onOpenChange={setOpen}>
+ *   …
+ * </DialogDrawer>
  * ```
  *
  * The internal context lets children pick the right primitive without
@@ -52,7 +62,7 @@ import { cn } from "@modules-fm/ui/lib/utils"
  * during a viewport resize).
  */
 
-type DialogDrawerContextValue = { isMobile: boolean }
+type DialogDrawerContextValue = { useDrawer: boolean }
 
 const DialogDrawerContext =
   React.createContext<DialogDrawerContextValue | null>(null)
@@ -69,12 +79,21 @@ function useDialogDrawerContext() {
 
 function DialogDrawer({
   children,
+  drawerDesktop = false,
   ...props
-}: React.ComponentProps<typeof Dialog>) {
+}: React.ComponentProps<typeof Dialog> & {
+  /**
+   * Force the Drawer variant at every viewport. Use for forms tall
+   * enough that the desktop dialog would overflow — the drawer caps
+   * at 92dvh and scrolls its body internally.
+   */
+  drawerDesktop?: boolean
+}) {
   const isMobile = useIsMobile()
-  const Root = isMobile ? Drawer : Dialog
+  const useDrawer = drawerDesktop || isMobile
+  const Root = useDrawer ? Drawer : Dialog
   return (
-    <DialogDrawerContext.Provider value={{ isMobile }}>
+    <DialogDrawerContext.Provider value={{ useDrawer }}>
       <Root {...props}>{children}</Root>
     </DialogDrawerContext.Provider>
   )
@@ -85,8 +104,8 @@ function DialogDrawerContent({
   children,
   ...props
 }: React.ComponentProps<"div">) {
-  const { isMobile } = useDialogDrawerContext()
-  if (isMobile) {
+  const { useDrawer } = useDialogDrawerContext()
+  if (useDrawer) {
     return (
       <DrawerContent
         className={cn("max-h-[92dvh]", className)}
@@ -109,8 +128,8 @@ function DialogDrawerHeader({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  const { isMobile } = useDialogDrawerContext()
-  if (isMobile) {
+  const { useDrawer } = useDialogDrawerContext()
+  if (useDrawer) {
     // Drawer's built-in DrawerHeader centers its text on bottom
     // drawers; override with `text-left` so settings forms read
     // naturally.
@@ -128,8 +147,8 @@ function DialogDrawerTitle({
   className,
   ...props
 }: React.ComponentProps<typeof DialogTitle>) {
-  const { isMobile } = useDialogDrawerContext()
-  if (isMobile) {
+  const { useDrawer } = useDialogDrawerContext()
+  if (useDrawer) {
     return <DrawerTitle className={className} {...props} />
   }
   return <DialogTitle className={className} {...props} />
@@ -139,8 +158,8 @@ function DialogDrawerDescription({
   className,
   ...props
 }: React.ComponentProps<typeof DialogDescription>) {
-  const { isMobile } = useDialogDrawerContext()
-  if (isMobile) {
+  const { useDrawer } = useDialogDrawerContext()
+  if (useDrawer) {
     return <DrawerDescription className={className} {...props} />
   }
   return <DialogDescription className={className} {...props} />
@@ -150,12 +169,31 @@ function DialogDrawerFooter({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  const { isMobile } = useDialogDrawerContext()
-  if (isMobile) {
-    // Vaul's DrawerFooter stacks vertically (`flex-col gap-2`). For
-    // dialogs ported here, that mirrors the shadcn DialogFooter's
-    // mobile breakpoint behaviour, so default styles already match.
-    return <DrawerFooter className={cn("px-0", className)} {...props} />
+  const { useDrawer } = useDialogDrawerContext()
+  if (useDrawer) {
+    // Drawer mode: pin the footer to the bottom edge of the
+    // scrolling viewport so primary actions (Cancel / Save) are
+    // always reachable on a tall form. `sticky bottom-0` with a
+    // `bg-background` backdrop covers content scrolling underneath;
+    // `-mx-4 -mb-4 px-4 pb-4` extends the bar edge-to-edge inside
+    // the parent's `px-4 pb-4` scroll container so there's no
+    // visible gutter under the buttons.
+    //
+    // Buttons render side-by-side via `flex-row` + `[&>*]:flex-1`
+    // so Cancel + Save share screen width equally on mobile —
+    // overrides Vaul's default stacked `flex-col gap-2` and matches
+    // the shadcn DialogFooter behaviour at the small viewport
+    // (which would also be `flex-row`).
+    return (
+      <DrawerFooter
+        className={cn(
+          "sticky bottom-0 -mx-4 -mb-4 mt-auto flex-row gap-2 border-t bg-background px-4 pb-4 pt-3",
+          "[&>*]:flex-1",
+          className,
+        )}
+        {...props}
+      />
+    )
   }
   return <DialogFooter className={className} {...props} />
 }

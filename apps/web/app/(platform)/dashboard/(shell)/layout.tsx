@@ -91,7 +91,14 @@ export default async function DashboardShellLayout({
       />
       <SidebarInset className="h-svh overflow-hidden">
         <ShellHeader />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {/* `min-w-0` prevents the classic Tailwind flex shrinking
+            gotcha: a flex item's default `min-width: auto` resolves
+            to min-content, which lets descendants with wide
+            intrinsic content (long `<select>` options, monospace
+            slugs, etc.) push the page wrapper past the viewport on
+            narrow screens. With min-w-0 the scroll container can
+            actually shrink to its parent's width. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
           {children}
         </div>
       </SidebarInset>
