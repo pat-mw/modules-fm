@@ -16,20 +16,35 @@
   ],
   "tasks": {
     "build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**", "!.next/cache/**", "dist/**"],
+      "env": ["NODE_ENV"]
+    },
+    "lint": { "dependsOn": ["^build"], "cache": true },
+    "typecheck": { "dependsOn": ["^build"], "cache": true },
+    "test": { "dependsOn": ["^build"], "cache": true },
+    "dev": { "cache": false, "persistent": true },
+
+    // The route-codegen materialises shims under
+    // `apps/web/app/s/[host]/(modules)/`; only `@modules-fm/web`'s
+    // dev / build / typecheck / lint need them. Scoping the cross-task
+    // dependency to the web package avoids running codegen (and its
+    // transitive @modules-fm/env-client load) for unrelated apps like
+    // `docs`, whose Vercel project doesn't set the supabase env stubs.
+    "@modules-fm/web#build": {
       "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
       "env": ["NODE_ENV"]
     },
-    "lint": {
+    "@modules-fm/web#lint": {
       "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
       "cache": true
     },
-    "typecheck": {
+    "@modules-fm/web#typecheck": {
       "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
       "cache": true
     },
-    "test": { "dependsOn": ["^build"], "cache": true },
-    "dev": {
+    "@modules-fm/web#dev": {
       "dependsOn": ["@modules-fm/modules#modules:codegen"],
       "cache": false,
       "persistent": true
