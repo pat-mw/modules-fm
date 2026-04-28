@@ -188,6 +188,16 @@ JSONB `preferences` column extends without migrations.
   list is generic-enough that the new table doesn't need a
   doc-level callout. Tail-up doc-drift PR can grab it.
 
+## Follow-up: theme save → chrome update (landed)
+
+Added `revalidatePath('/dashboard', 'layout')` to
+`apps/web/app/(platform)/dashboard/(shell)/theme/_actions.ts`'s
+`commitTheme`. Slice B introduced the asymmetry — with the chrome
+toggle ON, saving a theme would leave the chrome on the previous
+palette until the user navigated away. One-line fix; zero
+effective cost because `dashboard/layout.tsx` doesn't use
+`unstable_cache`.
+
 ## Open questions / blockers
 
 - **The chrome emit happens for every dashboard request even
@@ -195,14 +205,8 @@ JSONB `preferences` column extends without migrations.
   skip emitting). Current cost is one extra DB read per render
   via `tenantSettings.get`. Acceptable for v1; can be cached
   per-tenant via `unstable_cache` later if it becomes a hot
-  path.
-- **Theme save → chrome update.** When the artist saves a new
-  theme via `/dashboard/theme`, the chrome won't update until
-  the next page navigation (or `router.refresh()`). The theme
-  editor's existing `revalidatePath('/dashboard/theme')` only
-  invalidates that route. Adding
-  `revalidatePath('/dashboard', 'layout')` to `commitTheme` is
-  a tiny follow-up but out of scope for this slice.
+  path. **No measurement signals this is needed** — flagged
+  for posterity, not action.
 
 ## State
 
