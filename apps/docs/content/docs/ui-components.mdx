@@ -24,6 +24,7 @@ in both modes.
 ```tsx
 import {
   DialogDrawer,
+  DialogDrawerTrigger,
   DialogDrawerContent,
   DialogDrawerHeader,
   DialogDrawerTitle,
@@ -32,6 +33,9 @@ import {
 } from '@modules-fm/ui/components/dialog-drawer';
 
 <DialogDrawer open={open} onOpenChange={setOpen}>
+  <DialogDrawerTrigger asChild>
+    <Button>Open</Button>
+  </DialogDrawerTrigger>
   <DialogDrawerContent>
     <DialogDrawerHeader>
       <DialogDrawerTitle>Page settings</DialogDrawerTitle>
@@ -47,6 +51,14 @@ import {
   </DialogDrawerContent>
 </DialogDrawer>
 ```
+
+`<DialogDrawerTrigger>` is optional — the trigger pattern is one of
+two ways to open the dialog. The other is **controlled state**: own
+`open` / `onOpenChange` from the parent and open it from a button's
+`onClick={() => setOpen(true)}` handler with no `<DialogDrawerTrigger>`
+at all. Use the controlled pattern when more than one element opens
+the same dialog (e.g. a desktop-only icon button + a mobile-only
+kebab menu item).
 
 ### When to use it
 

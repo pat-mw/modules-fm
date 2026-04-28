@@ -10,6 +10,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@modules-fm/ui/components/dialog"
 import {
   Drawer,
@@ -18,6 +19,7 @@ import {
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
+  DrawerTrigger,
 } from "@modules-fm/ui/components/drawer"
 import { cn } from "@modules-fm/ui/lib/utils"
 
@@ -78,6 +80,20 @@ function DialogDrawer({
       <Root {...props}>{children}</Root>
     </DialogDrawerContext.Provider>
   )
+}
+
+function DialogDrawerTrigger({
+  ...props
+}: React.ComponentProps<typeof DialogTrigger>) {
+  const { isMobile } = useDialogDrawerContext()
+  // Vaul's `DrawerTrigger` and Radix's `DialogTrigger` share the
+  // same prop shape (both accept `asChild`, both forward refs to
+  // the trigger element), so the cast is structural rather than
+  // a contract change.
+  if (isMobile) {
+    return <DrawerTrigger {...props} />
+  }
+  return <DialogTrigger {...props} />
 }
 
 function DialogDrawerContent({
@@ -162,6 +178,7 @@ function DialogDrawerFooter({
 
 export {
   DialogDrawer,
+  DialogDrawerTrigger,
   DialogDrawerContent,
   DialogDrawerHeader,
   DialogDrawerTitle,

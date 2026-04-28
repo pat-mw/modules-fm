@@ -6,14 +6,14 @@ import { Plus } from 'lucide-react';
 
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@modules-fm/ui/components/dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerFooter,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+  DialogDrawerTrigger,
+} from '@modules-fm/ui/components/dialog-drawer';
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
 
@@ -128,30 +128,30 @@ export function CreatePageDialog({
   };
 
   return (
-    <Dialog
+    <DialogDrawer
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) reset();
       }}
     >
-      <DialogTrigger asChild>
+      <DialogDrawerTrigger asChild>
         <Button>
           <Plus className="size-4" />
           New page
         </Button>
-      </DialogTrigger>
-      <DialogContent>
+      </DialogDrawerTrigger>
+      <DialogDrawerContent>
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Create a new page</DialogTitle>
-            <DialogDescription>
+          <DialogDrawerHeader>
+            <DialogDrawerTitle>Create a new page</DialogDrawerTitle>
+            <DialogDrawerDescription>
               Pages render at your tenant URL plus the slug. Slugs can
               only contain lowercase letters, numbers, and hyphens.
               Leave the slug empty to make this your home page (the
               one that renders at <span className="font-mono">/</span>).
-            </DialogDescription>
-          </DialogHeader>
+            </DialogDrawerDescription>
+          </DialogDrawerHeader>
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
@@ -236,7 +236,7 @@ export function CreatePageDialog({
             </p>
           ) : null}
 
-          <DialogFooter>
+          <DialogDrawerFooter>
             <Button
               type="button"
               variant="outline"
@@ -251,9 +251,9 @@ export function CreatePageDialog({
             >
               {isPending ? 'Creating…' : 'Create page'}
             </Button>
-          </DialogFooter>
+          </DialogDrawerFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </DialogDrawerContent>
+    </DialogDrawer>
   );
 }
