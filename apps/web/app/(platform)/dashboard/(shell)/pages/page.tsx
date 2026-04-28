@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { headers as nextHeaders } from 'next/headers';
-import { FileText } from 'lucide-react';
+import { Boxes, FileText } from 'lucide-react';
 
 import { clientEnv } from '@modules-fm/env/client';
+import { MODULE_REGISTRY } from '@modules-fm/modules/registry';
+import { RESERVED_MOUNT_PATHS } from '@modules-fm/modules/mount-paths';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 import {
   Table,
@@ -17,6 +19,35 @@ import { CreatePageDialog } from './_components/create-page-dialog';
 import { DirtyPill } from './_components/dirty-pill';
 import { formatRelativeTime } from './_components/relative-time';
 import { PageStatusPill } from './_components/status-pill';
+
+/**
+ * Module-contributed routes (e.g. shows' `/shows`) appear in the
+ * pages list as non-interactive entries so the artist gets a single
+ * picture of every URL their tenant serves. Driven by
+ * `MODULE_REGISTRY` × `RESERVED_MOUNT_PATHS` — manifest-driven, not
+ * per-module hardcoded. Block-only modules (hero, links) don't have
+ * `mountPath` so they don't appear here.
+ */
+type ModuleRouteEntry = {
+  moduleSlug: string;
+  moduleName: string;
+  mountPath: string;
+};
+
+function collectModuleRoutes(): readonly ModuleRouteEntry[] {
+  return Object.values(MODULE_REGISTRY)
+    .map((mod) => {
+      const mp = mod.manifest.capabilities.routes?.mountPath;
+      if (!mp) return null;
+      return {
+        moduleSlug: mod.manifest.slug,
+        moduleName: mod.manifest.name,
+        mountPath: mp,
+      };
+    })
+    .filter((e): e is ModuleRouteEntry => e !== null)
+    .sort((a, b) => a.mountPath.localeCompare(b.mountPath));
+}
 
 export const metadata = { title: 'Pages · modules.fm' };
 
@@ -60,12 +91,19 @@ export default async function DashboardPagesList() {
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   );
 
+  const moduleRoutes = collectModuleRoutes();
+
   const primaryHost =
     first.tenant.primaryDomain ??
     `${first.tenant.slug}.${clientEnv.NEXT_PUBLIC_ROOT_DOMAIN}`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 md:px-8">
+    // `max-w-7xl` matches the dashboard's wide-table layout (Pages
+    // is a list/table-heavy page; the previous `max-w-5xl`
+    // squeezed the desktop table unnecessarily). Mobile padding
+    // (`px-4 sm:px-6 md:px-8`) is unchanged so the small-viewport
+    // layout reflows the same way it did before.
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-10 sm:px-6 md:px-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="space-y-1">
           <p className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
@@ -83,6 +121,7 @@ export default async function DashboardPagesList() {
             slug: r.slug,
             title: r.title,
           }))}
+          reservedMountPaths={RESERVED_MOUNT_PATHS}
         />
       </header>
 
@@ -211,6 +250,119 @@ export default async function DashboardPagesList() {
           </div>
         </>
       )}
+
+      {/*
+        Module routes — non-interactive entries showing every URL
+        reserved by an enabled module's `capabilities.routes.mountPath`.
+        Driven by `MODULE_REGISTRY`; adding a new module with routes
+        makes its mount path appear here automatically. Distinct from
+        editable pages above (no hover, no link, "Module" badge); the
+        user can't click into them but they make the full URL surface
+        of the tenant site visible at a glance.
+      */}
+      {moduleRoutes.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="text-sm font-medium">Module routes</h2>
+            <p className="text-muted-foreground text-xs">
+              Reserved by enabled modules — not editable here. Click
+              &ldquo;Manage&rdquo; on each module to control its data.
+            </p>
+          </div>
+
+          {/* Mobile card list */}
+          <ul className="space-y-3 md:hidden">
+            {moduleRoutes.map((route) => (
+              <li
+                key={route.moduleSlug}
+                className="border-border/60 bg-card/20 flex items-start gap-3 rounded-lg border p-4"
+              >
+                <span className="bg-muted text-muted-foreground mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-md">
+                  <Boxes className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="truncate font-medium">
+                      {route.moduleName}
+                    </span>
+                  </div>
+                  <div className="text-muted-foreground flex items-baseline gap-2 font-mono text-xs">
+                    <span className="truncate">{route.mountPath}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <span className="bg-muted text-muted-foreground inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium tracking-wider uppercase">
+                      Module
+                    </span>
+                    <Link
+                      href={`/dashboard/modules/${route.moduleSlug}`}
+                      className="ml-auto text-xs underline"
+                    >
+                      Manage
+                    </Link>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* Desktop table */}
+          <div className="border-border/60 bg-card/20 hidden overflow-hidden rounded-lg border md:block">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="h-11 pl-4 text-[10px] tracking-[0.2em] uppercase">
+                    Module
+                  </TableHead>
+                  <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
+                    Mount path
+                  </TableHead>
+                  <TableHead className="h-11 text-[10px] tracking-[0.2em] uppercase">
+                    Source
+                  </TableHead>
+                  <TableHead className="h-11 pr-4 text-[10px] tracking-[0.2em] uppercase">
+                    Manage
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {moduleRoutes.map((route) => (
+                  <TableRow
+                    key={route.moduleSlug}
+                    className="hover:bg-transparent"
+                  >
+                    <TableCell className="pl-4">
+                      <div className="flex items-center gap-3 py-1 font-medium">
+                        <span className="bg-muted text-muted-foreground inline-flex size-7 items-center justify-center rounded-md">
+                          <Boxes className="size-3.5" />
+                        </span>
+                        {route.moduleName}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="text-muted-foreground py-1 font-mono text-xs">
+                        {route.mountPath}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <span className="bg-muted text-muted-foreground inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium tracking-wider uppercase">
+                        Module
+                      </span>
+                    </TableCell>
+                    <TableCell className="pr-4">
+                      <Link
+                        href={`/dashboard/modules/${route.moduleSlug}`}
+                        className="text-xs underline"
+                      >
+                        /dashboard/modules/{route.moduleSlug}
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

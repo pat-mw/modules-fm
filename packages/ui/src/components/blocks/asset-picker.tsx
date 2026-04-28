@@ -7,13 +7,12 @@ import { getAssetPublicUrl } from '@modules-fm/db/storage/url';
 
 import { Button } from '../button';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '../dialog';
+  DialogDrawer,
+  DialogDrawerContent,
+  DialogDrawerDescription,
+  DialogDrawerHeader,
+  DialogDrawerTitle,
+} from '../dialog-drawer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../tabs';
 import { cn } from '../../lib/utils';
 
@@ -23,49 +22,47 @@ import { cn } from '../../lib/utils';
  * the prop. Defining the shape locally — instead of importing from
  * `@modules-fm/orpc` — keeps `@modules-fm/ui` from depending on the
  * orpc package.
+ *
+ * The current `@orpc/client` returns a callable proxy where each
+ * procedure is invoked directly (e.g. `orpcClient.assets.list()`).
+ * The previous `.query()` / `.mutate()` suffix style was dropped
+ * upstream — calling `.mutate()` on a procedure now POSTs to
+ * `/api/orpc/<path>/mutate`, which 404s.
  */
 export type AssetPickerOrpc = {
   assets: {
-    list: {
-      query: () => Promise<
-        Array<{
-          id: string;
-          storageKey: string;
-          mimeType: string;
-          width: number | null;
-          height: number | null;
-        }>
-      >;
-    };
-    signUpload: {
-      mutate: (input: {
-        filename: string;
-        mimeType: string;
-        sizeBytes: number;
-      }) => Promise<{
-        assetId: string;
-        storageKey: string;
-        uploadUrl: string;
-        token: string;
-      }>;
-    };
-    register: {
-      mutate: (input: {
-        assetId: string;
+    list: () => Promise<
+      Array<{
+        id: string;
         storageKey: string;
         mimeType: string;
-        sizeBytes: number;
-        width?: number | null;
-        height?: number | null;
-      }) => Promise<unknown>;
-    };
-    delete: {
-      mutate: (input: { assetId: string }) => Promise<unknown>;
-    };
+        width: number | null;
+        height: number | null;
+      }>
+    >;
+    signUpload: (input: {
+      filename: string;
+      mimeType: string;
+      sizeBytes: number;
+    }) => Promise<{
+      assetId: string;
+      storageKey: string;
+      uploadUrl: string;
+      token: string;
+    }>;
+    register: (input: {
+      assetId: string;
+      storageKey: string;
+      mimeType: string;
+      sizeBytes: number;
+      width?: number | null;
+      height?: number | null;
+    }) => Promise<unknown>;
+    delete: (input: { assetId: string }) => Promise<unknown>;
   };
 };
 
-type Asset = Awaited<ReturnType<AssetPickerOrpc['assets']['list']['query']>>[number];
+type Asset = Awaited<ReturnType<AssetPickerOrpc['assets']['list']>>[number];
 
 const ALLOWED_MIME = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -135,18 +132,25 @@ export function AssetPicker({
   const refresh = async () => {
     setLoadingList(true);
     try {
-      const rows = await orpcClient.assets.list.query();
+      const rows = await orpcClient.assets.list();
       setAssetList(rows);
     } finally {
       setLoadingList(false);
     }
   };
 
-  // Refresh on dialog open so newly-uploaded assets land in Browse.
+  // Refresh on dialog open so newly-uploaded assets land in Browse,
+  // AND on mount whenever the picker boots with a pre-existing
+  // `assetId` — without this the trigger button can't render the
+  // current selection's thumbnail (it depends on `assetList` being
+  // populated, which previously only happened on first dialog open).
+  // The "edit show" flow hit this: opening Edit immediately mounted
+  // the picker with `assetId` set but the trigger showed the
+  // placeholder until the user clicked into the picker.
   useEffect(() => {
-    if (open) void refresh();
+    if (open || assetId) void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, assetId]);
 
   const currentAsset = assetList.find((a) => a.id === assetId);
 
@@ -155,7 +159,7 @@ export function AssetPicker({
     setUploading(true);
     try {
       const dims = await probeImageDimensions(file);
-      const signed = await orpcClient.assets.signUpload.mutate({
+      const signed = await orpcClient.assets.signUpload({
         filename: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
@@ -168,7 +172,7 @@ export function AssetPicker({
       if (!putResp.ok) {
         throw new Error(`Storage PUT failed: ${putResp.status} ${putResp.statusText}`);
       }
-      await orpcClient.assets.register.mutate({
+      await orpcClient.assets.register({
         assetId: signed.assetId,
         storageKey: signed.storageKey,
         mimeType: file.type,
@@ -187,7 +191,7 @@ export function AssetPicker({
   };
 
   const handleDelete = async (id: string) => {
-    await orpcClient.assets.delete.mutate({ assetId: id });
+    await orpcClient.assets.delete({ assetId: id });
     if (assetId === id) onChange(null);
     await refresh();
   };
@@ -195,34 +199,38 @@ export function AssetPicker({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {label ? <label className="text-sm font-medium">{label}</label> : null}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogTrigger asChild>
-          <button
-            type="button"
-            className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
-          >
-            {currentAsset ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={getAssetPublicUrl(currentAsset.storageKey)}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="text-muted-foreground flex flex-col items-center gap-1">
-                <ImageIcon className="size-6" />
-                <span>Click to add an image</span>
-              </div>
-            )}
-          </button>
-        </DialogTrigger>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Choose an image</DialogTitle>
-            <DialogDescription>
+      {/* The trigger button is rendered outside the DialogDrawer
+          (controlled-open via setOpen). DialogDrawer doesn't expose a
+          Trigger primitive — the underlying Vaul Drawer's Trigger and
+          Radix Dialog's DialogTrigger don't share a contract — so the
+          consumer drives `open` directly. */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
+      >
+        {currentAsset ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={getAssetPublicUrl(currentAsset.storageKey)}
+            alt=""
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="text-muted-foreground flex flex-col items-center gap-1">
+            <ImageIcon className="size-6" />
+            <span>Click to add an image</span>
+          </div>
+        )}
+      </button>
+      <DialogDrawer open={open} onOpenChange={setOpen}>
+        <DialogDrawerContent>
+          <DialogDrawerHeader>
+            <DialogDrawerTitle>Choose an image</DialogDrawerTitle>
+            <DialogDrawerDescription>
               Upload a new file or pick from your existing assets. JPEG, PNG, WebP, GIF up to 10 MB.
-            </DialogDescription>
-          </DialogHeader>
+            </DialogDrawerDescription>
+          </DialogDrawerHeader>
           <Tabs defaultValue="upload">
             <TabsList>
               <TabsTrigger value="upload">Upload</TabsTrigger>
@@ -332,8 +340,8 @@ export function AssetPicker({
               )}
             </TabsContent>
           </Tabs>
-        </DialogContent>
-      </Dialog>
+        </DialogDrawerContent>
+      </DialogDrawer>
     </div>
   );
 }

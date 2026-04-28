@@ -107,6 +107,9 @@ export function buildModuleRouteFiles(): { files: GeneratedFile[] } {
       path: join(moduleRoot, 'layout.tsx'),
       content: renderRootLayout(slug, rootLayout),
     });
+    if (rootLayout) {
+      files.push(...renderSegmentExtras(slug, moduleRoot, rootLayout));
+    }
 
     for (const layout of nestedLayouts) {
       const dir = join(moduleRoot, normalizePattern(layout.pattern));
@@ -114,6 +117,7 @@ export function buildModuleRouteFiles(): { files: GeneratedFile[] } {
         path: join(dir, 'layout.tsx'),
         content: renderNestedLayout(slug, layout),
       });
+      files.push(...renderSegmentExtras(slug, dir, layout));
     }
 
     for (const page of routes.pages) {
@@ -122,6 +126,7 @@ export function buildModuleRouteFiles(): { files: GeneratedFile[] } {
         path: join(dir, 'page.tsx'),
         content: renderPage(slug, page),
       });
+      files.push(...renderSegmentExtras(slug, dir, page));
     }
   }
 
@@ -229,6 +234,54 @@ function renderPage(slug: string, page: ModuleRoutePage): string {
 // Source: packages/modules/src/${slug}/manifest.ts (capabilities.routes)
 export { ${page.page} as default } from '@modules-fm/modules/${slug}/routes';
 `;
+}
+
+/**
+ * Optional per-segment files (Next.js conventions): `loading.tsx`
+ * and `error.tsx`. Each is emitted only when the matching field is
+ * declared on the segment. `error.tsx` is always a client component
+ * — Next.js requires it.
+ *
+ * Cascade is handled by Next.js's filesystem semantics: a
+ * `loading.tsx` at one level becomes the suspense fallback for that
+ * segment and every nested segment that doesn't override.
+ */
+function renderSegmentExtras(
+  slug: string,
+  dir: string,
+  segment: ModuleRouteLayout | ModuleRoutePage,
+): GeneratedFile[] {
+  const out: GeneratedFile[] = [];
+
+  if (segment.loading) {
+    out.push({
+      path: join(dir, 'loading.tsx'),
+      content: `${GENERATED_HEADER}
+// Source: packages/modules/src/${slug}/manifest.ts (capabilities.routes)
+export { ${segment.loading} as default } from '@modules-fm/modules/${slug}/routes';
+`,
+    });
+  }
+
+  if (segment.error) {
+    // `error.tsx` MUST be a client component per Next.js. The shim
+    // imports from `<slug>/routes/client` rather than the main
+    // `<slug>/routes` barrel — the main barrel re-exports server-side
+    // route components whose import graph reaches `next/cache` /
+    // `next/headers`, and webpack refuses to bundle those into a
+    // client component. Modules shipping `error` slots must expose
+    // their boundary component(s) from a `routes/client.ts` barrel.
+    out.push({
+      path: join(dir, 'error.tsx'),
+      content: `${GENERATED_HEADER}
+// Source: packages/modules/src/${slug}/manifest.ts (capabilities.routes)
+'use client';
+export { ${segment.error} as default } from '@modules-fm/modules/${slug}/routes/client';
+`,
+    });
+  }
+
+  return out;
 }
 
 /* ─── helpers ──────────────────────────────────────────────────────── */

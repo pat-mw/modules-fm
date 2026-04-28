@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 
+import { RESERVED_MOUNT_PATHS } from '@modules-fm/modules/mount-paths';
 import { ORPCError } from '@modules-fm/orpc';
 import { callerForTenant } from '@modules-fm/orpc/caller-helpers';
 import { getModule } from '@modules-fm/modules/registry';
@@ -133,6 +134,18 @@ export async function updatePageMeta(input: {
   title?: string;
   slug?: string;
 }): Promise<UpdatePageMetaResult> {
+  // Slug-rename guard: same hard-reservation rule as `createPage`. The
+  // orpc procedure can't import from `@modules-fm/modules` without
+  // closing a dep cycle, so the mount-path half of the reserved-slug
+  // check happens at this apps/web boundary.
+  if (input.slug !== undefined) {
+    if (RESERVED_MOUNT_PATHS.includes(`/${input.slug}`)) {
+      return {
+        ok: false,
+        error: `/${input.slug} is reserved by a module's routes. Pick a different slug.`,
+      };
+    }
+  }
   const caller = await callerForTenant();
   try {
     const row = await caller.pages.update(input);

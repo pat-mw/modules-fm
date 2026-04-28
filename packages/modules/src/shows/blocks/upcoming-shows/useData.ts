@@ -21,15 +21,19 @@ import type { RouterClient } from '@orpc/server';
 import type { TenantContext } from '@modules-fm/module-kit';
 import { useModuleOrpc } from '@modules-fm/module-kit/orpc-context';
 
-import type { Show } from '../../schema';
 import type { ShowsSettings } from '../../settings';
 import type { showsRouter } from '../../server/orpc';
-import type { UpcomingShowsRenderData } from '../../server/loaders';
+import type {
+  UpcomingShowsRenderData,
+  UpcomingShowsRowWithCover,
+} from '../../server/loaders';
 import type { UpcomingShowsConfig } from './schema';
 
 type ShowsClient = RouterClient<{
   modules: {
-    shows: { list: typeof showsRouter.list };
+    shows: {
+      listUpcomingWithCovers: typeof showsRouter.listUpcomingWithCovers;
+    };
   };
 }>;
 
@@ -46,15 +50,21 @@ export function useUpcomingShowsData(
   const orpcClient = useModuleOrpc() as ShowsClient | null;
 
   const showsQuery = useQuery({
-    queryKey: ['upcoming-shows', 'block', { tenant: tenant.id }],
-    queryFn: async (): Promise<Show[]> => {
+    queryKey: [
+      'upcoming-shows',
+      'block-with-covers',
+      { tenant: tenant.id, limit: config.limit },
+    ],
+    queryFn: async (): Promise<UpcomingShowsRowWithCover[]> => {
       if (!orpcClient) return [];
-      return orpcClient.modules.shows.list({ includePast: false }) as Promise<Show[]>;
+      return orpcClient.modules.shows.listUpcomingWithCovers({
+        limit: config.limit,
+      }) as Promise<UpcomingShowsRowWithCover[]>;
     },
     enabled: orpcClient !== null,
     staleTime: 30_000,
   });
 
-  const rows = (showsQuery.data ?? []).slice(0, config.limit);
+  const rows = showsQuery.data ?? [];
   return { rows, timezone: timezoneFor(tenant) };
 }

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import type { BlockRenderProps } from '@modules-fm/module-kit';
+import { AssetImageBare } from '@modules-fm/ui/components/blocks/asset-image-bare';
 import { formatShowDateShort } from '@modules-fm/ui/lib/format';
 
 import type { UpcomingShowsRenderData } from '../../server/loaders';
@@ -44,15 +45,38 @@ export function UpcomingShowsRender({
               key={show.id}
               className="border-border/60 hover:bg-accent/30 rounded-lg border p-4 transition-colors"
             >
-              <Link href={`/shows/${show.slug}`} className="block">
-                <time className="text-muted-foreground text-sm">
-                  {formatShowDateShort(show.startsAt, { timezone })}
-                </time>
-                <h3 className="mt-1 text-xl font-semibold">{show.title}</h3>
-                <p className="text-muted-foreground text-sm">
-                  {show.venue} · {show.city}
-                  {show.country ? `, ${show.country}` : ''}
-                </p>
+              <Link
+                href={`/shows/${show.slug}`}
+                className="flex items-start gap-4"
+              >
+                {/* Square thumbnail on the left when the show has a
+                    cover. Always-rendered slot (placeholder when
+                    null) keeps row heights consistent. The
+                    storageKey was resolved at load time by the
+                    server loader / `listUpcomingWithCovers` so the
+                    pure Render doesn't need to fetch assets. */}
+                <div className="bg-muted relative size-20 shrink-0 overflow-hidden rounded-md sm:size-24">
+                  {show.coverStorageKey ? (
+                    <AssetImageBare
+                      storageKey={show.coverStorageKey}
+                      alt={show.title}
+                      width={192}
+                      height={192}
+                      className="h-full w-full object-cover"
+                      sizes="(max-width: 640px) 80px, 96px"
+                    />
+                  ) : null}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <time className="text-muted-foreground text-sm">
+                    {formatShowDateShort(show.startsAt, { timezone })}
+                  </time>
+                  <h3 className="mt-1 text-xl font-semibold">{show.title}</h3>
+                  <p className="text-muted-foreground text-sm">
+                    {show.venue} · {show.city}
+                    {show.country ? `, ${show.country}` : ''}
+                  </p>
+                </div>
               </Link>
             </li>
           ))}

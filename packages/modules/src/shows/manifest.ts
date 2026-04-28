@@ -42,8 +42,22 @@ export const manifest = {
     routes: {
       mountPath: '/shows',
       pages: [
-        { pattern: '', page: 'ShowsIndex' },
-        { pattern: '[showSlug]', page: 'ShowPage' },
+        {
+          pattern: '',
+          page: 'ShowsIndex',
+          // Suspense fallback while `loadUpcomingShows` resolves; also
+          // cascades to `[showSlug]` unless that pattern overrides.
+          loading: 'ShowsListSkeleton',
+        },
+        {
+          pattern: '[showSlug]',
+          page: 'ShowPage',
+          loading: 'ShowDetailSkeleton',
+          // Client component (codegen prepends `'use client'` to the
+          // generated error.tsx). Fires on thrown errors inside the
+          // detail page; reset() retries the failed RSC fetch.
+          error: 'ShowDetailError',
+        },
       ],
     },
     server: { orpc: true },
