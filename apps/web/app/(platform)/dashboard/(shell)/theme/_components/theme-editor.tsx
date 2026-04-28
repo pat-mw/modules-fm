@@ -135,9 +135,9 @@ export function ThemeEditor({
     pages.length > 0 && defaultPageId && defaultPageData ? 'live' : 'components',
   );
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'idle' });
-  // Mobile (<`lg`, <1024px) shows one panel at a time. Default to
+  // Mobile (<`md`, <768px) shows one panel at a time. Default to
   // controls; tapping Preview slides the preview in from the right
-  // and slides controls off to the left. Above `lg:` both panels
+  // and slides controls off to the left. Above `md:` both panels
   // render side-by-side and the value is ignored.
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
 
@@ -362,7 +362,7 @@ export function ThemeEditor({
 
   // Layout note:
   //
-  // Desktop (`lg:`+): two columns side-by-side via CSS grid.
+  // Desktop (`md:`+): two columns side-by-side via CSS grid.
   // `grid-rows-[minmax(0,1fr)]` forces the single row to exactly
   // the grid's bounded height so each column scrolls independently
   // (the left controls and the preview each carry their own
@@ -370,12 +370,12 @@ export function ThemeEditor({
   // grid sizes to the *taller* column and pushes both panels
   // through the shell wrapper together.
   //
-  // Mobile (<`lg`): the dual-column doesn't fold cleanly — both
+  // Mobile (<`md`): the dual-column doesn't fold cleanly — both
   // children compete for viewport height. Switch to a slide-over
   // pattern: the container becomes `relative overflow-hidden`,
   // each panel is `absolute inset-0`, and `mobilePreviewOpen`
   // toggles `translate-x` to slide the controls off-screen left
-  // and the preview in from the right. `lg:`-prefixed utilities
+  // and the preview in from the right. `md:`-prefixed utilities
   // unwind the absolute positioning so the grid takes over on
   // desktop.
   //
@@ -389,7 +389,7 @@ export function ThemeEditor({
     ? 'translate-x-0'
     : 'translate-x-full';
   return (
-    <div className="relative h-full min-h-0 overflow-hidden lg:grid lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:overflow-visible lg:[grid-template-columns:minmax(0,26rem)_minmax(0,1fr)]">
+    <div className="relative h-full min-h-0 overflow-hidden md:grid md:grid-rows-[minmax(0,1fr)] md:gap-6 md:overflow-visible md:[grid-template-columns:minmax(0,26rem)_minmax(0,1fr)]">
       {/* Left column: title, mode switcher, preset import, and the
           scrollable controls tabs. Everything previously above the
           editor lives here so the right column is preview-only.
@@ -400,9 +400,9 @@ export function ThemeEditor({
       <div
         className={cn(
           'absolute inset-0 flex min-h-0 flex-col gap-3 transition-transform duration-300 ease-out',
-          'lg:relative lg:inset-auto lg:translate-x-0 lg:transition-none',
+          'md:relative md:inset-auto md:translate-x-0 md:transition-none',
           offscreenLeft,
-          mobilePreviewOpen && 'pointer-events-none lg:pointer-events-auto',
+          mobilePreviewOpen && 'pointer-events-none md:pointer-events-auto',
         )}
         aria-hidden={mobilePreviewOpen ? 'true' : undefined}
       >
@@ -422,13 +422,13 @@ export function ThemeEditor({
               onApply={applyPreset}
             />
             {/* Mobile-only: open the preview slide-over. Hidden at
-                `lg:`+ where both columns are already visible. */}
+                `md:`+ where both columns are already visible. */}
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setMobilePreviewOpen(true)}
-              className="gap-1.5 lg:hidden"
+              className="gap-1.5 md:hidden"
             >
               <Eye className="size-3.5" />
               Preview
@@ -479,14 +479,14 @@ export function ThemeEditor({
       <div
         className={cn(
           'absolute inset-0 flex min-h-0 flex-col gap-2 transition-transform duration-300 ease-out',
-          'lg:relative lg:inset-auto lg:translate-x-0 lg:transition-none',
+          'md:relative md:inset-auto md:translate-x-0 md:transition-none',
           offscreenRight,
-          !mobilePreviewOpen && 'pointer-events-none lg:pointer-events-auto',
+          !mobilePreviewOpen && 'pointer-events-none md:pointer-events-auto',
         )}
         aria-hidden={!mobilePreviewOpen ? 'true' : undefined}
       >
         {/* Mobile-only back-to-controls row. Hidden on desktop. */}
-        <div className="flex items-center gap-2 lg:hidden">
+        <div className="flex items-center gap-2 md:hidden">
           <Button
             type="button"
             variant="ghost"

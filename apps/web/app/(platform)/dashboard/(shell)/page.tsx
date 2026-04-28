@@ -66,7 +66,7 @@ export default async function DashboardHome() {
             <Link
               key={item.href}
               href={item.href}
-              className="group border-border/60 bg-card hover:border-foreground/30 flex items-start gap-3 rounded-lg border p-4 transition-colors"
+              className="group border-border/60 bg-card hover:border-foreground/30 focus-visible:ring-ring flex items-start gap-3 rounded-lg border p-4 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
             >
               <div className="bg-muted text-muted-foreground group-hover:text-foreground flex size-10 items-center justify-center rounded-md transition-colors">
                 <Icon className="size-5" />

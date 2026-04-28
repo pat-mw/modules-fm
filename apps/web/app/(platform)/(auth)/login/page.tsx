@@ -34,7 +34,7 @@ export default async function LoginPage() {
           .
         </p>
         <p>
-          Forgot your password?{' '}
+          Forgot password?{' '}
           <Link className="text-foreground underline" href="/reset-password">
             Reset it
           </Link>
