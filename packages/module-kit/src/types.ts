@@ -95,6 +95,23 @@ export type BlockDef<TConfig = unknown> = {
   Render: ComponentType<BlockRenderProps<TConfig>>;
   /** Client component rendered in the dashboard page builder. */
   Editor: ComponentType<BlockEditorProps<TConfig>>;
+  /**
+   * Optional client-side data hook. When present, the page-builder
+   * canvas + preview-canvas call this before rendering and pass the
+   * result to `Render` via `BlockRenderProps.data`. Lets data-driven
+   * blocks (e.g. shows' upcoming-shows) render live in the builder
+   * without a server round-trip.
+   *
+   * This complements the server-side `SERVER_BLOCK_LOADERS` registry:
+   * server contexts (public tenant routes) use the server loader;
+   * client contexts (canvas, preview) use this hook. Both feed the
+   * same `data` prop on `Render`.
+   *
+   * Implementation must follow Rules of Hooks: this is invoked from
+   * a client component on every render, so use `useQuery` /
+   * `useState` / `useMemo` etc. as appropriate.
+   */
+  useData?: (config: TConfig) => unknown;
 };
 
 /**

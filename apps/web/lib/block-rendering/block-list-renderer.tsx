@@ -1,6 +1,5 @@
 import { runMigrations } from '@modules-fm/module-kit';
 import { getModule } from '@modules-fm/modules/registry';
-import { SERVER_BLOCK_LOADERS } from '@modules-fm/modules/server-loaders';
 import type { ResolvedTenant } from '@modules-fm/orpc';
 
 /**
@@ -36,81 +35,86 @@ export type RenderableBlock = {
   config: unknown;
 };
 
-export async function BlockListRenderer({
+/**
+ * Synchronous block-list renderer.
+ *
+ * Server-side data fetching for blocks happens at the call site (e.g.
+ * the public tenant page pre-fetches via `SERVER_BLOCK_LOADERS` and
+ * passes the result through `dataByBlockId`); client-side data
+ * fetching happens via per-block `useData` hooks declared on the
+ * `BlockDef` (called inside `block-card.tsx` / `preview-canvas.tsx`'s
+ * own per-block wrappers, NOT here). This component itself stays
+ * sync so it works in both server and client contexts without an
+ * async boundary that breaks `'use client'` consumers.
+ */
+export function BlockListRenderer({
   blocks,
   tenant,
   filterEnabledModules = false,
   logTag = 'block-list',
+  dataByBlockId,
 }: {
   blocks: readonly RenderableBlock[];
   tenant: ResolvedTenant;
   filterEnabledModules?: boolean;
   /** Prefix for the console.warn lines on registry / parse misses. */
   logTag?: string;
+  /**
+   * Optional pre-computed per-block data map. Server callers fill
+   * this from `SERVER_BLOCK_LOADERS`; client callers leave it
+   * undefined and rely on each block's own `useData` hook (see
+   * `block-card.tsx`'s `<BlockRenderWithData>` wrapper).
+   */
+  dataByBlockId?: Record<string, unknown>;
 }) {
-  // Resolve each block's parsed config + (optionally) loaded data
-  // before rendering. Blocks whose module ships a server loader (per
-  // `SERVER_BLOCK_LOADERS`) get their data fetched here so the
-  // `Render` component can stay pure and client-bundleable.
-  const prepared = await Promise.all(
-    blocks.map(async (block) => {
-      if (
-        filterEnabledModules &&
-        !tenant.enabledModules.includes(block.moduleSlug)
-      ) {
-        return null;
-      }
-      const mod = getModule(block.moduleSlug);
-      if (!mod) {
-        console.warn(
-          `[${logTag}] unknown module on block ${block.id}: ${block.moduleSlug}`,
-        );
-        return null;
-      }
-      const blockDef = mod.blocks[block.blockSlug];
-      if (!blockDef) {
-        console.warn(
-          `[${logTag}] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
-        );
-        return null;
-      }
-
-      const migratedConfig = runMigrations(
-        block.moduleVersion,
-        mod.manifest.version,
-        block.config,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ((blockDef as any).migrations ?? []) as [],
-      );
-
-      const parsed = blockDef.schema.safeParse(migratedConfig);
-      if (!parsed.success) {
-        console.warn(
-          `[${logTag}] invalid config for block ${block.id}:`,
-          parsed.error.flatten(),
-        );
-        return null;
-      }
-
-      const loader = SERVER_BLOCK_LOADERS[block.moduleSlug]?.[block.blockSlug];
-      const data = loader ? await loader(parsed.data, tenant) : undefined;
-
-      return { block, blockDef, config: parsed.data, data };
-    }),
-  );
-
   return (
     <>
-      {prepared.map((entry) => {
-        if (!entry) return null;
-        const { block, blockDef, config, data } = entry;
+      {blocks.map((block) => {
+        if (
+          filterEnabledModules &&
+          !tenant.enabledModules.includes(block.moduleSlug)
+        ) {
+          return null;
+        }
+        const mod = getModule(block.moduleSlug);
+        if (!mod) {
+          console.warn(
+            `[${logTag}] unknown module on block ${block.id}: ${block.moduleSlug}`,
+          );
+          return null;
+        }
+        const blockDef = mod.blocks[block.blockSlug];
+        if (!blockDef) {
+          console.warn(
+            `[${logTag}] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
+          );
+          return null;
+        }
+
+        const migratedConfig = runMigrations(
+          block.moduleVersion,
+          mod.manifest.version,
+          block.config,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ((blockDef as any).migrations ?? []) as [],
+        );
+
+        const parsed = blockDef.schema.safeParse(migratedConfig);
+        if (!parsed.success) {
+          console.warn(
+            `[${logTag}] invalid config for block ${block.id}:`,
+            parsed.error.flatten(),
+          );
+          return null;
+        }
+
         const Render = blockDef.Render;
         return (
           <Render
             key={block.id}
-            config={config}
+            config={parsed.data}
             tenant={tenant}
-            data={data}
+            data={dataByBlockId?.[block.id]}
           />
         );
       })}
