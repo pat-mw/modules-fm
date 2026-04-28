@@ -35,9 +35,33 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Typecheck
+        # `typecheck` depends on `@modules-fm/modules#modules:codegen`
+        # via turbo (so generated route shims exist before tsc walks
+        # `apps/web`). The codegen imports `MODULE_REGISTRY`, whose
+        # transitive import chain reaches `@modules-fm/env/client` —
+        # CI has no `.env.local`, so supply the same placeholders the
+        # Build step uses. None of them are ever dereferenced by tsc.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
         run: pnpm typecheck
 
       - name: Lint
+        # Same import-chain note as the Typecheck step — `lint` also
+        # depends on `modules:codegen` via turbo.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
         run: pnpm lint
 
       - name: Check mount-paths drift
@@ -73,6 +97,23 @@ jobs:
           SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
           DEV_STUB_VERCEL: "true"
         run: pnpm modules:check-vercel-json
+
+      - name: Check module-routes drift
+        # Fails if `apps/web/app/s/[host]/(modules)/<slug>/...` is out
+        # of sync with what the codegen produces from each module's
+        # `capabilities.routes` declaration. Validates manifest
+        # invariants too: mountPath uniqueness, pattern uniqueness,
+        # layouts must have at least one page underneath them. Same
+        # import chain as the other checks.
+        env:
+          NEXT_PUBLIC_ROOT_DOMAIN: modules.fm
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:54322/postgres
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
+          SUPABASE_SECRET_KEY: sb_secret_ci_placeholder_value
+          DEV_STUB_VERCEL: "true"
+        run: pnpm modules:check-module-routes
 
       - name: Check google-fonts.ts drift
         # Fails if `packages/tenant/src/google-fonts.ts` was hand-edited
