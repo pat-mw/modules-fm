@@ -104,12 +104,17 @@ function DialogDrawer({
 function DialogDrawerTrigger({
   ...props
 }: React.ComponentProps<typeof DialogTrigger>) {
-  const { isMobile } = useDialogDrawerContext()
+  const { useDrawer } = useDialogDrawerContext()
   // Vaul's `DrawerTrigger` and Radix's `DialogTrigger` share the
   // same prop shape (both accept `asChild`, both forward refs to
   // the trigger element), so the cast is structural rather than
   // a contract change.
-  if (isMobile) {
+  //
+  // Reads `useDrawer` (not `isMobile`) because PR #69's slice C
+  // renamed the context field — the value already accounts for the
+  // `drawerDesktop` opt-in flag. PR #65 was authored against the
+  // pre-rename API; this rebind is the merge-conflict residue.
+  if (useDrawer) {
     return <DrawerTrigger {...props} />
   }
   return <DialogTrigger {...props} />
