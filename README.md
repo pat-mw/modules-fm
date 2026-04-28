@@ -84,6 +84,8 @@ The canonical docs live in the Fumadocs app under [`apps/docs/content/docs/`](ap
 2. [`architecture.mdx`](apps/docs/content/docs/architecture.mdx) - end-to-end system design (routing, modules, DB, oRPC, caching, auth, custom domains)
 3. [`monorepo.mdx`](apps/docs/content/docs/monorepo.mdx) - packages, boundaries, conventions
 4. [`modules.mdx`](apps/docs/content/docs/modules.mdx) - implementation targets for the first modules
-5. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview)
+5. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview, mobile shell)
 6. [`theme.mdx`](apps/docs/content/docs/theme.mdx) - tenant theme editor (shadcn variable overrides, inline preview)
 7. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
+8. [`ui-components.mdx`](apps/docs/content/docs/ui-components.mdx) - cross-cutting `packages/ui` patterns (e.g. `DialogDrawer` — responsive Dialog/Drawer)
+9. [`patches.mdx`](apps/docs/content/docs/patches.mdx) - local patches applied to upstream npm packages (current: `vaul@1.1.2` Android keyboard fix)
