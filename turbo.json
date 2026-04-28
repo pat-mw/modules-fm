@@ -16,14 +16,24 @@
   ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"],
       "env": ["NODE_ENV"]
     },
-    "lint": { "dependsOn": ["^build"], "cache": true },
-    "typecheck": { "dependsOn": ["^build"], "cache": true },
+    "lint": {
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
+      "cache": true
+    },
+    "typecheck": {
+      "dependsOn": ["^build", "@modules-fm/modules#modules:codegen"],
+      "cache": true
+    },
     "test": { "dependsOn": ["^build"], "cache": true },
-    "dev": { "cache": false, "persistent": true },
+    "dev": {
+      "dependsOn": ["@modules-fm/modules#modules:codegen"],
+      "cache": false,
+      "persistent": true
+    },
 
     "db:generate": { "cache": false },
     "db:migrate": { "cache": false },
@@ -35,10 +45,16 @@
       "cache": false,
       "dependsOn": ["@modules-fm/db#db:migrate"]
     },
+    "modules:codegen": {
+      "cache": false
+    },
     "modules:check-mount-paths": {
       "cache": false
     },
     "modules:check-vercel-json": {
+      "cache": false
+    },
+    "modules:check-module-routes": {
       "cache": false
     },
 

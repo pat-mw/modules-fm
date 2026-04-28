@@ -18,8 +18,10 @@
   },
   "scripts": {
     "modules:sync": "tsx --env-file-if-exists=../../.env.local scripts/sync.ts",
+    "modules:codegen": "tsx --env-file-if-exists=../../.env.local scripts/codegen.ts",
     "modules:check-mount-paths": "tsx --env-file-if-exists=../../.env.local scripts/check-mount-paths.ts",
     "modules:check-vercel-json": "tsx --env-file-if-exists=../../.env.local scripts/check-vercel-json.ts",
+    "modules:check-module-routes": "tsx --env-file-if-exists=../../.env.local scripts/check-module-routes.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

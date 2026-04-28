@@ -40,9 +40,50 @@ export const moduleStatus = pgEnum('module_status', [
 
 /* ─── jsonb types ─────────────────────────────────────────────────── */
 
+/**
+ * One layout segment a module contributes. Translated by the route
+ * codegen (`pnpm modules:sync`) into a `<dir>/layout.tsx` re-export
+ * shim under `apps/web/app/s/[host]/(modules)/<mountPath>/`. The
+ * `export` field is the named export from the module's
+ * `routes/index.ts` barrel that the shim re-exports as `default`.
+ *
+ * `pattern` is the URL pattern relative to the mountPath, in
+ * filesystem-shape:
+ *   ''                  module root (sits inside the auto-emitted guard)
+ *   '[showSlug]'        single dynamic segment
+ *   'products/[slug]'   nested
+ *   '(gated)'           route group (folder, no URL segment)
+ */
+export type ModuleRouteLayout = {
+  pattern: string;
+  export: string;
+};
+
+/**
+ * One page segment a module contributes. Translated by the route
+ * codegen into a `<dir>/page.tsx` re-export shim. The `page` field
+ * is the named export from the module's `routes/index.ts` barrel.
+ */
+export type ModuleRoutePage = {
+  pattern: string;
+  page: string;
+};
+
 export type ModuleCapabilities = {
   blocks?: string[];
-  routes?: { mountPath: string };
+  /**
+   * Tenant-side public routes the module owns. `mountPath` is the
+   * URL prefix on every tenant host (e.g. `/shows`); `layouts` and
+   * `pages` declare the segment tree the codegen materialises under
+   * `apps/web/app/s/[host]/(modules)/<mountPath>/`. A module with
+   * just `mountPath` and no `pages` reserves the prefix without
+   * generating any shims (useful as a v1 placeholder).
+   */
+  routes?: {
+    mountPath: string;
+    layouts?: ModuleRouteLayout[];
+    pages?: ModuleRoutePage[];
+  };
   server?: {
     orpc?: boolean;
     webhooks?: string[];
