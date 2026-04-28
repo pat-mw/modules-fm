@@ -201,6 +201,45 @@ export const tenantMembers = pgTable(
   ],
 );
 
+/* ─── tenant settings (generic per-tenant preferences) ────────────── */
+
+/**
+ * Generic per-tenant preferences. Extend this type as new keys are
+ * added — JSONB storage means **no schema migration is required**
+ * for new keys. Validation lives at the oRPC boundary; see
+ * `packages/orpc/src/routers/tenant-settings.ts`. Same DB-wide /
+ * Zod-narrow split as `TenantTheme` above.
+ */
+export type TenantPreferences = {
+  /**
+   * When true, the dashboard chrome (sidebar, header, content
+   * backgrounds, primary buttons) adopts the tenant's saved theme.
+   * Light/dark within the chrome follows the operator's sidebar
+   * mode toggle (next-themes), independently of
+   * `tenants.theme.defaultMode` (which controls the public site).
+   */
+  dashboardChromeTheme?: boolean;
+};
+
+export const tenantSettings = pgTable('tenant_settings', {
+  tenantId: uuid('tenant_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  preferences: jsonb('preferences')
+    .$type<TenantPreferences>()
+    .default({})
+    .notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export type TenantSettings = typeof tenantSettings.$inferSelect;
+export type NewTenantSettings = typeof tenantSettings.$inferInsert;
+
 /* ─── custom domains ──────────────────────────────────────────────── */
 
 export const customDomains = pgTable(
