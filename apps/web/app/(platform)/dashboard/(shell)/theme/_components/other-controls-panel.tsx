@@ -17,6 +17,7 @@ import { RotateCcw } from 'lucide-react';
 import { Button } from '@modules-fm/ui/components/button';
 import { Label } from '@modules-fm/ui/components/label';
 import { Slider } from '@modules-fm/ui/components/slider';
+import { Switch } from '@modules-fm/ui/components/switch';
 import { cn } from '@modules-fm/ui/lib/utils';
 
 import {
@@ -48,11 +49,16 @@ export function OtherControlsPanel({
   lightVars,
   setVar,
   resetVar,
+  userToggleable,
+  setUserToggleable,
 }: {
   lightVars: Partial<Record<ShadcnVarName, string>>;
   /** Wider than ShadcnVarName so the shadow card can clear paste-imported scale entries. */
   setVar: (name: AcceptedVarName, value: string) => void;
   resetVar: (name: AcceptedVarName) => void;
+  /** When true, the public site emits both modes' CSS and lets visitors toggle. See update_05.md. */
+  userToggleable: boolean;
+  setUserToggleable: (next: boolean) => void;
 }) {
   // Radius is mode-shared; reading from light is fine.
   const defaultRadius = parseRem(SHADCN_DEFAULTS.light.radius, 0.625);
@@ -201,6 +207,35 @@ export function OtherControlsPanel({
         setVar={setVar}
         resetVar={resetVar}
       />
+
+      {/* Visitor mode toggle (slice C / update_05). When ON, the
+          public layout dual-emits both modes' CSS and a toggle
+          block (sub-slice 2) lets visitors flip at runtime via
+          the root-mounted next-themes provider. */}
+      <section className="space-y-2" aria-labelledby="user-toggleable-label">
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-1">
+            <Label
+              id="user-toggleable-label"
+              htmlFor="user-toggleable-switch"
+              className="text-xs font-medium"
+            >
+              Visitor light/dark toggle
+            </Label>
+            <p className="text-muted-foreground text-[11px]">
+              Lets visitors flip between your light and dark themes at
+              runtime. Drop the (forthcoming) toggle block onto a page to
+              expose the control. When off, only the saved{' '}
+              <code className="font-mono">defaultMode</code> is published.
+            </p>
+          </div>
+          <Switch
+            id="user-toggleable-switch"
+            checked={userToggleable}
+            onCheckedChange={setUserToggleable}
+          />
+        </div>
+      </section>
     </div>
   );
 }
