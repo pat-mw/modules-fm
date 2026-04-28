@@ -12,6 +12,7 @@ import {
   DialogDrawerDescription,
   DialogDrawerHeader,
   DialogDrawerTitle,
+  DialogDrawerTrigger,
 } from '../dialog-drawer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../tabs';
 import { cn } from '../../lib/utils';
@@ -199,31 +200,27 @@ export function AssetPicker({
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       {label ? <label className="text-sm font-medium">{label}</label> : null}
-      {/* The trigger button is rendered outside the DialogDrawer
-          (controlled-open via setOpen). DialogDrawer doesn't expose a
-          Trigger primitive — the underlying Vaul Drawer's Trigger and
-          Radix Dialog's DialogTrigger don't share a contract — so the
-          consumer drives `open` directly. */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
-      >
-        {currentAsset ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={getAssetPublicUrl(currentAsset.storageKey)}
-            alt=""
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <div className="text-muted-foreground flex flex-col items-center gap-1">
-            <ImageIcon className="size-6" />
-            <span>Click to add an image</span>
-          </div>
-        )}
-      </button>
       <DialogDrawer open={open} onOpenChange={setOpen}>
+        <DialogDrawerTrigger asChild>
+          <button
+            type="button"
+            className="border-border bg-card hover:bg-accent group relative flex h-32 w-full items-center justify-center overflow-hidden rounded-md border border-dashed text-sm transition-colors"
+          >
+            {currentAsset ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={getAssetPublicUrl(currentAsset.storageKey)}
+                alt=""
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="text-muted-foreground flex flex-col items-center gap-1">
+                <ImageIcon className="size-6" />
+                <span>Click to add an image</span>
+              </div>
+            )}
+          </button>
+        </DialogDrawerTrigger>
         <DialogDrawerContent>
           <DialogDrawerHeader>
             <DialogDrawerTitle>Choose an image</DialogDrawerTitle>
