@@ -42,7 +42,8 @@ export default async function DashboardModuleDetail({
     caller.tenantModules.list(),
     caller.tenantModules.catalog(),
   ]);
-  const enabled = enabledRows.some((r) => r.moduleSlug === moduleSlug);
+  const enabledRow = enabledRows.find((r) => r.moduleSlug === moduleSlug);
+  const enabled = enabledRow !== undefined;
   const catalogStatus = catalogRows.find((r) => r.slug === moduleSlug)?.status;
 
   const Manager = mod.dashboard?.Manager;
@@ -124,7 +125,7 @@ export default async function DashboardModuleDetail({
           {Settings ? (
             <section className="border-border/60 bg-card rounded-lg border p-6">
               <h2 className="mb-4 text-sm font-medium">Settings</h2>
-              <Settings />
+              <Settings initialSettings={enabledRow?.settings} />
             </section>
           ) : null}
 

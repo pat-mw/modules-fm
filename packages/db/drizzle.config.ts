@@ -28,7 +28,16 @@ if (!databaseUrl) {
 
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/schema/index.ts',
+  // Multi-path: core tables + every module-owned table barrel.
+  // drizzle-kit reads files directly via filesystem paths so this
+  // sidesteps the `db → modules` package dep that a runtime
+  // `import` would require (and which would close a cycle with
+  // `modules → db`). The runtime Drizzle client (in src/client.ts)
+  // continues to import `./schema/index.ts` which re-exports core
+  // only — module code imports each module's schema directly from
+  // its own `schema.ts` instead of relying on the typed
+  // `db.query.<table>` surface.
+  schema: ['./src/schema/index.ts', '../modules/src/schemas.ts'],
   out: './drizzle',
   dbCredentials: { url: databaseUrl },
   casing: 'snake_case',

@@ -24,10 +24,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { runMigrations } from '@modules-fm/module-kit';
+import { getModule } from '@modules-fm/modules/registry';
 import type { ResolvedTenant } from '@modules-fm/orpc';
 import { cn } from '@modules-fm/ui/lib/utils';
 
-import { BlockListRenderer } from '../../../../../../../lib/block-rendering/block-list-renderer';
+import { BlockRenderWithData } from '../../../../../../../lib/block-rendering/block-render-with-data';
 import {
   pageBuilderDraftCollection,
   type PageBuilderDraftRow,
@@ -111,11 +113,48 @@ export function PreviewCanvas({
           themePreview.isDark && 'dark',
         )}
       >
-        <BlockListRenderer
-          blocks={blocks}
-          tenant={tenant}
-          logTag="preview"
-        />
+        {blocks.map((block) => {
+          const mod = getModule(block.moduleSlug);
+          if (!mod) {
+            console.warn(
+              `[preview] unknown module on block ${block.id}: ${block.moduleSlug}`,
+            );
+            return null;
+          }
+          const def = mod.blocks[block.blockSlug];
+          if (!def) {
+            console.warn(
+              `[preview] unknown block on ${block.id}: ${block.moduleSlug}/${block.blockSlug}`,
+            );
+            return null;
+          }
+
+          const migratedConfig = runMigrations(
+            block.moduleVersion,
+            mod.manifest.version,
+            block.config,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            ((def as any).migrations ?? []) as [],
+          );
+
+          const parsed = def.schema.safeParse(migratedConfig);
+          if (!parsed.success) {
+            console.warn(
+              `[preview] invalid config for block ${block.id}:`,
+              parsed.error.flatten(),
+            );
+            return null;
+          }
+
+          return (
+            <BlockRenderWithData
+              key={block.id}
+              def={def}
+              config={parsed.data}
+              tenant={tenant}
+            />
+          );
+        })}
       </main>
     </>
   );

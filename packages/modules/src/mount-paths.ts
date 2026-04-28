@@ -17,4 +17,6 @@
  * and catch drift via `pnpm modules:check-mount-paths`.
  */
 
-export const RESERVED_MOUNT_PATHS: readonly string[] = [];
+export const RESERVED_MOUNT_PATHS: readonly string[] = [
+  "/shows"
+];

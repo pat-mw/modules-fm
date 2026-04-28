@@ -20,7 +20,7 @@
  */
 
 import type { ComponentType } from 'react';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 
 import type { ModuleCapabilities } from '@modules-fm/db/schema/core';
 import type { ResolvedTenant } from '@modules-fm/orpc';
@@ -51,10 +51,17 @@ export type TenantContext = ResolvedTenant;
  *   - `config` is parsed through `BlockDef.schema` before the component
  *      is called, so it's guaranteed to match `TConfig`.
  *   - `tenant` is the resolved tenant for the current host.
+ *   - `data` is supplied by the module's optional server loader (see
+ *     `packages/modules/src/server-loaders.ts`) when the block needs
+ *     server-fetched data. Pure-render blocks (hero, link-tree) leave
+ *     it `undefined`. Renders cast it to the shape they expect; the
+ *     `unknown` type keeps `Render` itself client-bundleable so the
+ *     page-builder palette doesn't drag DB imports into the browser.
  */
 export type BlockRenderProps<TConfig> = {
   config: TConfig;
   tenant: TenantContext;
+  data?: unknown;
 };
 
 /**
@@ -88,6 +95,27 @@ export type BlockDef<TConfig = unknown> = {
   Render: ComponentType<BlockRenderProps<TConfig>>;
   /** Client component rendered in the dashboard page builder. */
   Editor: ComponentType<BlockEditorProps<TConfig>>;
+  /**
+   * Optional client-side data hook. When present, the page-builder
+   * canvas + preview-canvas call this before rendering and pass the
+   * result to `Render` via `BlockRenderProps.data`. Lets data-driven
+   * blocks (e.g. shows' upcoming-shows) render live in the builder
+   * without a server round-trip.
+   *
+   * Receives the same `tenant` the matching server loader sees, so
+   * settings-driven shape (e.g. `tenant.moduleSettings.shows.timezone`)
+   * stays identical across the server and client paths.
+   *
+   * This complements the server-side `SERVER_BLOCK_LOADERS` registry:
+   * server contexts (public tenant routes) use the server loader;
+   * client contexts (canvas, preview) use this hook. Both feed the
+   * same `data` prop on `Render`.
+   *
+   * Implementation must follow Rules of Hooks: this is invoked from
+   * a client component on every render, so use `useQuery` /
+   * `useState` / `useMemo` etc. as appropriate.
+   */
+  useData?: (config: TConfig, tenant: TenantContext) => unknown;
 };
 
 /**
@@ -122,14 +150,22 @@ export type Manifest = {
  * Optional dashboard surfaces contributed by full-feature modules.
  * Mounted in `/dashboard/modules/<slug>` by the platform app.
  *
- * - `Manager` — CRUD UI over the module's own tables (e.g. shows list).
+ * - `Manager` — CRUD UI over the module's own tables (e.g. shows
+ *   list). Renders prop-less; data fetching happens inside the
+ *   component via the `<ModuleOrpcProvider>` mounted at the
+ *   dashboard layout.
  * - `Settings` — per-tenant settings form driven by `settingsSchema`.
+ *   Receives the current `tenant_modules.settings` JSONB as
+ *   `initialSettings` so it renders against real values on first
+ *   paint (no flash of "loading…"). The module's settings Zod
+ *   schema parses the prop locally; defaults fill in for missing
+ *   keys.
  *
  * Block-only modules omit this field entirely.
  */
 export type ModuleDashboardSlots = {
   Manager?: ComponentType;
-  Settings?: ComponentType;
+  Settings?: ComponentType<{ initialSettings?: unknown }>;
 };
 
 /**
@@ -149,8 +185,16 @@ export type ModuleExport<TSettings = unknown> = {
   blocks: Record<string, BlockDef<any>>;
   /** Module-contributed oRPC router, merged into `modules.<slug>` at the app root. */
   orpcRouter?: unknown;
-  /** Zod schema for the per-tenant settings JSONB (`tenant_modules.settings`). */
-  settingsSchema?: ZodType<TSettings>;
+  /**
+   * Zod schema for the per-tenant settings JSONB
+   * (`tenant_modules.settings`). Asymmetric input/output is fine
+   * here — settings are validated server-side at write time, so
+   * `.default()` / `.optional()` widenings (input `string | undefined`,
+   * output `string`) are a feature: missing keys land defaults.
+   * That's the opposite of `BlockDef.schema` which does require
+   * symmetry.
+   */
+  settingsSchema?: ZodType<TSettings, ZodTypeDef, unknown>;
   /** Dashboard surfaces mounted at `/dashboard/modules/<slug>`. */
   dashboard?: ModuleDashboardSlots;
 };

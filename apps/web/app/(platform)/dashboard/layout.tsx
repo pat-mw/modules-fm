@@ -5,6 +5,8 @@ import { headers as nextHeaders } from 'next/headers';
 import { requireSession } from '@modules-fm/auth/server';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 
+import { DashboardOrpcProvider } from './_components/orpc-provider';
+
 /**
  * Auth + onboarding gate for every `/dashboard/*` route. The sidebar
  * chrome lives one level down in `(shell)/layout.tsx` so that
@@ -18,6 +20,11 @@ import { createServerCaller } from '@modules-fm/orpc/client/server';
  *      never completed step 2 of signup (closed the tab, signed in
  *      again, whatever), push them to `/welcome` so every tenant-
  *      scoped page below can assume `myTenants[0]` exists.
+ *
+ * `<DashboardOrpcProvider>` then wraps everything below: any module-
+ * contributed surface (block Editors in the page builder, Manager /
+ * Settings in `/dashboard/modules/<slug>`) gets the per-app oRPC
+ * client typed against `AppRouter` via `useModuleOrpc()`.
  */
 export default async function DashboardLayout({
   children,
@@ -30,5 +37,14 @@ export default async function DashboardLayout({
   if (myTenants.length === 0) {
     redirect('/welcome');
   }
-  return <>{children}</>;
+  // Single-tenant convention: pass the user's primary tenant id to
+  // the provider so module-contributed surfaces (Manager, Settings,
+  // featured-show Editor) can call `tenantProcedure`-backed routes
+  // without each call site computing the tenant id. Swap to the
+  // active tenant id when a switcher lands.
+  return (
+    <DashboardOrpcProvider tenantId={myTenants[0]!.tenant.id}>
+      {children}
+    </DashboardOrpcProvider>
+  );
 }

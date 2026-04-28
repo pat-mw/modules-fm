@@ -194,6 +194,102 @@ async function main() {
     })
     .onConflictDoNothing();
 
+  // Shows module: enable + insert demo gigs so the artist lands in
+  // a populated dashboard. Soft-fails when the catalog row is
+  // missing — the precondition `pnpm modules:sync` is the same as
+  // for hero, but this branch keeps `db:seed` working on a partial
+  // bootstrap rather than throwing.
+  console.log('› checking shows catalog row');
+  const [showsCatalog] = await db
+    .select()
+    .from(modules)
+    .where(sql`${modules.slug} = 'shows'`);
+  if (!showsCatalog) {
+    console.warn(
+      '  ⚠ shows catalog row missing — skipping shows seed. Run `pnpm modules:sync` to enable.',
+    );
+  } else {
+    console.log('› enabling shows module for demo tenant');
+    await db
+      .insert(tenantModules)
+      .values({
+        tenantId: DEMO_TENANT_ID,
+        moduleSlug: 'shows',
+        settings: { timezone: 'UTC', showPastShows: false },
+      })
+      .onConflictDoNothing();
+
+    console.log('› seeding demo shows');
+    // Relative import — `@modules-fm/modules` isn't a dep of
+    // `@modules-fm/db` (would close a build cycle: modules already
+    // depends on db). tsx resolves the file directly so the seed
+    // script reaches the shows schema without forcing a package
+    // edge.
+    const { shows: showsTable } = await import('../../modules/src/shows/schema');
+    const now = new Date();
+    const past = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const soon = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    const later = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+
+    const demoShows = [
+      {
+        slug: 'opening-night-recap',
+        title: 'Opening Night',
+        startsAt: past,
+        venue: 'The Old Town Hall',
+        city: 'Bristol',
+        country: 'UK',
+        description:
+          'A retrospective on the opening night — sold out, full-band set.',
+        ticketUrl: null,
+        position: 1,
+      },
+      {
+        slug: 'spring-tour-london',
+        title: 'Spring Tour: London',
+        startsAt: soon,
+        venue: 'EartH Hackney',
+        city: 'London',
+        country: 'UK',
+        description: 'First show of the spring tour — full band, new material.',
+        ticketUrl: 'https://example.com/tickets/london',
+        position: 2,
+      },
+      {
+        slug: 'spring-tour-manchester',
+        title: 'Spring Tour: Manchester',
+        startsAt: later,
+        venue: 'Albert Hall',
+        city: 'Manchester',
+        country: 'UK',
+        description: 'Second leg of the tour — Albert Hall closing show.',
+        ticketUrl: 'https://example.com/tickets/manchester',
+        position: 3,
+      },
+    ];
+
+    for (const show of demoShows) {
+      await db
+        .insert(showsTable)
+        .values({ tenantId: DEMO_TENANT_ID, ...show })
+        .onConflictDoUpdate({
+          target: [showsTable.tenantId, showsTable.slug],
+          set: {
+            title: show.title,
+            startsAt: show.startsAt,
+            venue: show.venue,
+            city: show.city,
+            country: show.country,
+            description: show.description,
+            ticketUrl: show.ticketUrl,
+            position: show.position,
+            updatedAt: sql`now()`,
+          },
+        });
+    }
+    console.log(`  ✓ ${demoShows.length} demo shows`);
+  }
+
   console.log('› upserting home page');
   await db
     .insert(pages)

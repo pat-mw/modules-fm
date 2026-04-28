@@ -22,23 +22,53 @@
  * }
  * ```
  *
+ * Two entry points:
+ *
+ *   - `createServerCaller(headers)` — bound to `coreRouter` only.
+ *     Original signature. Most callers (server actions calling
+ *     `tenantModules.*`, `pages.*`, etc.) only touch core routes and
+ *     keep using this unchanged.
+ *   - `createRouterServerCaller(router, headers)` — factory for
+ *     callers that need the appRouter (i.e. anything reaching
+ *     `caller.modules.<slug>.*`).
+ *
  * Note: the resulting caller is a plain nested-function object — call
  * procedures as `caller.foo.bar(input)`, not `caller.foo.bar.query(...)`.
  */
 
-import { createRouterClient } from '@orpc/server';
+import { createRouterClient, type AnyRouter } from '@orpc/server';
 
 import { buildContext } from '../context';
 import { coreRouter, type CoreRouter } from '../router-core';
 
 /**
  * Build a direct in-process caller bound to the current request's
- * headers. Callers are per-request — don't cache one across requests,
- * or you'll leak the context.
+ * headers, scoped to the core router. Callers are per-request — don't
+ * cache one across requests, or you'll leak the context.
  */
 export async function createServerCaller(headers: Headers) {
   const context = await buildContext({ headers });
   return createRouterClient(coreRouter, { context });
+}
+
+/**
+ * Factory: build a direct in-process caller bound to an arbitrary
+ * router. `apps/web` uses this against the composed appRouter to call
+ * `caller.modules.<slug>.*` from RSCs and server actions.
+ *
+ * `TRouter extends AnyRouter` so the caller's procedures keep their
+ * declared types end-to-end. The local `as never` cast on the options
+ * bypasses oRPC's `InferRouterInitialContext<T>` constraint that can't
+ * statically see "every route in this app composes through
+ * `publicProcedure` whose context is `BaseContext`". The runtime
+ * behaviour matches the non-generic `createServerCaller` exactly.
+ */
+export async function createRouterServerCaller<TRouter extends AnyRouter>(
+  router: TRouter,
+  headers: Headers,
+) {
+  const context = await buildContext({ headers });
+  return createRouterClient(router, { context } as never);
 }
 
 export type ServerCaller = Awaited<ReturnType<typeof createServerCaller>>;

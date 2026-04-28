@@ -8,7 +8,7 @@
     "./types": "./src/types.ts",
     "./procedures": "./src/procedures.ts",
     "./versioning": "./src/versioning.ts",
-    "./editor-context": "./src/editor-context.tsx"
+    "./orpc-context": "./src/orpc-context.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

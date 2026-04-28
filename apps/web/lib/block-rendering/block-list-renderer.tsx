@@ -35,17 +35,37 @@ export type RenderableBlock = {
   config: unknown;
 };
 
+/**
+ * Synchronous block-list renderer.
+ *
+ * Server-side data fetching for blocks happens at the call site (e.g.
+ * the public tenant page pre-fetches via `SERVER_BLOCK_LOADERS` and
+ * passes the result through `dataByBlockId`); client-side data
+ * fetching happens via per-block `useData` hooks declared on the
+ * `BlockDef` (called inside `block-card.tsx` / `preview-canvas.tsx`'s
+ * own per-block wrappers, NOT here). This component itself stays
+ * sync so it works in both server and client contexts without an
+ * async boundary that breaks `'use client'` consumers.
+ */
 export function BlockListRenderer({
   blocks,
   tenant,
   filterEnabledModules = false,
   logTag = 'block-list',
+  dataByBlockId,
 }: {
   blocks: readonly RenderableBlock[];
   tenant: ResolvedTenant;
   filterEnabledModules?: boolean;
   /** Prefix for the console.warn lines on registry / parse misses. */
   logTag?: string;
+  /**
+   * Optional pre-computed per-block data map. Server callers fill
+   * this from `SERVER_BLOCK_LOADERS`; client callers leave it
+   * undefined and rely on each block's own `useData` hook (see
+   * `block-card.tsx`'s `<BlockRenderWithData>` wrapper).
+   */
+  dataByBlockId?: Record<string, unknown>;
 }) {
   return (
     <>
@@ -89,7 +109,14 @@ export function BlockListRenderer({
         }
 
         const Render = blockDef.Render;
-        return <Render key={block.id} config={parsed.data} tenant={tenant} />;
+        return (
+          <Render
+            key={block.id}
+            config={parsed.data}
+            tenant={tenant}
+            data={dataByBlockId?.[block.id]}
+          />
+        );
       })}
     </>
   );

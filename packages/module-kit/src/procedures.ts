@@ -29,6 +29,7 @@ export {
 export type {
   AuthUser,
   BaseContext,
+  CoreRouter,
   ModuleContextExtras,
   ResolvedTenant,
   TenantContextExtras,
