@@ -28,6 +28,13 @@ export type AlbumRow = {
   coverUrl: string | null;
   description: string | null;
   externalLinks: Record<string, string> | null;
+  /**
+   * Per-album accent colour (hex, e.g. "#22d3a3"). Drives waveform
+   * playhead glow, equalizer-on-active rows, AlbumCard gradients,
+   * and the Play-FAB shadow. Data, not theme — artists pick this
+   * per album when curating. Drizzle column lands in slice F.
+   */
+  accent: string;
 };
 
 /**

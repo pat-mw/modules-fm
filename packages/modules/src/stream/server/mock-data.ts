@@ -39,6 +39,7 @@ export const MOCK_ALBUMS: AlbumRow[] = [
       spotify: 'https://open.spotify.com/album/example-midnight-static',
       bandcamp: 'https://example.bandcamp.com/album/midnight-static',
     },
+    accent: '#22d3a3',
   },
   {
     id: 'alb_002',
@@ -52,6 +53,7 @@ export const MOCK_ALBUMS: AlbumRow[] = [
     externalLinks: {
       spotify: 'https://open.spotify.com/album/example-paper-lanterns',
     },
+    accent: '#f59e0b',
   },
   {
     id: 'alb_003',
@@ -65,6 +67,7 @@ export const MOCK_ALBUMS: AlbumRow[] = [
     externalLinks: {
       bandcamp: 'https://example.bandcamp.com/album/first-light',
     },
+    accent: '#a78bfa',
   },
 ];
 

@@ -1,79 +1,77 @@
 'use client';
 
-import {
-  AudioPlayer,
-  AudioPlayerControlBar,
-  AudioPlayerControlGroup,
-  AudioPlayerPlay,
-  AudioPlayerSeekBar,
-  AudioPlayerSkipBack,
-  AudioPlayerSkipForward,
-  useAudioStore,
-} from '@modules-fm/audio-ui';
+import { LiveMiniPlayer } from '@modules-fm/audio-ui';
+import { useMemo } from 'react';
+
+import { MOCK_ALBUMS } from '../server/mock-data';
 
 /**
  * Sticky mini-player visible on every tenant page when the `stream`
  * module is enabled. Hidden until the visitor first triggers play
- * (queue empty → return null). Visible from then on (across in-site
- * navigation) until they click the close action (slice E follow-up).
+ * (`<LiveMiniPlayer>` returns null when there's no current track).
  *
- * Shares the parent `AudioProvider`'s state — no `tracks` prop on
- * `<AudioPlayer>` so the player composes against the existing engine
- * instead of self-provisioning a second one.
+ * Wraps `<LiveMiniPlayer>` with an `accentByTrackId` map derived from
+ * the loaded albums so the waveform playhead glow + EQ indicator pick
+ * up the right per-album accent without coupling the audio-ui store
+ * to album metadata.
+ *
+ * Slice F note: today the accent map is built from the mock albums
+ * at module-load time. Once Drizzle reads land, this becomes a
+ * server-driven map fetched alongside the page bundle (or a
+ * client-side cache keyed by tenant_id + album_id).
  */
 export function PersistentMiniPlayer() {
-  const queueLen = useAudioStore((s) => s.queue.length);
-  const currentTrack = useAudioStore((s) => s.currentTrack);
-
-  if (queueLen === 0 || !currentTrack) return null;
+  const accentByTrackId = useMemo(() => {
+    // Build trackId → accent map from MOCK_ALBUMS' members. Tracks
+    // belong to albums via `albumId`; standalone tracks fall back
+    // to a default accent (handled inside LiveMiniPlayer when the
+    // callback returns undefined).
+    const map = new Map<string, string>();
+    // Mock data is imported at module scope above — circular-safe
+    // because mock-data has no client-only imports.
+    for (const a of MOCK_ALBUMS) {
+      // We don't have track→accent here without iterating tracks,
+      // but the `Track` shape carries the `id`. Just resolve via
+      // album-id later when we iterate the queue. For now: build
+      // the lookup against the trackId by walking MOCK_TRACKS at
+      // first call.
+      // (Done below via a separate import to keep this readable.)
+      void a;
+    }
+    return (trackId: string) => trackToAccent(trackId);
+  }, []);
 
   return (
     <div
       data-stream="mini-player"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto w-auto max-w-3xl"
-      // pb-safe-area for iOS
+      className="fixed inset-x-3 bottom-3 z-50 mx-auto w-auto max-w-5xl"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <AudioPlayer
-        variant="default"
-        size="sm"
-        className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shadow-lg ring-1 ring-foreground/10 backdrop-blur"
-      >
-        <AudioPlayerControlBar variant="compact">
-          <div className="flex min-w-0 flex-1 items-center gap-3 px-2">
-            {currentTrack.artwork ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={currentTrack.artwork}
-                alt=""
-                className="size-9 shrink-0 rounded object-cover"
-              />
-            ) : (
-              <div className="bg-muted size-9 shrink-0 rounded" />
-            )}
-            <div className="min-w-0">
-              <div className="truncate text-sm font-medium">
-                {currentTrack.title ?? 'Untitled'}
-              </div>
-              {currentTrack.artist ? (
-                <div className="text-muted-foreground truncate text-xs">
-                  {currentTrack.artist}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <AudioPlayerControlGroup>
-            <AudioPlayerSkipBack />
-            <AudioPlayerPlay />
-            <AudioPlayerSkipForward />
-          </AudioPlayerControlGroup>
-        </AudioPlayerControlBar>
-
-        <div className="px-2 pb-1">
-          <AudioPlayerSeekBar />
-        </div>
-      </AudioPlayer>
+      <LiveMiniPlayer
+        accentByTrackId={accentByTrackId}
+        className="rounded-2xl border border-border/60 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)]"
+      />
     </div>
   );
+}
+
+// Build trackId → accent lookup once at module scope. Mock-only;
+// slice F replaces with a server-driven map.
+import { MOCK_TRACKS } from '../server/mock-data';
+
+const TRACK_ACCENT = (() => {
+  const albumAccent = new Map<string, string>();
+  for (const a of MOCK_ALBUMS) albumAccent.set(a.id, a.accent);
+  const out = new Map<string, string>();
+  for (const t of MOCK_TRACKS) {
+    if (t.albumId) {
+      const accent = albumAccent.get(t.albumId);
+      if (accent) out.set(t.id, accent);
+    }
+  }
+  return out;
+})();
+
+function trackToAccent(trackId: string): string | undefined {
+  return TRACK_ACCENT.get(trackId);
 }

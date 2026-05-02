@@ -68,6 +68,7 @@ export function AlbumEditor({
           coverUrl: null,
           description: null,
           externalLinks: null,
+          accent: '#22d3a3',
         },
   );
   const [trackDraft, setTrackDraft] = useState<TrackRow[]>(() =>
@@ -88,6 +89,7 @@ export function AlbumEditor({
             coverUrl: null,
             description: null,
             externalLinks: null,
+            accent: '#22d3a3',
           },
     );
     setTrackDraft(
