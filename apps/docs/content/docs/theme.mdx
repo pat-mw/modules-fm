@@ -469,7 +469,12 @@ Remaining open extensions:
   artist's chosen `defaultMode` into the published render. A
   tenant-chrome slice can add a visitor-facing Light / Dark
   button that flips the `.dark` wrapper at runtime; the
-  serialiser already emits the `.dark` shape on demand.
+  serialiser already emits the `.dark` shape on demand. Full
+  scoping doc — schema (`theme.userToggleable`), FOUC-blocking
+  inline script, cookie strategy, the new `site-controls`
+  module that hosts the toggle block, and the dashboard-preview
+  re-wiring — lives at
+  [`scratchpads/dashboard-theme-updates/update_04.md`](https://github.com/pat-mw/modules-fm/blob/main/scratchpads/dashboard-theme-updates/update_04.md).
 - **Logo + favicon picker.** Gated on the asset-handling slice;
   `tenants.theme` has room for a `logoAssetId` / `favicon` key
   once the asset store exists.
