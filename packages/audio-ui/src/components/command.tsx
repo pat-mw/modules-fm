@@ -3,18 +3,18 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 
-import { cn } from "@modules-fm/audio-ui/lib/utils"
+import { cn } from "../lib/utils"
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-} from "@modules-fm/audio-ui/components/dialog"
+} from "./dialog"
 import {
   InputGroup,
   InputGroupAddon,
-} from "@modules-fm/audio-ui/components/input-group"
+} from "./input-group"
 import { MagnifyingGlassIcon, CheckIcon } from "@phosphor-icons/react"
 
 function Command({

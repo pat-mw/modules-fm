@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Providers } from './providers';
 import './globals.css';
+import '@modules-fm/audio-ui/styles.css';
 
 export const metadata: Metadata = {
   title: 'modules.fm',

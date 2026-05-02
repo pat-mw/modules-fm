@@ -2,7 +2,7 @@
 
 import { Fader as FaderPrimitive } from "@audio-ui/react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@modules-fm/audio-ui/lib/utils";
+import { cn } from "../../lib/utils";
 
 const faderVariants = cva("", {
   variants: {

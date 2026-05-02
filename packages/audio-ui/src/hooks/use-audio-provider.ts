@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { useAudio } from "@modules-fm/audio-ui/hooks/use-audio";
+import { useAudio } from "./use-audio";
 import {
   type AudioStore,
   calculateNextIndex,
   canUseDOM,
   useAudioStore,
-} from "@modules-fm/audio-ui/lib/audio-store";
-import type { Track } from "@modules-fm/audio-ui/lib/html-audio";
+} from "../lib/audio-store";
+import type { Track } from "../lib/html-audio";
 
 const MAX_ERROR_RETRIES = 3;
 const ERROR_RETRY_DELAY = 1000;

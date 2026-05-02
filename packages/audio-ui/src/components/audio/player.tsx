@@ -24,24 +24,24 @@ import {
 } from "@phosphor-icons/react";
 import { cva, type VariantProps } from "class-variance-authority";
 import React from "react";
-import { useAudio } from "@modules-fm/audio-ui/hooks/use-audio";
-import { useAudioStore } from "@modules-fm/audio-ui/lib/audio-store";
-import { formatDuration, type Track } from "@modules-fm/audio-ui/lib/html-audio";
-import { cn } from "@modules-fm/audio-ui/lib/utils";
-import { Fader } from "@modules-fm/audio-ui/components/audio/fader";
-import { Transport } from "@modules-fm/audio-ui/components/audio/transport";
+import { useAudio } from "../../hooks/use-audio";
+import { useAudioStore } from "../../lib/audio-store";
+import { formatDuration, type Track } from "../../lib/html-audio";
+import { cn } from "../../lib/utils";
+import { Fader } from "./fader";
+import { Transport } from "./transport";
 import {
   Avatar,
   AvatarFallback,
   AvatarImage,
-} from "@modules-fm/audio-ui/components/avatar";
-import { Badge } from "@modules-fm/audio-ui/components/badge";
-import { Button, type buttonVariants } from "@modules-fm/audio-ui/components/button";
+} from "../avatar";
+import { Badge } from "../badge";
+import { Button, type buttonVariants } from "../button";
 import {
   Command,
   CommandInput,
   CommandList,
-} from "@modules-fm/audio-ui/components/command";
+} from "../command";
 import {
   Dialog,
   DialogContent,
@@ -50,7 +50,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from "@modules-fm/audio-ui/components/dialog";
+} from "../dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,14 +61,14 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@modules-fm/audio-ui/components/dropdown-menu";
+} from "../dropdown-menu";
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-} from "@modules-fm/audio-ui/components/empty";
+} from "../empty";
 import {
   Item,
   ItemActions,
@@ -76,20 +76,20 @@ import {
   ItemDescription,
   ItemMedia,
   ItemTitle,
-} from "@modules-fm/audio-ui/components/item";
-import { ScrollArea } from "@modules-fm/audio-ui/components/scroll-area";
+} from "../item";
+import { ScrollArea } from "../scroll-area";
 import {
   SortableDragHandle,
   SortableItem,
   SortableList,
-} from "@modules-fm/audio-ui/components/ui/sortable-list";
-import { Spinner } from "@modules-fm/audio-ui/components/spinner";
-import { Toggle } from "@modules-fm/audio-ui/components/toggle";
+} from "../ui/sortable-list";
+import { Spinner } from "../spinner";
+import { Toggle } from "../toggle";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-} from "@modules-fm/audio-ui/components/tooltip";
+} from "../tooltip";
 import { useAudioProvider } from "../../hooks/use-audio-provider";
 
 const PLAYBACK_SPEEDS = [

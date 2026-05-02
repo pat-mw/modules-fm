@@ -1,7 +1,7 @@
 "use client";
 
-import { $htmlAudio } from "@modules-fm/audio-ui/lib/html-audio";
-import { $webAudio } from "@modules-fm/audio-ui/lib/web-audio";
+import { $htmlAudio } from "../lib/html-audio";
+import { $webAudio } from "../lib/web-audio";
 
 /**
  * Unified React hook to access both HTML Audio and Web Audio API instances

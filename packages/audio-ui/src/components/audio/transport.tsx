@@ -3,7 +3,7 @@
 import { Transport as TransportPrimitive } from "@audio-ui/react";
 import { cva, type VariantProps } from "class-variance-authority";
 import type React from "react";
-import { cn } from "@modules-fm/audio-ui/lib/utils";
+import { cn } from "../../lib/utils";
 
 const transportSliderVariants = cva("", {
   variants: {

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, subscribeWithSelector } from "zustand/middleware";
-import { $htmlAudio, type Track } from "@modules-fm/audio-ui/lib/html-audio";
+import { $htmlAudio, type Track } from "./html-audio";
 
 type RepeatMode = "none" | "one" | "all";
 type InsertMode = "first" | "last" | "after";

@@ -26,8 +26,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { DotsSixVerticalIcon } from "@phosphor-icons/react";
 import React from "react";
 import { createPortal } from "react-dom";
-import { cn } from "@modules-fm/audio-ui/lib/utils";
-import { Button } from "@modules-fm/audio-ui/components/button";
+import { cn } from "../../lib/utils";
+import { Button } from "../button";
 
 const DRAG_OPACITY = 0.4;
 
