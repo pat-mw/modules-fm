@@ -1,0 +1,119 @@
+"use client";
+
+import { Button } from "@modules-fm/ui/components/button";
+import { Separator } from "@modules-fm/ui/components/separator";
+import {
+  ChevronRight,
+  Download,
+  MoreHorizontal,
+  Pause,
+  Play,
+  Plus,
+  Shuffle,
+} from "lucide-react";
+import { cn } from "../../lib/utils";
+import { Artwork } from "./artwork";
+
+type AlbumHeaderProps = {
+  album: string;
+  artist: string;
+  cover?: string | null;
+  /** Per-album accent (hex). */
+  accent?: string;
+  /** Eyebrow above the title (e.g. "ALBUM COVER"). */
+  label?: string;
+  /** Track count + total duration shown in the eyebrow. */
+  trackCount?: number;
+  totalDuration?: string;
+  /** True when the engine is playing this album. */
+  playing?: boolean;
+  /** Toggle play handler. */
+  onTogglePlay?: () => void;
+  /** Optional shuffle handler. Hides Shuffle button when undefined. */
+  onShuffle?: () => void;
+  description?: string | null;
+  /** Visual size — controls cover edge + title font size. */
+  size?: "sm" | "md" | "lg";
+  className?: string;
+};
+
+const SIZES: Record<NonNullable<AlbumHeaderProps["size"]>, { c: number; t: string }> = {
+  sm: { c: 110, t: "26px" },
+  md: { c: 150, t: "38px" },
+  lg: { c: 220, t: "56px" },
+};
+
+/**
+ * Hero block for the album-detail route. Cover + meta + Play/Shuffle/+/Download/More.
+ */
+export function AlbumHeader({
+  album,
+  artist,
+  cover,
+  accent = "#22d3a3",
+  label,
+  trackCount,
+  totalDuration,
+  playing = false,
+  onTogglePlay,
+  onShuffle,
+  description,
+  size = "md",
+  className,
+}: AlbumHeaderProps) {
+  const { c, t } = SIZES[size];
+  return (
+    <div className={cn("flex items-start gap-6", className)}>
+      <Artwork src={cover} label={label} accent={accent} size={c} radius={14} />
+      <div className="flex-1 pt-2 min-w-0">
+        {(trackCount != null || totalDuration) && (
+          <div className="text-[10.5px] tracking-[0.12em] uppercase text-muted-foreground/85 mb-2 flex items-center gap-2">
+            {trackCount != null ? <span>{trackCount} tracks</span> : null}
+            {trackCount != null && totalDuration ? (
+              <span className="text-foreground/25">·</span>
+            ) : null}
+            {totalDuration ? <span>{totalDuration}</span> : null}
+          </div>
+        )}
+        <h1
+          className="font-semibold leading-[1.05] tracking-[-0.02em] mb-1 truncate text-foreground"
+          style={{ fontSize: t }}
+        >
+          {album}
+        </h1>
+        <div className="flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground/80 cursor-pointer w-fit">
+          {artist} <ChevronRight className="size-3" />
+        </div>
+        {description?.trim() ? (
+          <p
+            className="text-[13.5px] leading-[1.55] text-foreground/60 mt-3 max-w-[560px] whitespace-pre-wrap"
+            style={{ textWrap: "pretty" }}
+          >
+            {description}
+          </p>
+        ) : null}
+        <div className="flex items-center gap-2 mt-5">
+          <Button onClick={onTogglePlay} className="h-9 px-5">
+            {playing ? <Pause className="size-3.5" /> : <Play className="size-3" />}
+            {playing ? "Pause" : "Play"}
+          </Button>
+          {onShuffle ? (
+            <Button variant="secondary" onClick={onShuffle} className="h-9 px-4">
+              <Shuffle className="size-3" /> Shuffle
+            </Button>
+          ) : null}
+          <Separator orientation="vertical" className="h-6 mx-1" />
+          <Button variant="secondary" size="icon" aria-label="Add to library">
+            <Plus className="size-3.5" />
+          </Button>
+          <Button variant="secondary" size="icon" aria-label="Download">
+            <Download className="size-3.5" />
+          </Button>
+          <Button variant="secondary" size="icon" aria-label="More">
+            <MoreHorizontal className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,19 +1,24 @@
 /**
- * `@modules-fm/audio-ui` — barrel for the vendored audio-ui.xyz components.
+ * `@modules-fm/audio-ui` — barrel for audio-specific React primitives.
  *
- * Sources are pulled in by `npx shadcn@latest add @audio/<name>` against
- * the `@audio` registry declared in this workspace's `components.json`.
- * That installs the audio-ui player + its base-luma-flavoured shadcn
- * primitives (button, dialog, tooltip, etc.) into this workspace —
- * keeping them isolated from the radix-flavoured primitives in
- * `@modules-fm/ui`. The two coexist because the audio-ui player source
- * uses base-ui idioms (`render={...}`, `closeOnClick`) that don't
- * round-trip through radix's API.
+ * Two families coexist here:
  *
- * To re-pull upstream changes:
+ * 1. The vendored audio-ui.xyz `<AudioPlayer>` and friends, pulled in via
+ *    `npx shadcn@latest add @audio/<name>`. Their internal shadcn-flavoured
+ *    primitives (button, dialog, …) live alongside but are NOT re-exported
+ *    from this barrel — they're internal to the player. Use
+ *    `@modules-fm/ui/components/...` for generic primitives instead.
+ *
+ * 2. Audio-specific surface primitives added in slice E.5: Waveform,
+ *    Equalizer, Artwork, MiniPlayer, TrackRow, AlbumHeader, AlbumCard,
+ *    VideoFrame, SingleHeader. These are controlled components that
+ *    compose with `useAudioStore` at the call site.
+ *
+ * To re-pull upstream player updates:
  *   pnpm --filter @modules-fm/audio-ui exec npx shadcn@latest add @audio/player --overwrite
  */
 
+// ── Vendored audio-ui.xyz player ───────────────────────────────────
 export {
   audioPlayerVariants,
   AudioProvider,
@@ -38,13 +43,28 @@ export {
   AudioPlaybackSpeed,
 } from "./components/audio/player";
 
+// ── Sortable list (for reorder UIs in the dashboard manager) ───────
 export {
   SortableList,
   SortableItem,
   SortableDragHandle,
 } from "./components/ui/sortable-list";
 
+// ── Audio-specific primitives (slice E.5) ──────────────────────────
+export { Equalizer } from "./components/audio/equalizer";
+export { Artwork, ArtworkPlaceholder } from "./components/audio/artwork";
+export { Waveform } from "./components/audio/waveform";
+export { TrackRow } from "./components/audio/track-row";
+export { AlbumHeader } from "./components/audio/album-header";
+export { AlbumCard } from "./components/audio/album-card";
+export { MiniPlayer, LiveMiniPlayer } from "./components/audio/mini-player";
+export { VideoFrame } from "./components/audio/video-frame";
+export { SingleHeader } from "./components/audio/single-header";
+export type { SingleHeaderMode } from "./components/audio/single-header";
+
+// ── Store + utilities ──────────────────────────────────────────────
 export { useAudioStore } from "./lib/audio-store";
 export type { AudioStore, RepeatMode, InsertMode } from "./lib/audio-store";
 export { formatDuration } from "./lib/html-audio";
 export type { Track } from "./lib/html-audio";
+export { hexToRgb } from "./lib/hex";
