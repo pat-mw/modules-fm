@@ -1,6 +1,17 @@
 'use client';
 
-import { AlbumHeader, TrackRow, useAudioStore } from '@modules-fm/audio-ui';
+import {
+  AlbumCard,
+  AlbumHeader,
+  LiveMiniPlayer,
+  StreamChromeBar,
+  StreamWindow,
+  TrackRow,
+  useAudioStore,
+} from '@modules-fm/audio-ui';
+import { ChevronLeft, Share2 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 import { trackRowsToTracks } from '../client/track-mapper';
 import type { AlbumRow, TrackRow as ApiTrackRow } from '../server/types';
@@ -21,15 +32,31 @@ function totalDurationLabel(tracks: ApiTrackRow[]): string {
   return `${m} min`;
 }
 
+function albumToCardData(album: AlbumRow, trackCount?: number, artist?: string) {
+  return {
+    id: album.id,
+    name: album.title,
+    artist: artist ?? '',
+    cover: album.coverUrl,
+    accent: album.accent,
+    trackCount,
+    lastUpdated: album.releaseDate.slice(0, 7),
+    label: album.title.toUpperCase(),
+  };
+}
+
 export function AlbumDetailClient({
   album,
   tracks,
   artist,
+  otherAlbums,
 }: {
   album: AlbumRow;
   tracks: ApiTrackRow[];
   artist: string;
+  otherAlbums: { album: AlbumRow; trackCount: number }[];
 }) {
+  const router = useRouter();
   const setQueueAndPlay = useAudioStore((s) => s.setQueueAndPlay);
   const currentTrack = useAudioStore((s) => s.currentTrack);
   const isPlaying = useAudioStore((s) => s.isPlaying);
@@ -49,69 +76,150 @@ export function AlbumDetailClient({
     }
   };
 
+  // Build accent map for the integrated mini-player
+  const accentByTrackId = (id: string) => {
+    if (tracks.some((t) => t.id === id)) return album.accent;
+    return otherAlbums.find((o) => o.album.id === id)?.album.accent;
+  };
+
   return (
-    <article
-      data-module="stream"
-      data-page="album-detail"
-      className="mx-auto flex max-w-5xl flex-col gap-10 px-6 py-12"
-    >
-      <AlbumHeader
-        album={album.title}
-        artist={artist}
-        cover={album.coverUrl}
+    <div data-module="stream" data-page="album-detail">
+      <StreamWindow
         accent={album.accent}
-        label={album.title.toUpperCase()}
-        trackCount={tracks.length}
-        totalDuration={totalDurationLabel(tracks)}
-        playing={albumPlaying}
-        onTogglePlay={handleTogglePlay}
-        onShuffle={tracks.length > 1 ? handleTogglePlay : undefined}
-        description={album.description}
-        size="lg"
-      />
-
-      {album.externalLinks && Object.keys(album.externalLinks).length > 0 ? (
-        <ul className="flex flex-wrap gap-2">
-          {Object.entries(album.externalLinks).map(([k, href]) => (
-            <li key={k}>
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="border-border bg-card hover:bg-accent/10 inline-flex items-center rounded-md border px-3 py-1 text-xs capitalize text-foreground/80"
+        chrome={
+          <StreamChromeBar
+            left={
+              <Link
+                href="/music"
+                className="h-8 w-8 rounded-md hover:bg-accent/10 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                aria-label="Back to music"
               >
-                {k}
-              </a>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+                <ChevronLeft className="size-4" />
+              </Link>
+            }
+            center={
+              <div className="text-[11px] tracking-[0.16em] uppercase text-foreground/70 font-mono">
+                {artist} · Music
+              </div>
+            }
+            right={
+              <button
+                type="button"
+                className="h-8 w-8 rounded-md hover:bg-accent/10 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                aria-label="Share"
+              >
+                <Share2 className="size-4" />
+              </button>
+            }
+          />
+        }
+        footer={
+          <LiveMiniPlayer accentByTrackId={accentByTrackId} />
+        }
+      >
+        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-10 md:pb-12 flex flex-col gap-10">
+          <AlbumHeader
+            album={album.title}
+            artist={artist}
+            cover={album.coverUrl}
+            accent={album.accent}
+            label={album.title.toUpperCase()}
+            trackCount={tracks.length}
+            totalDuration={totalDurationLabel(tracks)}
+            playing={albumPlaying}
+            onTogglePlay={handleTogglePlay}
+            onShuffle={tracks.length > 1 ? handleTogglePlay : undefined}
+            description={album.description}
+            size="md"
+          />
 
-      <section className="-mx-3 flex flex-col">
-        {tracks.length === 0 ? (
-          <p className="text-muted-foreground text-sm px-3">No tracks yet.</p>
-        ) : (
-          tracks.map((t, i) => (
-            <TrackRow
-              key={t.id}
-              idx={i + 1}
-              title={t.title}
-              duration={formatDurationSec(t.durationSec)}
-              accent={album.accent}
-              active={currentTrack?.id === t.id}
-              playing={isPlaying && currentTrack?.id === t.id}
-              onClick={() => {
-                if (currentTrack?.id === t.id) {
-                  togglePlay();
-                } else {
-                  setQueueAndPlay(audioTracks, i);
-                }
-              }}
-            />
-          ))
-        )}
-      </section>
+          {album.externalLinks && Object.keys(album.externalLinks).length > 0 ? (
+            <ul className="flex flex-wrap gap-2 -mt-4">
+              {Object.entries(album.externalLinks).map(([k, href]) => (
+                <li key={k}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="border-border/60 bg-card/40 hover:bg-accent/10 inline-flex items-center rounded-md border px-3 py-1 text-xs capitalize text-foreground/80"
+                  >
+                    {k}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
 
+          <section className="-mx-3 flex flex-col">
+            {tracks.length === 0 ? (
+              <p className="text-muted-foreground text-sm px-3">
+                No tracks yet.
+              </p>
+            ) : (
+              tracks.map((t, i) => (
+                <TrackRow
+                  key={t.id}
+                  idx={i + 1}
+                  title={t.title}
+                  duration={formatDurationSec(t.durationSec)}
+                  accent={album.accent}
+                  active={currentTrack?.id === t.id}
+                  playing={isPlaying && currentTrack?.id === t.id}
+                  onClick={() => {
+                    if (currentTrack?.id === t.id) {
+                      togglePlay();
+                    } else {
+                      setQueueAndPlay(audioTracks, i);
+                    }
+                  }}
+                />
+              ))
+            )}
+          </section>
+
+          {otherAlbums.length > 0 ? (
+            <section className="border-t border-border/40 pt-8 mt-2 flex flex-col gap-5">
+              <div className="flex items-end justify-between">
+                <div>
+                  <div
+                    className="flex items-center gap-1.5 mb-1.5 text-[10.5px] tracking-[0.16em] uppercase font-medium"
+                    style={{ color: album.accent }}
+                  >
+                    <span
+                      className="w-3 h-px"
+                      style={{ background: album.accent }}
+                    />{' '}
+                    More from your library
+                  </div>
+                  <h2 className="text-[22px] font-semibold tracking-[-0.01em] text-foreground">
+                    More by {artist}
+                  </h2>
+                </div>
+                <Link
+                  href="/music"
+                  className="text-[12px] text-muted-foreground hover:text-foreground/80 flex items-center gap-1"
+                >
+                  See all
+                </Link>
+              </div>
+              <ul className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+                {otherAlbums.map((o) => (
+                  <li key={o.album.id} data-album-slug={o.album.slug}>
+                    <AlbumCard
+                      variant="tile"
+                      album={albumToCardData(o.album, o.trackCount, artist)}
+                      onOpen={() => router.push(`/music/albums/${o.album.slug}`)}
+                      onPlay={() => router.push(`/music/albums/${o.album.slug}`)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      </StreamWindow>
+
+      {/* Hidden control kept for the curl-based smoke check */}
       <button
         type="button"
         onClick={handleTogglePlay}
@@ -122,6 +230,6 @@ export function AlbumDetailClient({
       >
         Play album
       </button>
-    </article>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { LiveMiniPlayer } from '@modules-fm/audio-ui';
+import { usePathname } from 'next/navigation';
 import { useMemo } from 'react';
 
 import { MOCK_ALBUMS } from '../server/mock-data';
@@ -21,6 +22,14 @@ import { MOCK_ALBUMS } from '../server/mock-data';
  * client-side cache keyed by tenant_id + album_id).
  */
 export function PersistentMiniPlayer() {
+  // The music routes embed their own mini-player inside the
+  // <StreamWindow> footer; suppress the global one there so they
+  // don't double up. Off-music tenant pages still get the floating
+  // sticky version so playback control follows the visitor across
+  // the site.
+  const pathname = usePathname();
+  const isMusicRoute = pathname?.startsWith('/music') ?? false;
+
   const accentByTrackId = useMemo(() => {
     // Build trackId → accent map from MOCK_ALBUMS' members. Tracks
     // belong to albums via `albumId`; standalone tracks fall back
@@ -40,6 +49,8 @@ export function PersistentMiniPlayer() {
     }
     return (trackId: string) => trackToAccent(trackId);
   }, []);
+
+  if (isMusicRoute) return null;
 
   return (
     <div

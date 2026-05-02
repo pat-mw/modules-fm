@@ -91,15 +91,16 @@ export function SingleHeader({
           />
         </div>
       ) : (
-        <div className="flex items-end gap-7">
+        <div className="flex flex-col items-start gap-5 md:flex-row md:items-end md:gap-7">
           <Artwork
             src={single.cover}
             label={single.label}
             accent={accent}
             size={220}
             radius={16}
+            className="w-[200px] md:w-auto"
           />
-          <div className="flex-1 pb-2 min-w-0">
+          <div className="flex-1 pb-0 md:pb-2 min-w-0 w-full">
             <div className="text-[10.5px] tracking-[0.16em] uppercase text-muted-foreground/85 mb-2 flex items-center gap-2 flex-wrap">
               <span>Single</span>
               {single.releaseDate ? (
@@ -126,7 +127,7 @@ export function SingleHeader({
             </div>
             <h1
               className="font-semibold leading-[1.02] tracking-[-0.025em] mb-2 text-foreground"
-              style={{ fontSize: "60px" }}
+              style={{ fontSize: "clamp(36px, 9vw, 60px)" }}
             >
               {single.name}
             </h1>

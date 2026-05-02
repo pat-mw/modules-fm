@@ -12,7 +12,13 @@ import type { TrackListConfig } from './schema';
 
 type StreamClient = RouterClient<{
   modules: {
-    stream: { public: { tracksByIds: typeof streamRouter.public.tracksByIds } };
+    stream: {
+      public: {
+        tracksByIds: typeof streamRouter.public.tracksByIds;
+        latest: typeof streamRouter.public.latest;
+        album: typeof streamRouter.public.album;
+      };
+    };
   };
 }>;
 
@@ -29,8 +35,18 @@ export function useTrackListData(
       { tenant: tenant.id, ids: config.trackIds },
     ],
     queryFn: async (): Promise<TrackListRenderData> => {
-      if (!orpcClient || config.trackIds.length === 0)
-        return { tracks: [], artist: tenant.name };
+      if (!orpcClient) return { tracks: [], artist: tenant.name };
+      // Empty trackIds → fall back to the latest album's tracks so the
+      // block is useful immediately when dropped onto a page. Matches
+      // the server loader.
+      if (config.trackIds.length === 0) {
+        const latest = await orpcClient.modules.stream.public.latest();
+        if (!latest) return { tracks: [], artist: tenant.name };
+        const detail = await orpcClient.modules.stream.public.album({
+          slug: latest.slug,
+        });
+        return { tracks: detail?.tracks ?? [], artist: tenant.name };
+      }
       const tracks = await orpcClient.modules.stream.public.tracksByIds({
         ids: config.trackIds,
       });

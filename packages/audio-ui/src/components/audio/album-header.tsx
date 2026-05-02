@@ -62,10 +62,24 @@ export function AlbumHeader({
   className,
 }: AlbumHeaderProps) {
   const { c, t } = SIZES[size];
+  // Mobile cover is smaller (180×180 max) and stacks above text;
+  // desktop uses the size-driven cover size and lays out side-by-side.
   return (
-    <div className={cn("flex items-start gap-6", className)}>
-      <Artwork src={cover} label={label} accent={accent} size={c} radius={14} />
-      <div className="flex-1 pt-2 min-w-0">
+    <div
+      className={cn(
+        "flex flex-col items-start gap-5 md:flex-row md:items-start md:gap-6",
+        className,
+      )}
+    >
+      <Artwork
+        src={cover}
+        label={label}
+        accent={accent}
+        size={c}
+        radius={14}
+        className="w-[180px] md:w-auto"
+      />
+      <div className="flex-1 pt-1 md:pt-2 min-w-0 w-full">
         {(trackCount != null || totalDuration) && (
           <div className="text-[10.5px] tracking-[0.12em] uppercase text-muted-foreground/85 mb-2 flex items-center gap-2">
             {trackCount != null ? <span>{trackCount} tracks</span> : null}
@@ -76,8 +90,8 @@ export function AlbumHeader({
           </div>
         )}
         <h1
-          className="font-semibold leading-[1.05] tracking-[-0.02em] mb-1 truncate text-foreground"
-          style={{ fontSize: t }}
+          className="font-semibold leading-[1.05] tracking-[-0.02em] mb-1 text-foreground"
+          style={{ fontSize: `clamp(28px, 8vw, ${t})` }}
         >
           {album}
         </h1>

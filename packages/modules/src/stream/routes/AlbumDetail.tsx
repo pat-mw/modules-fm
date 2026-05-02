@@ -3,12 +3,17 @@ import { notFound } from 'next/navigation';
 import { resolveTenant } from '@modules-fm/tenant';
 
 import { AlbumDetailClient } from './AlbumDetailClient';
-import { MOCK_ALBUM_BY_SLUG, tracksForAlbum } from '../server/mock-data';
+import {
+  MOCK_ALBUMS_BY_RELEASE,
+  MOCK_ALBUM_BY_SLUG,
+  tracksForAlbum,
+} from '../server/mock-data';
 
 /**
  * `/music/albums/[albumSlug]` — album detail. SSR shell that resolves
- * tenant + album, then hands off to `AlbumDetailClient` to render the
- * audio-ui `AlbumHeader` + `TrackRow` list.
+ * tenant + album, then hands off to `AlbumDetailClient` which renders
+ * the audio-ui StreamWindow + AlbumHeader + TrackRow list +
+ * "More by {artist}" rail.
  */
 export async function AlbumDetail({
   params,
@@ -23,7 +28,19 @@ export async function AlbumDetail({
   if (!album) notFound();
   const tracks = tracksForAlbum(album.id);
 
+  // "More by {artist}" rail — every other album in the catalog.
+  // Slice F can replace with a tenant-scoped query that excludes
+  // unpublished albums.
+  const otherAlbums = MOCK_ALBUMS_BY_RELEASE.filter(
+    (a) => a.id !== album.id,
+  ).map((a) => ({ album: a, trackCount: tracksForAlbum(a.id).length }));
+
   return (
-    <AlbumDetailClient album={album} tracks={tracks} artist={tenant.name} />
+    <AlbumDetailClient
+      album={album}
+      tracks={tracks}
+      artist={tenant.name}
+      otherAlbums={otherAlbums}
+    />
   );
 }

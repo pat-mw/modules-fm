@@ -16,6 +16,7 @@ type StreamClient = RouterClient<{
       public: {
         albums: typeof streamRouter.public.albums;
         album: typeof streamRouter.public.album;
+        latest: typeof streamRouter.public.latest;
       };
     };
   };
@@ -34,12 +35,20 @@ export function useFeaturedAlbumData(
       { tenant: tenant.id, albumId: config.albumId },
     ],
     queryFn: async (): Promise<FeaturedAlbumRenderData> => {
-      if (!orpcClient || !config.albumId)
-        return { album: null, tracks: [], artist: tenant.name };
-      // Mock procedures don't expose getById — resolve via slug match.
-      // Slice F's Drizzle layer can replace with a direct id lookup.
-      const all = await orpcClient.modules.stream.public.albums();
-      const album = all.find((a) => a.id === config.albumId) ?? null;
+      if (!orpcClient) return { album: null, tracks: [], artist: tenant.name };
+      // No `albumId` set → fall back to the latest release. Keeps
+      // the block useful as soon as it's dropped onto a page; matches
+      // the server loader's behaviour.
+      let album: Awaited<
+        ReturnType<typeof orpcClient.modules.stream.public.latest>
+      > = null;
+      if (config.albumId) {
+        const all = await orpcClient.modules.stream.public.albums();
+        album = all.find((a) => a.id === config.albumId) ?? null;
+      }
+      if (!album) {
+        album = await orpcClient.modules.stream.public.latest();
+      }
       if (!album) return { album: null, tracks: [], artist: tenant.name };
       const detail = await orpcClient.modules.stream.public.album({
         slug: album.slug,
@@ -50,7 +59,7 @@ export function useFeaturedAlbumData(
         artist: tenant.name,
       };
     },
-    enabled: orpcClient !== null && config.albumId !== '',
+    enabled: orpcClient !== null,
     staleTime: 30_000,
   });
 

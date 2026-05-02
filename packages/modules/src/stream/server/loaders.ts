@@ -49,7 +49,14 @@ export const streamBlockLoaders = {
     tenant: TenantContext,
   ): Promise<FeaturedAlbumRenderData> => {
     const c = config as FeaturedAlbumConfig;
-    const album = MOCK_ALBUM_BY_ID.get(c.albumId) ?? null;
+    // When the artist hasn't picked an album yet, fall back to the
+    // latest release. Keeps the block useful as soon as it's dropped
+    // onto a page; once they configure an explicit `albumId` it
+    // takes over.
+    const album =
+      (c.albumId ? MOCK_ALBUM_BY_ID.get(c.albumId) : null) ??
+      MOCK_ALBUMS_BY_RELEASE[0] ??
+      null;
     if (!album) return { album: null, tracks: [], artist: tenant.name };
     return {
       album,
@@ -91,6 +98,15 @@ export const streamBlockLoaders = {
     tenant: TenantContext,
   ): Promise<TrackListRenderData> => {
     const c = config as TrackListConfig;
+    // Empty trackIds → fall back to the latest album's tracks. That's
+    // the most useful default for a music site (vs an empty list).
+    // Once the artist picks tracks explicitly the block honours their
+    // selection.
+    if (c.trackIds.length === 0) {
+      const latest = MOCK_ALBUMS_BY_RELEASE[0];
+      const tracks = latest ? tracksForAlbum(latest.id) : [];
+      return { tracks, artist: tenant.name };
+    }
     const tracks = c.trackIds
       .map((id) => MOCK_TRACK_BY_ID.get(id))
       .filter((t): t is NonNullable<typeof t> => t !== undefined);
@@ -103,9 +119,19 @@ export const streamBlockLoaders = {
   ): Promise<MiniPlayerBlockRenderData> => {
     const c = config as MiniPlayerBlockConfig;
     if (c.source.kind === 'album') {
-      const album = MOCK_ALBUM_BY_ID.get(c.source.albumId) ?? null;
+      // Empty albumId → fall back to the latest release.
+      const album =
+        (c.source.albumId ? MOCK_ALBUM_BY_ID.get(c.source.albumId) : null) ??
+        MOCK_ALBUMS_BY_RELEASE[0] ??
+        null;
       const tracks = album ? tracksForAlbum(album.id) : [];
       return { album, tracks, artist: tenant.name };
+    }
+    // tracks-source: empty list → fall back to latest album's tracks too.
+    if (c.source.trackIds.length === 0) {
+      const latest = MOCK_ALBUMS_BY_RELEASE[0];
+      const tracks = latest ? tracksForAlbum(latest.id) : [];
+      return { album: latest ?? null, tracks, artist: tenant.name };
     }
     const tracks = c.source.trackIds
       .map((id) => MOCK_TRACK_BY_ID.get(id))

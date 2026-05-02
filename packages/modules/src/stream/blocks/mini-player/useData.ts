@@ -16,6 +16,7 @@ type StreamClient = RouterClient<{
       public: {
         albums: typeof streamRouter.public.albums;
         album: typeof streamRouter.public.album;
+        latest: typeof streamRouter.public.latest;
         tracksByIds: typeof streamRouter.public.tracksByIds;
       };
     };
@@ -35,14 +36,37 @@ export function useMiniPlayerBlockData(
       const source = config.source;
       if (source.kind === 'album') {
         const albumId = source.albumId;
-        const all = await orpcClient.modules.stream.public.albums();
-        const album = all.find((a) => a.id === albumId) ?? null;
+        let album: Awaited<
+          ReturnType<typeof orpcClient.modules.stream.public.latest>
+        > = null;
+        if (albumId) {
+          const all = await orpcClient.modules.stream.public.albums();
+          album = all.find((a) => a.id === albumId) ?? null;
+        }
+        // Empty albumId or unknown id → fall back to the latest release
+        // so the block has something to play immediately on drop.
+        if (!album) {
+          album = await orpcClient.modules.stream.public.latest();
+        }
         if (!album) return { album: null, tracks: [], artist: tenant.name };
         const detail = await orpcClient.modules.stream.public.album({
           slug: album.slug,
         });
         return {
           album,
+          tracks: detail?.tracks ?? [],
+          artist: tenant.name,
+        };
+      }
+      // tracks-source: empty → use latest album's tracks.
+      if (source.trackIds.length === 0) {
+        const latest = await orpcClient.modules.stream.public.latest();
+        if (!latest) return { album: null, tracks: [], artist: tenant.name };
+        const detail = await orpcClient.modules.stream.public.album({
+          slug: latest.slug,
+        });
+        return {
+          album: latest,
           tracks: detail?.tracks ?? [],
           artist: tenant.name,
         };

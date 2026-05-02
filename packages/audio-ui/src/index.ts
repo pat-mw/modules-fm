@@ -61,6 +61,8 @@ export { MiniPlayer, LiveMiniPlayer } from "./components/audio/mini-player";
 export { VideoFrame } from "./components/audio/video-frame";
 export { SingleHeader } from "./components/audio/single-header";
 export type { SingleHeaderMode } from "./components/audio/single-header";
+export { StreamWindow } from "./components/audio/stream-window";
+export { StreamChromeBar } from "./components/audio/stream-chrome-bar";
 
 // ── Store + utilities ──────────────────────────────────────────────
 export { useAudioStore } from "./lib/audio-store";
