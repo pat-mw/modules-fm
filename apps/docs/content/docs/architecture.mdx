@@ -18,6 +18,174 @@ The system is organised around one central abstraction: the **Module**.
 
 ---
 
+## Package Dependency Map
+
+The monorepo is 3 apps and 10 packages. Everything flows down through layered dependencies — `env` is the leaf, `apps/web` is the root consumer.
+
+```mermaid
+graph TD
+  subgraph Apps
+    WEB["<b>apps/web</b><br/>Next.js platform"]
+    SMOKE["apps/ui-smoke"]
+    DOCS["apps/docs"]
+  end
+
+  subgraph "Layer 4 — Composition"
+    ROUTER["router"]
+    MODULES["<b>modules</b><br/>catalog"]
+  end
+
+  subgraph "Layer 3 — Services"
+    ORPC["<b>orpc</b><br/>RPC backbone"]
+    MODKIT["module-kit"]
+    AUTH["auth"]
+    DOMAINS["domains"]
+  end
+
+  subgraph "Layer 2 — Core"
+    TENANT["tenant"]
+    UI["ui"]
+  end
+
+  subgraph "Layer 1 — Foundation"
+    DB["<b>db</b>"]
+    ENV["<b>env</b>"]
+  end
+
+  WEB ==> ROUTER & MODULES
+  WEB --> ORPC & AUTH & DOMAINS
+  SMOKE -.-> UI & ORPC
+
+  ROUTER --> MODULES & ORPC
+  MODULES --> MODKIT & ORPC & TENANT & UI
+
+  ORPC --> AUTH & DOMAINS & TENANT
+  MODKIT --> ORPC
+  DOMAINS --> TENANT
+
+  TENANT --> DB
+  UI --> DB
+  AUTH --> UI
+  DB --> ENV
+
+  style WEB fill:#3b82f6,color:#fff,stroke:#1d4ed8
+  style ORPC fill:#f59e0b,color:#000,stroke:#d97706
+  style MODULES fill:#8b5cf6,color:#fff,stroke:#7c3aed
+  style ENV fill:#10b981,color:#fff,stroke:#059669
+  style DB fill:#10b981,color:#fff,stroke:#059669
+  style SMOKE fill:#64748b,color:#fff,stroke:#475569
+  style DOCS fill:#64748b,color:#fff,stroke:#475569
+```
+
+> Edges show **primary** dependencies. Every package also depends transitively on `db` and `env` (omitted to reduce noise). `apps/docs` has no internal deps.
+
+### Architectural highlights
+
+**Three invariants govern the dependency graph:**
+
+1. **`env` and `db` are leaves.** They depend on nothing internal (except each other: `db` imports `env`). Every other package can safely pull them in.
+2. **`modules` sits above everything.** It composes `db`, `orpc`, `module-kit`, `ui`, `tenant`. Nothing consumes `modules` except `apps/web` and `router`.
+3. **`module-kit` never imports `modules`.** The kit defines the contract; modules implement it. Reversing this would invert the abstraction.
+
+**`orpc` is the central nervous system** — the #1 god node in the knowledge graph (`callerForTenant()` with 22 edges). Every dashboard mutation (create page, add domain, commit theme, enable module) flows through `callerForTenant() -> buildTenantHeaders() -> createServerCaller() -> buildContext()`.
+
+### Request flow
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant MW as Middleware
+  participant RSC as Server Component
+  participant ORPC as oRPC
+  participant DB as Supabase/Postgres
+
+  B->>MW: GET artist1.modules.fm/shows
+  MW->>MW: parseHost() -> tenant host
+  MW->>RSC: rewrite to /s/artist1.modules.fm/shows
+
+  RSC->>ORPC: createServerCaller()
+  ORPC->>ORPC: buildContext()<br/>(session + tenant + DB)
+  ORPC->>DB: loadTenantByHost()
+  DB-->>ORPC: tenant + enabledModules
+  ORPC-->>RSC: typed caller
+
+  RSC->>ORPC: caller.modules.shows.public.listUpcoming()
+  ORPC->>DB: query m_shows_shows
+  DB-->>ORPC: show rows
+  ORPC-->>RSC: data
+  RSC-->>B: rendered HTML
+```
+
+### Dashboard mutation flow
+
+```mermaid
+sequenceDiagram
+  participant D as Dashboard
+  participant SA as Server Action
+  participant ORPC as oRPC
+  participant DB as Supabase
+
+  D->>SA: commitTheme(themeData)
+  SA->>ORPC: callerForTenant()
+  ORPC->>ORPC: buildTenantHeaders()<br/>+ createServerCaller()
+  ORPC->>DB: UPDATE tenants SET theme = ...
+  DB-->>ORPC: ok
+  ORPC->>ORPC: bustTenantCaches()<br/>revalidateTag('tenant:{id}')
+  ORPC-->>SA: success
+  SA-->>D: revalidated UI
+```
+
+### Module system lifecycle
+
+```mermaid
+graph LR
+  subgraph "Build Time"
+    MAN["manifest.ts<br/><i>slug, capabilities</i>"]
+    CODEGEN["modules:codegen<br/><i>route files</i>"]
+    SYNC["modules:sync<br/><i>DB upsert + codegen</i>"]
+    MAN --> CODEGEN --> SYNC
+  end
+
+  subgraph "Runtime"
+    REG["MODULE_REGISTRY"]
+    ENABLE["tenant_modules row"]
+    GUARD["layout.tsx guard"]
+    RENDER["Block / Route render"]
+    REG --> ENABLE --> GUARD --> RENDER
+  end
+
+  SYNC -.->|"upserts catalog"| REG
+
+  style CODEGEN fill:#f59e0b,color:#000,stroke:#d97706
+  style SYNC fill:#f59e0b,color:#000,stroke:#d97706
+```
+
+### Custom domain lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: Artist enters domain
+  pending --> verifying: Artist configures DNS
+  verifying --> active: Vercel verifies OK
+  verifying --> misconfigured: DNS check fails
+  misconfigured --> verifying: Artist fixes DNS
+  active --> removed: Artist removes domain
+  removed --> pending: Re-add (resurrect)
+
+  note right of pending
+    Vercel SDK addProjectDomain
+    DB row created
+    DNS instructions returned
+  end note
+
+  note right of active
+    revalidateTag('host:domain')
+    Tenant resolves on this host
+  end note
+```
+
+---
+
 ## 1. The Central Abstraction: Modules
 
 A **Module** is a feature pack. Each module can contribute any mix of these surfaces:
