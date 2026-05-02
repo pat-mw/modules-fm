@@ -7,6 +7,7 @@ import {
   MOCK_TRACKS,
   tracksForAlbum,
 } from '../server/mock-data';
+import { getStreamSettings } from '../server/get-settings';
 import { MusicIndexClient } from './MusicIndexClient';
 
 /**
@@ -37,6 +38,8 @@ export async function MusicIndex({
     albums.map((a) => [a.id, tracksForAlbum(a.id).length]),
   );
 
+  const settings = getStreamSettings(tenant);
+
   return (
     <MusicIndexClient
       artist={tenant.name}
@@ -45,6 +48,7 @@ export async function MusicIndex({
       albums={albums}
       albumTrackCounts={albumTrackCounts}
       standaloneTracks={standaloneTracks}
+      accentTint={settings.accentTint}
     />
   );
 }

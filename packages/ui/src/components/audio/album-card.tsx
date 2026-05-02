@@ -118,7 +118,7 @@ export function AlbumCard({
           aspectRatio: "16 / 9",
           background: `linear-gradient(135deg, rgba(${hexToRgb(accent)},0.35), rgba(0,0,0,0.4))`,
           boxShadow:
-            "0 30px 60px -20px rgba(0,0,0,0.6), inset 0 0 0 1px hsl(var(--border))",
+            "0 30px 60px -20px rgba(0,0,0,0.6), inset 0 0 0 1px var(--border)",
         }}
       >
         <div

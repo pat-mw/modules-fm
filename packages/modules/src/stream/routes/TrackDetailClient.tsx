@@ -33,10 +33,12 @@ export function TrackDetailClient({
   track,
   album,
   artist,
+  accentTint,
 }: {
   track: TrackRow;
   album: AlbumRow | null;
   artist: string;
+  accentTint: boolean;
 }) {
   const setQueue = useAudioStore((s) => s.setQueue);
   const setQueueAndPlay = useAudioStore((s) => s.setQueueAndPlay);
@@ -79,6 +81,7 @@ export function TrackDetailClient({
     <div data-module="stream" data-page="track-detail">
       <StreamWindow
         accent={accent}
+        accentTint={accentTint}
         chrome={
           <StreamChromeBar
             left={

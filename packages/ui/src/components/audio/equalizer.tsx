@@ -12,7 +12,11 @@ type EqualizerProps = {
  * Three-bar animated indicator for "now playing" track.
  * Decorative — keys off the `eq` keyframe in audio-ui/styles.css.
  */
-export function Equalizer({ accent = "#fff", size = 12, className }: EqualizerProps) {
+export function Equalizer({
+  accent = "var(--foreground)",
+  size = 12,
+  className,
+}: EqualizerProps) {
   return (
     <div className={cn("flex items-end gap-[2px]", className)} style={{ height: size }}>
       <span

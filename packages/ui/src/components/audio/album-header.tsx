@@ -106,47 +106,55 @@ export function AlbumHeader({
             {description}
           </p>
         ) : null}
-        {/* Pill-shaped action row matching the reference: Play (solid),
-            Shuffle (outline), then circular icon buttons. */}
+        {/* Pill action row — uses shadcn Button variants so colours
+            inherit the tenant theme (no hardcoded shades).
+            - default = primary CTA
+            - outline + rounded-full = pill secondary
+            - outline + size icon-lg + rounded-full = circular icon */}
         <div className="flex items-center gap-2 mt-5 flex-wrap">
           <Button
             onClick={onTogglePlay}
-            className="rounded-full h-10 px-5 gap-2"
+            size="lg"
+            className="rounded-full px-5 gap-2"
           >
             {playing ? <Pause className="size-3.5" /> : <Play className="size-3" />}
             {playing ? "Pause" : "Play"}
           </Button>
           {onShuffle ? (
             <Button
-              variant="secondary"
+              variant="outline"
+              size="lg"
               onClick={onShuffle}
-              className="rounded-full h-10 px-5 gap-2 bg-card/30 border border-border/60"
+              className="rounded-full px-5 gap-2"
             >
               <Shuffle className="size-3" /> Shuffle
             </Button>
           ) : null}
           <Separator orientation="vertical" className="h-6 mx-1" />
-          <button
-            type="button"
+          <Button
+            variant="outline"
+            size="icon-lg"
             aria-label="Add to library"
-            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+            className="rounded-full"
           >
             <Plus className="size-4" />
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-lg"
             aria-label="Download"
-            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+            className="rounded-full"
           >
             <Download className="size-4" />
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-lg"
             aria-label="More"
-            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+            className="rounded-full"
           >
             <MoreHorizontal className="size-4" />
-          </button>
+          </Button>
         </div>
       </div>
     </div>

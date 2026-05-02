@@ -56,7 +56,7 @@ export function VideoFrame({
         backgroundPosition: "center",
         boxShadow: fullBleed
           ? undefined
-          : "0 24px 60px -16px rgba(0,0,0,0.7), inset 0 0 0 1px hsl(var(--border))",
+          : "0 24px 60px -16px rgba(0,0,0,0.7), inset 0 0 0 1px var(--border)",
       }}
     >
       <div

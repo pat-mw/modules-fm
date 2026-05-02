@@ -29,7 +29,7 @@ export function StreamChromeBar({
   return (
     <div
       className={cn(
-        "relative flex items-center justify-between px-4 ms-chrome border-b",
+        "relative flex items-center justify-between px-4 ms-chrome bg-card/85 border-b",
         className,
       )}
       style={{ height }}

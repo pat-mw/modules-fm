@@ -8,6 +8,7 @@ import {
   MOCK_ALBUM_BY_SLUG,
   tracksForAlbum,
 } from '../server/mock-data';
+import { getStreamSettings } from '../server/get-settings';
 
 /**
  * `/music/albums/[albumSlug]` — album detail. SSR shell that resolves
@@ -35,12 +36,15 @@ export async function AlbumDetail({
     (a) => a.id !== album.id,
   ).map((a) => ({ album: a, trackCount: tracksForAlbum(a.id).length }));
 
+  const settings = getStreamSettings(tenant);
+
   return (
     <AlbumDetailClient
       album={album}
       tracks={tracks}
       artist={tenant.name}
       otherAlbums={otherAlbums}
+      accentTint={settings.accentTint}
     />
   );
 }

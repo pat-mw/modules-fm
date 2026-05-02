@@ -54,7 +54,7 @@ export function MiniPlayer({
   className,
 }: MiniPlayerProps) {
   return (
-    <div className={cn("relative ms-chrome border-t bg-card/60", className)}>
+    <div className={cn("relative ms-chrome bg-card/85 border-t", className)}>
       <div className="flex items-center gap-4 px-4 h-[66px]">
         <div className="flex items-center gap-3 min-w-[180px] max-w-[260px]">
           <Artwork

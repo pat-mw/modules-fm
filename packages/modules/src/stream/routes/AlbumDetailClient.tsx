@@ -50,11 +50,13 @@ export function AlbumDetailClient({
   tracks,
   artist,
   otherAlbums,
+  accentTint,
 }: {
   album: AlbumRow;
   tracks: ApiTrackRow[];
   artist: string;
   otherAlbums: { album: AlbumRow; trackCount: number }[];
+  accentTint: boolean;
 }) {
   const router = useRouter();
   const setQueueAndPlay = useAudioStore((s) => s.setQueueAndPlay);
@@ -86,6 +88,7 @@ export function AlbumDetailClient({
     <div data-module="stream" data-page="album-detail">
       <StreamWindow
         accent={album.accent}
+        accentTint={accentTint}
         chrome={
           <StreamChromeBar
             left={

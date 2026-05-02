@@ -72,13 +72,20 @@ export function Waveform({
     >
       {bars.map((v, i) => {
         const played = i / barCount <= clamped;
+        // Played/pending colours derive from the active theme's
+        // foreground via inline color-mix so the bars adapt to light
+        // or dark tenants. (We can't centralise this through a
+        // `--ms-wave-*` token at `:root` — `var(--foreground)` would
+        // bake against root defaults and inherit baked into `.dark`.)
         return (
           <div
             key={i}
             className="flex-1 rounded-full"
             style={{
               height: `${v * 100}%`,
-              background: played ? "var(--ms-wave-played)" : "var(--ms-wave-pending)",
+              background: played
+                ? "color-mix(in oklab, var(--foreground) 72%, transparent)"
+                : "color-mix(in oklab, var(--foreground) 18%, transparent)",
               minWidth: 1,
             }}
           />

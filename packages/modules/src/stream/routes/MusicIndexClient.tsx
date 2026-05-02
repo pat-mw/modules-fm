@@ -21,6 +21,7 @@ type Props = {
   albums: AlbumRow[];
   albumTrackCounts: Record<string, number>;
   standaloneTracks: ApiTrackRow[];
+  accentTint: boolean;
 };
 
 function formatDurationSec(seconds: number | null): string {
@@ -54,6 +55,7 @@ export function MusicIndexClient({
   albums,
   albumTrackCounts,
   standaloneTracks,
+  accentTint,
 }: Props) {
   const router = useRouter();
   const setQueueAndPlay = useAudioStore((s) => s.setQueueAndPlay);
@@ -85,6 +87,7 @@ export function MusicIndexClient({
     <div data-module="stream" data-page="music-index">
       <StreamWindow
         accent={accent}
+        accentTint={accentTint}
         chrome={
           <StreamChromeBar
             left={

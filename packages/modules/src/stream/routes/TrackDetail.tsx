@@ -4,6 +4,7 @@ import { resolveTenant } from '@modules-fm/tenant';
 
 import { TrackDetailClient } from './TrackDetailClient';
 import { MOCK_ALBUM_BY_ID, MOCK_TRACK_BY_SLUG } from '../server/mock-data';
+import { getStreamSettings } from '../server/get-settings';
 
 /**
  * `/music/tracks/[trackSlug]` — single-track focus page. Renders the
@@ -25,5 +26,14 @@ export async function TrackDetail({
     ? (MOCK_ALBUM_BY_ID.get(track.albumId) ?? null)
     : null;
 
-  return <TrackDetailClient track={track} album={album} artist={tenant.name} />;
+  const settings = getStreamSettings(tenant);
+
+  return (
+    <TrackDetailClient
+      track={track}
+      album={album}
+      artist={tenant.name}
+      accentTint={settings.accentTint}
+    />
+  );
 }

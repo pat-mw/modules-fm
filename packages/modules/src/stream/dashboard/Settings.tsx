@@ -38,6 +38,7 @@ export function StreamSettingsPanel({
       defaultVisibility: s.defaultVisibility ?? defaultSettings.defaultVisibility,
       allowDownloads: s.allowDownloads ?? defaultSettings.allowDownloads,
       footerCredit: s.footerCredit,
+      accentTint: s.accentTint ?? defaultSettings.accentTint,
     };
   })();
 
@@ -86,6 +87,23 @@ export function StreamSettingsPanel({
           }
         />
         Allow visitors to download original audio files
+      </label>
+
+      <label className="flex items-start gap-2 text-sm">
+        <Checkbox
+          className="mt-0.5"
+          checked={draft.accentTint}
+          onCheckedChange={(v) =>
+            setDraft({ ...draft, accentTint: v === true })
+          }
+        />
+        <span className="flex flex-col gap-0.5">
+          <span>Accent-tint the music section</span>
+          <span className="text-muted-foreground text-xs">
+            Adds a per-album gradient + radial glow behind /music. Off by
+            default — the section uses the plain tenant background.
+          </span>
+        </span>
       </label>
 
       <div className="flex flex-col gap-1">

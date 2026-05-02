@@ -198,54 +198,61 @@ export function SingleHeader({
         </p>
       ) : null}
 
-      {/* Pill action row matching the reference single-page mockup. */}
+      {/* Pill action row — uses shadcn Button variants so colours
+          inherit the tenant theme. Same convention as <AlbumHeader>. */}
       <div className="flex items-center gap-2 -mt-1 flex-wrap">
         <Button
           onClick={onToggleAudio}
-          className="rounded-full h-10 px-6 gap-2 text-[13.5px]"
+          size="lg"
+          className="rounded-full px-6 gap-2 text-[13.5px]"
         >
           {audioPlaying ? <Pause className="size-3.5" /> : <Play className="size-3" />}
           {audioPlaying ? "Pause" : "Play song"}
         </Button>
         {hasVideo && onToggleVideo ? (
           <Button
-            variant="secondary"
+            variant="outline"
+            size="lg"
             onClick={onToggleVideo}
-            className="rounded-full h-10 px-5 gap-2 bg-card/30 border border-border/60"
+            className="rounded-full px-5 gap-2"
           >
             <Video className="size-3" />
             {watchVideoLabel}
           </Button>
         ) : null}
         <Separator orientation="vertical" className="h-6 mx-1" />
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="icon-lg"
           aria-label="Add to library"
-          className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          className="rounded-full"
         >
           <Plus className="size-4" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-lg"
           aria-label="Download"
-          className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          className="rounded-full"
         >
           <Download className="size-4" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-lg"
           aria-label="Share"
-          className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          className="rounded-full"
         >
           <Share2 className="size-4" />
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-lg"
           aria-label="More"
-          className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          className="rounded-full"
         >
           <MoreHorizontal className="size-4" />
-        </button>
+        </Button>
       </div>
     </div>
   );

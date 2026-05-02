@@ -59,8 +59,11 @@ export function TrackRow({
       }}
     >
       <div
-        className="text-[12.5px] tabular-nums flex items-center justify-center"
-        style={{ color: active ? accent : "hsl(var(--muted-foreground) / 0.7)" }}
+        className={cn(
+          "text-[12.5px] tabular-nums flex items-center justify-center",
+          active ? undefined : "text-muted-foreground/70",
+        )}
+        style={active ? { color: accent } : undefined}
       >
         {active && playing ? <Equalizer accent={accent} /> : idx}
       </div>

@@ -36,6 +36,16 @@ export const settingsSchema = z.object({
    * (e.g. "© 2026 Artist Name. All rights reserved.").
    */
   footerCredit: z.string().max(200).optional(),
+
+  /**
+   * When `true`, the `<StreamWindow>` paints a cover-tinted gradient
+   * + radial accent glow behind the music routes (the dramatic look
+   * from the design reference). When `false` (default), the window
+   * uses the plain tenant `--background` token — fully theme-driven,
+   * no per-album accent surface treatment. Artists can opt in from
+   * the dashboard Settings panel if they want the accent-tinted look.
+   */
+  accentTint: z.boolean().default(false),
 });
 
 export type StreamSettings = z.infer<typeof settingsSchema>;
@@ -46,4 +56,5 @@ export type StreamSettings = z.infer<typeof settingsSchema>;
 export const defaultSettings: StreamSettings = {
   defaultVisibility: 'draft',
   allowDownloads: false,
+  accentTint: false,
 };
