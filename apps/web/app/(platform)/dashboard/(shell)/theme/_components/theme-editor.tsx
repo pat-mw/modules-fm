@@ -95,6 +95,7 @@ export type InitialTheme = {
     dark?: VarMap;
   } | null;
   defaultMode?: Mode | null;
+  userToggleable?: boolean | null;
 };
 
 const SAVED_FLASH_MS = 1600;
@@ -106,6 +107,7 @@ function normaliseTheme(theme: InitialTheme | null | undefined): ThemeDraftShape
       dark: { ...(theme?.vars?.dark ?? {}) } as Record<string, string>,
     },
     defaultMode: theme?.defaultMode ?? 'light',
+    userToggleable: theme?.userToggleable ?? false,
   };
 }
 
@@ -227,6 +229,15 @@ export function ThemeEditor({
     [mutateDraft],
   );
 
+  const setUserToggleable = useCallback(
+    (next: boolean) => {
+      mutateDraft((draft) => {
+        draft.userToggleable = next;
+      });
+    },
+    [mutateDraft],
+  );
+
   const setVar = useCallback(
     (name: AcceptedVarName, value: string) => {
       const trimmed = value.trim();
@@ -308,6 +319,7 @@ export function ThemeEditor({
           dark: current.draft.vars?.dark ?? {},
         },
         defaultMode: current.draft.defaultMode ?? 'light',
+        userToggleable: current.draft.userToggleable ?? false,
       });
     } catch (err) {
       result = {
@@ -327,6 +339,7 @@ export function ThemeEditor({
         dark: result.theme.vars.dark,
       },
       defaultMode: result.theme.defaultMode,
+      userToggleable: result.theme.userToggleable,
     };
     themeDraftCollection.update(tenantId, (r) => {
       r.draft = synced;
@@ -464,6 +477,8 @@ export function ThemeEditor({
                 lightVars={lightMap}
                 setVar={setVar}
                 resetVar={resetVar}
+                userToggleable={theme.userToggleable ?? false}
+                setUserToggleable={setUserToggleable}
               />
             </TabsContent>
           </div>

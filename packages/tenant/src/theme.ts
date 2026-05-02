@@ -221,10 +221,15 @@ export type ThemeDefaultMode = z.infer<typeof themeDefaultModeSchema>;
  * `{ vars: { light?, dark? } }` tree so one round-trip writes
  * both modes. `defaultMode` records which scheme the live site
  * renders; absent on call → treated as `'light'` at write time.
+ * `userToggleable` opts the tenant into runtime visitor mode
+ * toggling — when true, the public layout emits both modes' CSS
+ * and the `next-themes` provider flips `<html>.dark` at runtime.
+ * Scoping in `scratchpads/dashboard-theme-updates/update_04.md`.
  */
 export const themeUpdateInputSchema = z.object({
   vars: themeVarsSchema,
   defaultMode: themeDefaultModeSchema.optional(),
+  userToggleable: z.boolean().optional(),
 });
 
 export type ThemeVars = z.infer<typeof themeVarsSchema>;
@@ -473,6 +478,7 @@ export type SerializableTheme = {
     dark?: Partial<Record<AcceptedVarName, string>> | null;
   } | null;
   defaultMode?: ThemeDefaultMode | null;
+  userToggleable?: boolean | null;
 } | null | undefined;
 
 export type SerializeMode =

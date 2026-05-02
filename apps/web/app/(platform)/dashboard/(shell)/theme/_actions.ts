@@ -29,6 +29,7 @@ export type CommitThemeResult =
       theme: {
         vars: { light: Record<string, string>; dark: Record<string, string> };
         defaultMode: 'light' | 'dark';
+        userToggleable: boolean;
       };
     }
   | { ok: false; error: string };
@@ -60,6 +61,7 @@ export async function commitTheme(
           dark: result.theme.vars.dark ?? {},
         },
         defaultMode: result.theme.defaultMode,
+        userToggleable: result.theme.userToggleable,
       },
     };
   } catch (err) {

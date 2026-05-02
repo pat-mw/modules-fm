@@ -102,6 +102,12 @@ const themeShapeSchema = z.object({
    * or `dark-only` unconditionally (no `@media` fallback).
    */
   defaultMode: z.enum(['light', 'dark']).optional(),
+  /**
+   * When true, the public site emits both modes' CSS and the
+   * root-mounted `next-themes` provider flips `<html>.dark` at
+   * runtime via a visitor-side toggle block. See update_05.md.
+   */
+  userToggleable: z.boolean().optional(),
 });
 
 export const themeDraftRowSchema = z.object({
@@ -148,6 +154,7 @@ export function canonicalThemeJson(theme: ThemeDraftShape): string {
     light: sortMap(theme.vars?.light),
     dark: sortMap(theme.vars?.dark),
     defaultMode: theme.defaultMode ?? 'light',
+    userToggleable: theme.userToggleable ?? false,
   });
 }
 

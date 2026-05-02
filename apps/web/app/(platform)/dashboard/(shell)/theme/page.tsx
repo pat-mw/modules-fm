@@ -66,11 +66,15 @@ export default async function DashboardTheme() {
   ]);
 
   const themeJson = tenant.theme as
-    | (InitialTheme & { defaultMode?: 'light' | 'dark' })
+    | (InitialTheme & {
+        defaultMode?: 'light' | 'dark';
+        userToggleable?: boolean;
+      })
     | null;
   const initialTheme: InitialTheme = {
     vars: themeJson?.vars ?? {},
     defaultMode: themeJson?.defaultMode ?? 'light',
+    userToggleable: themeJson?.userToggleable ?? false,
   };
 
   const publishedPages = rawPages.filter((p) => p.status === 'published');
