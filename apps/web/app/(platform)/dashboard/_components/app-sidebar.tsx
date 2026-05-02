@@ -32,6 +32,7 @@ import {
   useSidebar,
 } from '@modules-fm/ui/components/sidebar';
 
+import { ModeToggle } from './mode-toggle';
 import { signOutAction } from './sign-out-action';
 
 type AppSidebarProps = {
@@ -201,6 +202,9 @@ export function AppSidebar({
 
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <ModeToggle />
+          </SidebarMenuItem>
           {userEmail ? (
             <SidebarMenuItem>
               <UserEmailRow email={userEmail} />
