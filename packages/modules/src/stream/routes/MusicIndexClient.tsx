@@ -7,7 +7,7 @@ import {
   StreamWindow,
   TrackRow,
   useAudioStore,
-} from '@modules-fm/audio-ui';
+} from '@modules-fm/ui/audio';
 import { Disc3, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -113,7 +113,7 @@ export function MusicIndexClient({
         }
         footer={<LiveMiniPlayer accentByTrackId={accentByTrackId} />}
       >
-        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-10 md:pb-12 flex flex-col gap-12">
+        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-10 md:pb-10 flex flex-col gap-10 md:gap-14">
           <header>
             <div className="text-[10.5px] tracking-[0.16em] uppercase text-muted-foreground/85 mb-2">
               {artist}
@@ -164,7 +164,7 @@ export function MusicIndexClient({
             {albums.length === 0 ? (
               <p className="text-muted-foreground">No releases yet.</p>
             ) : (
-              <ul className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4 md:gap-x-7 md:gap-y-12 lg:grid-cols-5">
                 {albums.map((a) => (
                   <li key={a.id} data-album-slug={a.slug}>
                     <AlbumCard

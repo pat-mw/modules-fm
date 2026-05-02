@@ -5,9 +5,12 @@
   "type": "module",
   "exports": {
     "./components/*": "./src/components/*.tsx",
+    "./components/audio/*": "./src/components/audio/*.tsx",
     "./hooks/*": "./src/hooks/*.ts",
     "./lib/*": "./src/lib/*.ts",
+    "./audio": "./src/audio/index.ts",
     "./styles/globals.css": "./src/styles/globals.css",
+    "./styles/audio.css": "./src/styles/audio.css",
     "./components.json": "./components.json"
   },
   "scripts": {
@@ -15,6 +18,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^3.9.1",
     "@modules-fm/db": "workspace:*",
     "class-variance-authority": "^0.7.1",
@@ -38,7 +44,8 @@
     "tailwind-merge": "^2.5.4",
     "tw-animate-css": "^1.2.0",
     "vaul": "^1.1.2",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
+    "zustand": "^5.0.2"
   },
   "peerDependencies": {
     "next": "^15.0.0",

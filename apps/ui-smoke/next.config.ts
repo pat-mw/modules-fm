@@ -4,7 +4,6 @@ const config: NextConfig = {
   // Let Next transpile our workspace packages' TS source directly, rather
   // than requiring them to publish a build artifact.
   transpilePackages: [
-    "@modules-fm/audio-ui",
     "@modules-fm/auth",
     "@modules-fm/db",
     "@modules-fm/domains",

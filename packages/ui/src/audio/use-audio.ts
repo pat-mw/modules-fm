@@ -1,7 +1,16 @@
 "use client";
 
-import { $htmlAudio } from "../lib/html-audio";
-import { $webAudio } from "../lib/web-audio";
+import { $htmlAudio } from "./html-audio";
+import { $webAudio } from "./web-audio";
+
+// `declaration: true` in our shared tsconfig forces `tsc` to emit a typed
+// .d.ts for the inferred return of `useAudio()`. Without explicit types,
+// TS would expose the anonymous-class internals of `$htmlAudio` /
+// `$webAudio` (TS4094). Type the return shape against the public surface.
+type UseAudio = {
+  htmlAudio: typeof $htmlAudio;
+  webAudio: typeof $webAudio;
+};
 
 /**
  * Unified React hook to access both HTML Audio and Web Audio API instances
@@ -23,7 +32,7 @@ import { $webAudio } from "../lib/web-audio";
  * const oscillator = ctx.createOscillator();
  * ```
  */
-export function useAudio() {
+export function useAudio(): UseAudio {
   return {
     htmlAudio: $htmlAudio,
     webAudio: $webAudio,

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 
-import { useAudioStore } from '@modules-fm/audio-ui';
+import { useAudioStore } from '@modules-fm/ui/audio';
 
 import { trackRowsToTracks } from '../../client/track-mapper';
 import type { AlbumRow, TrackRow } from '../../server/types';

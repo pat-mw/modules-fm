@@ -1,33 +1,20 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
-import {
-  AudioPlayer,
-  AudioPlayerControlBar,
-  AudioPlayerControlGroup,
-  AudioPlayerPlay,
-  AudioPlayerSeekBar,
-  AudioPlayerSkipBack,
-  AudioPlayerSkipForward,
-  AudioPlayerTimeDisplay,
-  AudioPlayerVolume,
-  useAudioStore,
-} from '@modules-fm/audio-ui';
+import { LiveMiniPlayer, useAudioStore } from '@modules-fm/ui/audio';
 
 import { trackRowsToTracks } from '../../client/track-mapper';
 import type { AlbumRow, TrackRow } from '../../server/types';
 import type { MiniPlayerBlockConfig } from './schema';
 
 /**
- * Inline player block. Distinct from the global persistent mini-
- * player (which lives in `s/[host]/layout.tsx`'s `<StreamShell>`)
- * — this one renders inside the page and starts playback for the
- * configured source on mount when `autoPlay` is true.
+ * Inline player block. Distinct from the global persistent mini-player
+ * (mounted in the tenant layout's `<StreamShell>`) — this one is
+ * embedded inside the page and starts the configured source on mount.
  *
- * Composes against the parent `AudioProvider` rather than self-
- * provisioning a second one (no `tracks` prop on `<AudioPlayer>`),
- * so play state stays in sync with the persistent mini-player.
+ * Composes against the parent `<AudioProvider>` so playback state stays
+ * in sync with the persistent mini-player.
  */
 export function MiniPlayerBlockClient({
   config,
@@ -56,23 +43,19 @@ export function MiniPlayerBlockClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Per-album accent for the waveform glow + EQ indicator.
+  const accentByTrackId = useMemo(() => {
+    const accent = album?.accent;
+    return (id: string) => {
+      if (!accent) return undefined;
+      return tracks.some((t) => String(t.id) === id) ? accent : undefined;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [album?.accent, tracks.map((t) => t.id).join(',')]);
+
   return (
-    <AudioPlayer variant={config.variant} size={config.size}>
-      <AudioPlayerControlBar variant="stacked">
-        <AudioPlayerControlGroup>
-          <AudioPlayerTimeDisplay />
-          <AudioPlayerSeekBar />
-          <AudioPlayerTimeDisplay remaining />
-        </AudioPlayerControlGroup>
-        <AudioPlayerControlGroup>
-          <AudioPlayerControlGroup className="justify-between md:justify-start">
-            <AudioPlayerSkipBack />
-            <AudioPlayerPlay />
-            <AudioPlayerSkipForward />
-          </AudioPlayerControlGroup>
-          <AudioPlayerVolume />
-        </AudioPlayerControlGroup>
-      </AudioPlayerControlBar>
-    </AudioPlayer>
+    <div className="rounded-2xl border border-border/60 bg-card/30 overflow-hidden">
+      <LiveMiniPlayer accentByTrackId={accentByTrackId} />
+    </div>
   );
 }

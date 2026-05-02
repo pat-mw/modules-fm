@@ -23,11 +23,11 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { DotsSixVerticalIcon } from "@phosphor-icons/react";
+import { GripVertical } from "lucide-react";
 import React from "react";
 import { createPortal } from "react-dom";
-import { cn } from "../../lib/utils";
-import { Button } from "../button";
+import { cn } from "../lib/utils";
+import { Button } from "./button";
 
 const DRAG_OPACITY = 0.4;
 
@@ -238,7 +238,7 @@ const SortableDragHandle = () => {
       className="cursor-grab touch-none active:cursor-grabbing"
       ref={ref}
     >
-      <DotsSixVerticalIcon className="size-4" />
+      <GripVertical className="size-4" />
     </Button>
   );
 };

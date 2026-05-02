@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { AudioProvider } from '@modules-fm/audio-ui';
+import { AudioProvider } from '@modules-fm/ui/audio';
 
 import { PersistentMiniPlayer } from './PersistentMiniPlayer';
 

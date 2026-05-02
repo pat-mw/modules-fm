@@ -1,6 +1,6 @@
 'use client';
 
-import { LiveMiniPlayer } from '@modules-fm/audio-ui';
+import { LiveMiniPlayer } from '@modules-fm/ui/audio';
 import { usePathname } from 'next/navigation';
 import { useMemo } from 'react';
 

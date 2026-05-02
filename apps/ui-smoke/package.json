@@ -12,7 +12,6 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.1",
-    "@modules-fm/audio-ui": "workspace:*",
     "@modules-fm/orpc": "workspace:*",
     "@modules-fm/ui": "workspace:*",
     "@orpc/client": "^1.13.14",

@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@modules-fm/ui/components/button";
+import { Button } from "../button";
 import { ChevronRight, Play, Sparkles } from "lucide-react";
 import { type MouseEvent } from "react";
 import { cn } from "../../lib/utils";

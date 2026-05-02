@@ -8,7 +8,7 @@ import {
   StreamWindow,
   TrackRow,
   useAudioStore,
-} from '@modules-fm/audio-ui';
+} from '@modules-fm/ui/audio';
 import { ChevronLeft, Share2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -117,38 +117,43 @@ export function AlbumDetailClient({
           <LiveMiniPlayer accentByTrackId={accentByTrackId} />
         }
       >
-        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-10 md:pb-12 flex flex-col gap-10">
-          <AlbumHeader
-            album={album.title}
-            artist={artist}
-            cover={album.coverUrl}
-            accent={album.accent}
-            label={album.title.toUpperCase()}
-            trackCount={tracks.length}
-            totalDuration={totalDurationLabel(tracks)}
-            playing={albumPlaying}
-            onTogglePlay={handleTogglePlay}
-            onShuffle={tracks.length > 1 ? handleTogglePlay : undefined}
-            description={album.description}
-            size="md"
-          />
+        {/* Padding + section spacing match reference (px-10 pt-8 pb-8;
+            mb-6 between hero and tracks; mt-12 pt-8 before the
+            "More by {artist}" rail). */}
+        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-8 md:pb-8 flex flex-col">
+          <div className="mb-6 flex flex-col gap-4">
+            <AlbumHeader
+              album={album.title}
+              artist={artist}
+              cover={album.coverUrl}
+              accent={album.accent}
+              label={album.title.toUpperCase()}
+              trackCount={tracks.length}
+              totalDuration={totalDurationLabel(tracks)}
+              playing={albumPlaying}
+              onTogglePlay={handleTogglePlay}
+              onShuffle={tracks.length > 1 ? handleTogglePlay : undefined}
+              description={album.description}
+              size="md"
+            />
 
-          {album.externalLinks && Object.keys(album.externalLinks).length > 0 ? (
-            <ul className="flex flex-wrap gap-2 -mt-4">
-              {Object.entries(album.externalLinks).map(([k, href]) => (
-                <li key={k}>
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="border-border/60 bg-card/40 hover:bg-accent/10 inline-flex items-center rounded-md border px-3 py-1 text-xs capitalize text-foreground/80"
-                  >
-                    {k}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+            {album.externalLinks && Object.keys(album.externalLinks).length > 0 ? (
+              <ul className="flex flex-wrap gap-1.5 md:ml-[174px]">
+                {Object.entries(album.externalLinks).map(([k, href]) => (
+                  <li key={k}>
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="border-border/60 bg-card/30 hover:bg-accent/10 inline-flex items-center rounded-md border px-2.5 py-0.5 text-[11px] capitalize text-foreground/75"
+                    >
+                      {k}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
 
           <section className="-mx-3 flex flex-col">
             {tracks.length === 0 ? (
@@ -178,7 +183,7 @@ export function AlbumDetailClient({
           </section>
 
           {otherAlbums.length > 0 ? (
-            <section className="border-t border-border/40 pt-8 mt-2 flex flex-col gap-5">
+            <section className="mt-12 pt-8 border-t border-border/40 flex flex-col gap-5">
               <div className="flex items-end justify-between">
                 <div>
                   <div
@@ -202,7 +207,7 @@ export function AlbumDetailClient({
                   See all
                 </Link>
               </div>
-              <ul className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              <ul className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 md:grid-cols-4 md:gap-x-7 md:gap-y-12 lg:grid-cols-5">
                 {otherAlbums.map((o) => (
                   <li key={o.album.id} data-album-slug={o.album.slug}>
                     <AlbumCard

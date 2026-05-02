@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@modules-fm/ui/components/button";
-import { Separator } from "@modules-fm/ui/components/separator";
+import { Button } from "../button";
+import { Separator } from "../separator";
 import {
   ChevronRight,
   Download,
@@ -106,26 +106,47 @@ export function AlbumHeader({
             {description}
           </p>
         ) : null}
-        <div className="flex items-center gap-2 mt-5">
-          <Button onClick={onTogglePlay} className="h-9 px-5">
+        {/* Pill-shaped action row matching the reference: Play (solid),
+            Shuffle (outline), then circular icon buttons. */}
+        <div className="flex items-center gap-2 mt-5 flex-wrap">
+          <Button
+            onClick={onTogglePlay}
+            className="rounded-full h-10 px-5 gap-2"
+          >
             {playing ? <Pause className="size-3.5" /> : <Play className="size-3" />}
             {playing ? "Pause" : "Play"}
           </Button>
           {onShuffle ? (
-            <Button variant="secondary" onClick={onShuffle} className="h-9 px-4">
+            <Button
+              variant="secondary"
+              onClick={onShuffle}
+              className="rounded-full h-10 px-5 gap-2 bg-card/30 border border-border/60"
+            >
               <Shuffle className="size-3" /> Shuffle
             </Button>
           ) : null}
           <Separator orientation="vertical" className="h-6 mx-1" />
-          <Button variant="secondary" size="icon" aria-label="Add to library">
-            <Plus className="size-3.5" />
-          </Button>
-          <Button variant="secondary" size="icon" aria-label="Download">
-            <Download className="size-3.5" />
-          </Button>
-          <Button variant="secondary" size="icon" aria-label="More">
-            <MoreHorizontal className="size-3.5" />
-          </Button>
+          <button
+            type="button"
+            aria-label="Add to library"
+            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          >
+            <Plus className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Download"
+            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          >
+            <Download className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="More"
+            className="size-10 rounded-full border border-border/60 bg-card/30 hover:bg-accent/15 text-foreground/80 flex items-center justify-center"
+          >
+            <MoreHorizontal className="size-4" />
+          </button>
         </div>
       </div>
     </div>

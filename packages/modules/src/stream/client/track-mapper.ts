@@ -1,4 +1,4 @@
-import type { Track } from '@modules-fm/audio-ui';
+import type { Track } from '@modules-fm/ui/audio';
 
 import type { AlbumRow, TrackRow } from '../server/types';
 

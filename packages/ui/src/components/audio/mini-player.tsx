@@ -3,8 +3,7 @@
 import { Pause, Play, Repeat, SkipBack, SkipForward } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "../../lib/utils";
-import { useAudioStore } from "../../lib/audio-store";
-import { formatDuration } from "../../lib/html-audio";
+import { formatDuration, useAudioStore } from "../../audio";
 import { Artwork } from "./artwork";
 import { Waveform } from "./waveform";
 

@@ -29,7 +29,7 @@ type FadeVolumeParams = {
   duration: number;
 };
 
-class HtmlAudio {
+export class HtmlAudio {
   private audio: HTMLAudioElement | null = null;
   private isInitialized = false;
   private playPromise: Promise<void> | null = null;

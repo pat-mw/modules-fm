@@ -7,8 +7,8 @@ import {
   calculateNextIndex,
   canUseDOM,
   useAudioStore,
-} from "../lib/audio-store";
-import type { Track } from "../lib/html-audio";
+} from "./store";
+import type { Track } from "./html-audio";
 
 const MAX_ERROR_RETRIES = 3;
 const ERROR_RETRY_DELAY = 1000;

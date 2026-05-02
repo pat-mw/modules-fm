@@ -9,7 +9,7 @@ import {
   Waveform,
   formatDuration,
   useAudioStore,
-} from '@modules-fm/audio-ui';
+} from '@modules-fm/ui/audio';
 import { ChevronLeft, Share2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -118,7 +118,7 @@ export function TrackDetailClient({
         }
         footer={<LiveMiniPlayer accentByTrackId={accentByTrackId} />}
       >
-        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-10 md:pb-12 flex flex-col gap-10">
+        <div className="px-5 pt-6 pb-10 md:px-10 md:pt-8 md:pb-8 flex flex-col gap-8">
           <SingleHeader
             single={{
               name: track.title,
@@ -137,7 +137,27 @@ export function TrackDetailClient({
             onToggleAudio={handleToggleAudio}
           />
 
-          <section className="flex flex-col gap-2">
+          {/* Waveform card matching the reference: bordered rounded-2xl
+              container with eyebrow label + meta on top, the bar grid
+              centered in the middle, and time markers along the bottom. */}
+          <section className="rounded-2xl border border-border/60 bg-card/20 px-5 py-5 md:px-7 md:py-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+              <div
+                className="flex items-center gap-2 text-[11px] tracking-[0.16em] uppercase font-mono text-foreground/75"
+                style={{ color: accent }}
+              >
+                <span
+                  className="size-1.5 rounded-full"
+                  style={{ background: accent }}
+                />
+                <span>Master</span>
+                <span className="text-foreground/30">·</span>
+                <span className="text-foreground/55">Live</span>
+              </div>
+              <div className="text-[11px] tracking-[0.14em] uppercase font-mono text-foreground/55 flex items-center gap-2">
+                <span>{deriveDuration(track) ?? '—'}</span>
+              </div>
+            </div>
             <Waveform
               progress={
                 isCurrent && duration > 0
@@ -145,11 +165,12 @@ export function TrackDetailClient({
                   : 0
               }
               accent={accent}
-              height={48}
+              height={96}
+              barCount={180}
               seed={trackSeed(String(track.id))}
               onSeek={isCurrent ? seekFraction : undefined}
             />
-            <div className="flex items-center justify-between text-[11.5px] tabular-nums text-muted-foreground/85">
+            <div className="flex items-center justify-between text-[11.5px] tabular-nums text-muted-foreground/85 font-mono">
               <span>{isCurrent ? formatDuration(currentTime) : '0:00'}</span>
               <span>{deriveDuration(track) ?? '—'}</span>
             </div>

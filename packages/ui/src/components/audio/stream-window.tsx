@@ -53,10 +53,7 @@ export function StreamWindow({
   return (
     <div
       className={cn(
-        // Full viewport height; the flex column + flex-1 middle pins
-        // chrome (top) and footer (bottom) so they stay put while the
-        // middle scrolls.
-        "ms-window relative w-full h-[100dvh] md:h-[100dvh]",
+        "ms-window z-0",
         // Mobile: no rounded corners (full-bleed). Desktop: keep the
         // .ms-window 18px radius from styles.css.
         "md:rounded-[var(--ms-window-radius)] rounded-none",
@@ -64,7 +61,19 @@ export function StreamWindow({
         "md:border md:border-border/40",
         className,
       )}
-      style={{ background: bg }}
+      // position via inline style: the .ms-window CSS class sets
+      // `position: relative` which beats any Tailwind `.fixed` due to
+      // declaration order. Inline style has higher specificity and
+      // pins the window to the viewport edges, so the chrome (top)
+      // and footer (bottom) stay put while the middle scrolls.
+      style={{
+        background: bg,
+        position: "fixed",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+      }}
       data-stream-window
     >
       <div className="ms-glow" style={{ background: glowBg }} />
