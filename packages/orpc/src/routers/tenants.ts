@@ -57,7 +57,14 @@ async function listTenantHosts(
   return [subdomain, ...rows.map((r) => r.domain)];
 }
 
-async function bustTenantCaches(
+/**
+ * Exported so peer routers (e.g. `tenant-settings`) can reuse the
+ * same cache-bust pattern without yet another duplicate. The
+ * `tenant-modules` / `admin` / `pages` copies stay where they are
+ * — extracting all four is a cross-router refactor deferred to a
+ * later pass per the theme-editor kickoff.
+ */
+export async function bustTenantCaches(
   db: BaseContext['db'],
   tenant: TenantContextExtras['tenant'],
 ): Promise<void> {

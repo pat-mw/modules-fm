@@ -34,15 +34,23 @@ Three non-negotiable consequences:
   path.** The resolved theme serialises to a `<style>` tag
   inside the tenant layout at
   [`apps/web/app/s/[host]/layout.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/s/%5Bhost%5D/layout.tsx).
-- **Dashboard chrome is NOT themed; dashboard *previews* are.**
-  Sidebar, headers, and dashboard pages keep the shadcn
-  defaults — a rogue theme that sets `--background` to black
-  must not affect `/dashboard`. But three preview surfaces
-  inside the dashboard *do* render with the tenant theme
-  applied under a scoped `[data-theme-preview]` wrapper: the
-  theme editor's live preview, the page builder's block canvas,
-  and the standalone page preview at `/dashboard/pages/[id]/preview`.
-  See [§5 Inline preview architecture](#5-inline-preview-architecture)
+- **Dashboard chrome is NOT themed by default; tenants may opt
+  in.** Sidebar, headers, and dashboard pages keep the shadcn
+  defaults out of the box. A tenant can flip
+  `tenant_settings.preferences.dashboardChromeTheme` via the
+  "Theme on dashboard" toggle on `/dashboard/settings` to make
+  the chrome adopt the tenant's saved theme — light or dark
+  follows the operator's sidebar mode toggle (`next-themes`),
+  decoupled from `tenants.theme.defaultMode` (which still
+  controls the public render). Three preview surfaces inside
+  the dashboard *also* render with the tenant theme applied
+  under a scoped `[data-theme-preview]` wrapper regardless of
+  the opt-in: the theme editor's live preview, the page
+  builder's block canvas, and the standalone page preview at
+  `/dashboard/pages/[id]/preview`. The scoped previews continue
+  to win locally even when the chrome opt-in is on — closer
+  ancestor wins for inherited custom properties. See
+  [§5 Inline preview architecture](#5-inline-preview-architecture)
   and [§6 Theme on dashboard previews](#6-theme-on-dashboard-previews).
 
 ---
@@ -421,13 +429,24 @@ each surface so the cascade behaviour is identical:
 | Theme editor live preview          | local-first draft   | editor mode toggle |
 | Page builder block canvas          | saved tenant theme  | `theme.defaultMode` |
 | Standalone page preview (`/dashboard/pages/[id]/preview`) | saved tenant theme  | `theme.defaultMode` |
+| **Dashboard chrome (opt-in)**      | saved tenant theme  | sidebar mode toggle (`next-themes`) |
 
 Page builder and page preview always read the **saved** theme
 via the server-side `resolveTenant` path — they never see the
 unsaved draft, so an experimental theme can't bleed into block
 authoring or preview review. Outside these scoped wrappers
 (sidebar, toolbars, dashboard header, settings forms), the
-dashboard keeps its own shadcn defaults.
+dashboard keeps its own shadcn defaults — **unless** the tenant
+has flipped the dashboard-chrome opt-in at
+`/dashboard/settings`, in which case the same saved theme
+applies globally to the dashboard via `:root { light } .dark
+{ dark }` rules emitted from `dashboard/layout.tsx`. The
+emit covers every dashboard route — including full-viewport
+surfaces outside the `(shell)` route group like the page
+builder at `pages/[pageId]/*` — and remains compatible with
+scoped previews because attribute-selector specificity ties
+with `:root`, but the closer ancestor wins for inherited
+custom properties.
 
 ---
 

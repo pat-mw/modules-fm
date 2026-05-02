@@ -30,6 +30,7 @@ import { membersRouter } from './routers/members';
 import { pageBlocksRouter } from './routers/pageBlocks';
 import { pagesRouter } from './routers/pages';
 import { tenantModulesRouter } from './routers/tenantModules';
+import { tenantSettingsRouter } from './routers/tenant-settings';
 import { tenantsRouter } from './routers/tenants';
 
 export const coreRouter = {
@@ -40,6 +41,7 @@ export const coreRouter = {
   pages: pagesRouter,
   pageBlocks: pageBlocksRouter,
   tenantModules: tenantModulesRouter,
+  tenantSettings: tenantSettingsRouter,
   domains: domainsRouter,
   assets: assetsRouter,
   admin: adminRouter,

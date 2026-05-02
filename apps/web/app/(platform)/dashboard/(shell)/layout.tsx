@@ -52,6 +52,11 @@ export default async function DashboardShellLayout({
   const first = myTenants[0]?.tenant ?? null;
 
   let moduleCount = 0;
+  // Chrome theme emission lives one level up in
+  // `dashboard/layout.tsx` so it covers full-viewport surfaces
+  // outside the `(shell)` route group (e.g. the page builder at
+  // `pages/[pageId]/*`). Sidebar still needs `tenantModules.list`
+  // for the badge count.
   if (first) {
     const scoped = new Headers(incoming);
     scoped.set('x-tenant-id', first.id);

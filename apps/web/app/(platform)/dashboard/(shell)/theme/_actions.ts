@@ -40,6 +40,14 @@ export async function commitTheme(
   try {
     const result = await caller.tenants.updateTheme(input);
     revalidatePath('/dashboard/theme');
+    // Revalidate the dashboard root layout too — when the tenant
+    // has flipped `tenant_settings.preferences.dashboardChromeTheme`
+    // ON (slice B), `dashboard/layout.tsx` reads the saved theme
+    // and emits chrome-level `<style>`/`<link>` tags. Without this
+    // bump, the chrome stays on the previous palette until the
+    // user navigates away and back. Cheap — the dashboard layout
+    // is not wrapped in `unstable_cache`.
+    revalidatePath('/dashboard', 'layout');
     // The oRPC procedure returns the persisted theme. Coerce the
     // optional schemes into present-but-possibly-empty maps so the
     // client can blanket-replace its `synced` snapshot without
