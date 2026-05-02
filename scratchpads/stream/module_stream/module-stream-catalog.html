@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>module:stream — Catalog</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<style>
+  html, body, #root { height: 100%; }
+  body {
+    background: #07080a;
+    color: #e5e5e5;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  @keyframes eq {
+    0%, 100% { height: 20%; }
+    50% { height: 100%; }
+  }
+  .dc-artboard ::-webkit-scrollbar { display: none; }
+  .scroll-area { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+  .scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+  .scroll-area::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.14); }
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="stream-kit.jsx"></script>
+<script type="text/babel" src="stream-data.jsx"></script>
+
+<script type="text/babel" data-presets="env,react">
+
+const { useState, useMemo } = React;
+
+// ============================================================
+// Catalog page (Desktop)
+// ============================================================
+
+function DesktopCatalog() {
+  const [filter, setFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("recent");
+  const [view, setView] = useState("grid");
+  const [search, setSearch] = useState("");
+  const [navId, setNavId] = useState("library");
+  const [nowPlaying, setNowPlaying] = useState(ALBUMS[0]);
+  const [playing, setPlaying] = useState(false);
+
+  const filters = [
+  { id: "all", label: "All" },
+  { id: "Mixing", label: "Mixing" },
+  { id: "Tracking", label: "Tracking" },
+  { id: "Mastering", label: "Mastering" },
+  { id: "Released", label: "Released" }];
+
+
+  const filtered = useMemo(() => {
+    let list = ALBUMS;
+    if (filter !== "all") list = list.filter((a) => a.status === filter);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter((a) => a.name.toLowerCase().includes(q) || a.artist.toLowerCase().includes(q));
+    }
+    return list;
+  }, [filter, search]);
+
+  const featured = ALBUMS[0];
+  const recent = ALBUMS.slice(1, 5);
+
+  const sidebarItems = [
+  { type: "header", label: "Workspace" },
+  { id: "home", icon: <Icon.Home width="15" height="15" />, label: "Home" },
+  { id: "library", icon: <Icon.Disc width="15" height="15" />, label: "Library", count: ALBUMS.length },
+  { id: "drafts", icon: <Icon.Folder width="15" height="15" />, label: "Drafts", count: 4 },
+  { id: "favorites", icon: <Icon.Heart width="15" height="15" />, label: "Favorites" },
+  { type: "header", label: "Status" },
+  ...filters.slice(1).map((f) => ({
+    id: `status-${f.id}`, label: f.label,
+    dot: ALBUMS.find((a) => a.status === f.id)?.accent || "#888",
+    count: ALBUMS.filter((a) => a.status === f.id).length
+  })),
+  { type: "header", label: "Collaborators" },
+  { id: "luka", icon: <span className="w-5 h-5 rounded-full" style={{ background: "linear-gradient(135deg,#22d3a3,#0e1c17)" }} />, label: "Luka Windsor" },
+  { id: "estelle", icon: <span className="w-5 h-5 rounded-full" style={{ background: "linear-gradient(135deg,#5b9bff,#0f1626)" }} />, label: "Estelle Krüger" },
+  { id: "anna", icon: <span className="w-5 h-5 rounded-full" style={{ background: "linear-gradient(135deg,#a47bff,#1a1030)" }} />, label: "Anna Rocha" },
+  { id: "warbler", icon: <span className="w-5 h-5 rounded-full" style={{ background: "linear-gradient(135deg,#ff5a3c,#2a0a07)" }} />, label: "Warbler" }];
+
+
+  const onPlay = (album) => {setNowPlaying(album);setPlaying(true);};
+
+  return (
+    <div className="relative w-full h-full rounded-[18px] overflow-hidden text-white flex flex-col"
+    style={{
+      background: "linear-gradient(165deg, #0d0e12 0%, #08090c 50%, #06070a 100%)",
+      boxShadow: "0 30px 80px -20px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.04)"
+    }}>
+      
+      {/* Subtle ambient color from 'now playing' */}
+      <div className="absolute inset-0 pointer-events-none transition-all duration-700"
+      style={{ background: `radial-gradient(circle at 70% -10%, rgba(${hexToRgb(nowPlaying.accent)},0.18), transparent 55%)` }} />
+
+      {/* Top bar */}
+      <TopBar
+        height={52}
+        left={
+        <>
+            <IconButton><Icon.Sidebar width="16" height="16" /></IconButton>
+            <IconButton><Icon.ChevLeft width="16" height="16" /></IconButton>
+            <IconButton><Icon.ChevRight width="16" height="16" /></IconButton>
+            <div className="ml-2 text-[12.5px] text-white/45 flex items-center gap-1.5">
+              <span>Workspace</span>
+              <Icon.ChevRight width="10" height="10" />
+              <span className="text-white/85">Library</span>
+            </div>
+          </>
+        }
+        center={
+        <TextInput
+          icon={<Icon.Search width="13" height="13" />}
+          placeholder="Search projects, tracks, collaborators…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-[420px]" />
+
+        }
+        right={
+        <>
+            <Button variant="ghost" size="sm" className="!h-7 !px-3 !text-[12px]">
+              <Icon.Plus width="12" height="12" /> New project
+            </Button>
+            <IconButton><Icon.Settings width="15" height="15" /></IconButton>
+            <div className="w-7 h-7 rounded-full ml-1" style={{ background: "linear-gradient(135deg,#22d3a3,#5b9bff)" }} />
+          </>
+        } />
+      
+
+      <div className="relative flex-1 flex min-h-0">
+        {/* Sidebar */}
+        <Sidebar
+          items={sidebarItems}
+          activeId={navId}
+          onSelect={setNavId}
+          width={236}
+          header={
+          <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg,#22d3a3,#5b9bff)" }}>
+                <span className="text-[11px] font-bold text-black">m</span>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[13px] font-semibold leading-tight truncate">Highline Records</div>
+                <div className="text-[11px] text-white/45 truncate">Pro · 12 seats</div>
+              </div>
+            </div>
+          }
+          footer={
+          <div className="text-[11px] text-white/40 px-2 py-1">v0.4.2 · module:stream</div>
+          } />
+        
+
+        {/* Main scroll area */}
+        <div className="relative flex-1 overflow-auto scroll-area">
+          <div className="px-10 pt-7 pb-28 max-w-[1280px] mx-auto">
+            {/* Page heading */}
+            <div className="flex items-end justify-between mb-7">
+              <div>
+                <div className="text-[10.5px] tracking-[0.18em] uppercase text-white/40 mb-1.5">Library</div>
+                <h1 className="text-[40px] font-semibold leading-[1.05] tracking-[-0.02em]"></h1>
+                <div className="text-[13px] text-white/50 mt-1.5">{ALBUMS.length} albums · {ALBUMS.reduce((n, a) => n + (Array.isArray(a.tracks) ? a.tracks.length : a.tracks || 0), 0)} tracks</div>
+              </div>
+              <Button variant="default" size="md">
+                <Icon.Plus width="13" height="13" /> New project
+              </Button>
+            </div>
+
+            {/* Featured */}
+            <div className="mb-10">
+              <AlbumCard album={featured} variant="feature" onPlay={onPlay} onOpen={() => setNowPlaying(featured)} />
+            </div>
+
+            {/* Recently active row */}
+            <div className="mb-10">
+              <SectionHeader
+                title="Recently active"
+                subtitle="Edited this week"
+                accent="#5b9bff"
+                action={
+                <button className="text-[12px] text-white/45 hover:text-white/85 flex items-center gap-1">
+                    See all <Icon.ChevRight width="11" height="11" />
+                  </button>
+                } />
+              
+              <div className="grid grid-cols-4 gap-5">
+                {recent.map((a) =>
+                <AlbumCard key={a.id} album={a} variant="tile" onPlay={onPlay} onOpen={() => setNowPlaying(a)} />
+                )}
+              </div>
+            </div>
+
+            {/* All albums */}
+            <div>
+              <SectionHeader
+                title="All albums"
+                subtitle={`${filtered.length} of ${ALBUMS.length} shown`}
+                action={
+                <div className="flex items-center gap-2">
+                    {/* Filter pills */}
+                    <div className="flex items-center gap-0.5 bg-white/[0.04] rounded-full p-0.5 border border-white/[0.05]">
+                      {filters.map((f) =>
+                    <Pill key={f.id} active={filter === f.id} onClick={() => setFilter(f.id)}>{f.label}</Pill>
+                    )}
+                    </div>
+                    {/* Sort */}
+                    <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value)}
+                    className="h-8 rounded-full bg-white/[0.04] border border-white/[0.06] text-[12.5px] text-white/80 px-3 pr-7 appearance-none focus:outline-none hover:bg-white/[0.06]"
+                    style={{ backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='rgba(255,255,255,0.5)' stroke-width='1.6' fill='none' stroke-linecap='round'/></svg>")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 10px center" }}>
+                    
+                      <option value="recent">Recently updated</option>
+                      <option value="name">Name (A–Z)</option>
+                      <option value="artist">Artist</option>
+                      <option value="status">Status</option>
+                    </select>
+                    {/* View toggle */}
+                    <div className="flex items-center gap-0.5 bg-white/[0.04] rounded-full p-0.5 border border-white/[0.05]">
+                      <button onClick={() => setView("grid")} className={cn("h-7 w-7 rounded-full flex items-center justify-center transition-colors", view === "grid" ? "bg-white/[0.10] text-white" : "text-white/50")}>
+                        <Icon.Grid width="13" height="13" />
+                      </button>
+                      <button onClick={() => setView("list")} className={cn("h-7 w-7 rounded-full flex items-center justify-center transition-colors", view === "list" ? "bg-white/[0.10] text-white" : "text-white/50")}>
+                        <Icon.List width="13" height="13" />
+                      </button>
+                    </div>
+                  </div>
+                } />
+              
+
+              {view === "grid" ?
+              <div className="grid grid-cols-5 gap-5">
+                  {filtered.map((a) =>
+                <AlbumCard key={a.id} album={a} variant="tile" onPlay={onPlay} onOpen={() => setNowPlaying(a)} />
+                )}
+                </div> :
+
+              <div className="rounded-2xl border border-white/[0.05] bg-white/[0.015] p-2">
+                  {filtered.map((a) =>
+                <AlbumCard
+                  key={a.id} album={a} variant="row"
+                  onPlay={onPlay}
+                  onOpen={() => setNowPlaying(a)}
+                  active={nowPlaying.id === a.id} />
+
+                )}
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mini player at the bottom */}
+      <MiniPlayer
+        cover={nowPlaying.cover}
+        label={nowPlaying.label}
+        album={nowPlaying.name}
+        trackTitle={Array.isArray(nowPlaying.tracks) ? nowPlaying.tracks[nowPlaying.activeTrack ?? 0].title : "—"}
+        accent={nowPlaying.accent}
+        playing={playing}
+        onTogglePlay={() => setPlaying((v) => !v)}
+        progress={0.42}
+        onSeek={() => {}} />
+      
+    </div>);
+
+}
+
+// ============================================================
+// Catalog page (Mobile)
+// ============================================================
+
+function MobileCatalog() {
+  const [filter, setFilter] = useState("all");
+  const [nowPlaying, setNowPlaying] = useState(ALBUMS[0]);
+  const filters = [
+  { id: "all", label: "All" },
+  { id: "Mixing", label: "Mixing" },
+  { id: "Tracking", label: "Tracking" },
+  { id: "Mastering", label: "Mastering" }];
+
+  const filtered = filter === "all" ? ALBUMS : ALBUMS.filter((a) => a.status === filter);
+
+  return (
+    <div className="relative w-full h-full rounded-[44px] overflow-hidden text-white flex flex-col"
+    style={{
+      background: "linear-gradient(165deg, #0d0e12 0%, #08090c 50%, #06070a 100%)",
+      boxShadow: "0 30px 80px -20px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.05)"
+    }}>
+      
+      <div className="absolute inset-0 pointer-events-none"
+      style={{ background: `radial-gradient(circle at 70% 10%, rgba(${hexToRgb(nowPlaying.accent)},0.18), transparent 55%)` }} />
+
+      {/* Status bar */}
+      <div className="relative flex items-center justify-between px-8 pt-3 pb-1 text-[14px] font-semibold">
+        <span className="tabular-nums">9:41</span>
+        <div className="flex items-center gap-1.5 text-white">
+          <Icon.Cell width="15" height="12" />
+          <Icon.WifiFull width="15" height="11" />
+          <div className="relative">
+            <div className="w-[22px] h-[11px] rounded-[3px] border border-white/90" />
+            <div className="absolute top-[2px] left-[2px] w-[17px] h-[7px] rounded-[1.5px] bg-white" />
+            <div className="absolute top-[3px] -right-[2px] w-[1.5px] h-[5px] rounded-sm bg-white/90" />
+          </div>
+        </div>
+      </div>
+
+      {/* Header */}
+      <div className="relative px-5 pt-4 pb-3 flex items-center justify-between">
+        <div>
+          <div className="text-[10.5px] tracking-[0.16em] uppercase text-white/45">Library</div>
+          <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.01em]">Your projects</h1>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <IconButton size={36}><Icon.Search width="16" height="16" /></IconButton>
+          <button className="h-9 w-9 rounded-full bg-white text-black flex items-center justify-center"><Icon.Plus width="16" height="16" /></button>
+        </div>
+      </div>
+
+      {/* Filter chips */}
+      <div className="relative flex items-center gap-1.5 px-5 pb-3 overflow-x-auto scroll-area">
+        {filters.map((f) =>
+        <button
+          key={f.id}
+          onClick={() => setFilter(f.id)}
+          className={cn(
+            "h-7 px-3 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors",
+            filter === f.id ? "bg-white text-black" : "bg-white/[0.06] text-white/75 border border-white/[0.06]"
+          )}>
+          
+            {f.label}
+          </button>
+        )}
+      </div>
+
+      {/* Featured (mobile sized) */}
+      <div className="relative px-5 mb-4">
+        <div onClick={() => setNowPlaying(ALBUMS[0])} className="relative rounded-2xl overflow-hidden cursor-pointer"
+        style={{ aspectRatio: "16/10" }}>
+          
+          <div className="absolute inset-0" style={{
+            backgroundImage: `url("${ALBUMS[0].cover}")`, backgroundSize: "cover", backgroundPosition: "center",
+            filter: "blur(20px) saturate(1.4)", transform: "scale(1.15)", opacity: 0.55
+          }} />
+          <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0.05), rgba(0,0,0,0.7))" }} />
+          <div className="relative h-full flex items-end gap-3 p-4">
+            <Artwork src={ALBUMS[0].cover} label={ALBUMS[0].label} accent={ALBUMS[0].accent} size={92} radius={10} />
+            <div className="flex-1 min-w-0 pb-1">
+              <div className="text-[10px] tracking-[0.14em] uppercase text-white/55 mb-1">Pinned</div>
+              <div className="text-white text-[18px] font-semibold leading-tight tracking-[-0.01em] truncate">{ALBUMS[0].name}</div>
+              <div className="text-white/65 text-[12px] truncate">{ALBUMS[0].artist}</div>
+            </div>
+            <button className="h-10 w-10 rounded-full bg-white text-black flex items-center justify-center flex-shrink-0">
+              <Icon.Play width="13" height="13" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Grid */}
+      <div className="relative flex-1 overflow-auto scroll-area px-5 pb-32">
+        <div className="text-[10.5px] tracking-[0.16em] uppercase text-white/40 mb-3">All albums · {filtered.length}</div>
+        <div className="grid grid-cols-2 gap-4">
+          {filtered.map((a) =>
+          <AlbumCard key={a.id} album={a} variant="tile" onOpen={() => setNowPlaying(a)} />
+          )}
+        </div>
+      </div>
+
+      {/* Mini player (mobile) */}
+      <div className="absolute left-3 right-3 bottom-3 rounded-2xl flex items-center gap-3 px-2.5 py-2 backdrop-blur-md"
+      style={{
+        background: `linear-gradient(135deg, rgba(${hexToRgb(nowPlaying.accent)},0.22), rgba(20,20,22,0.85))`,
+        boxShadow: "0 18px 40px -10px rgba(0,0,0,0.6), inset 0 0 0 1px rgba(255,255,255,0.06)"
+      }}>
+        
+        <Artwork src={nowPlaying.cover} label={nowPlaying.label} accent={nowPlaying.accent} size={42} radius={8} shadow={false} />
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] text-white truncate font-medium">{Array.isArray(nowPlaying.tracks) ? nowPlaying.tracks[nowPlaying.activeTrack ?? 0].title : nowPlaying.name}</div>
+          <div className="text-[11px] text-white/55 truncate">{nowPlaying.artist}</div>
+        </div>
+        <button className="h-9 w-9 rounded-full bg-white text-black flex items-center justify-center"><Icon.Play width="11" height="11" /></button>
+        <button className="h-9 w-9 rounded-full text-white/80 flex items-center justify-center"><Icon.Ffd width="16" height="16" /></button>
+      </div>
+
+      {/* Home indicator */}
+      <div className="absolute bottom-1.5 left-0 right-0 flex justify-center">
+        <div className="w-32 h-[5px] rounded-full bg-white/70" />
+      </div>
+    </div>);
+
+}
+
+// ============================================================
+// App
+// ============================================================
+
+function App() {
+  return (
+    <DesignCanvas
+      title="module:stream / Catalog"
+      subtitle="The layer above the player — library, recents, search">
+      
+      <DCSection id="catalog" title="Catalog page">
+        <DCArtboard id="catalog-desktop" label="Desktop — Library" width={1440} height={900}>
+          <div className="w-full h-full p-6"><DesktopCatalog /></div>
+        </DCArtboard>
+        <DCArtboard id="catalog-mobile" label="Mobile — Library" width={420} height={900}>
+          <div className="w-full h-full p-6"><MobileCatalog /></div>
+        </DCArtboard>
+      </DCSection>
+    </DesignCanvas>);
+
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

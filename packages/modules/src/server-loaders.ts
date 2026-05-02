@@ -19,6 +19,7 @@
 import type { TenantContext } from '@modules-fm/module-kit';
 
 import { showsBlockLoaders } from './shows/server/loaders';
+import { streamBlockLoaders } from './stream/server/loaders';
 
 export type BlockDataLoader = (
   config: unknown,
@@ -30,4 +31,5 @@ export const SERVER_BLOCK_LOADERS: Record<
   Record<string, BlockDataLoader>
 > = {
   shows: showsBlockLoaders,
+  stream: streamBlockLoaders,
 };

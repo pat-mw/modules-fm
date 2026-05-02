@@ -16,9 +16,11 @@
  */
 
 import { showsRouter } from './shows/server/orpc';
+import { streamRouter } from './stream/server/orpc';
 
 export const moduleRouters = {
   shows: showsRouter,
+  stream: streamRouter,
 } as const;
 
 export type ModuleRouters = typeof moduleRouters;

@@ -18,5 +18,6 @@
  */
 
 export const RESERVED_MOUNT_PATHS: readonly string[] = [
+  "/music",
   "/shows"
 ];

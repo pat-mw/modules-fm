@@ -26,7 +26,8 @@ import {
   tenantModules,
   tenants,
 } from '@modules-fm/db/schema/core';
-import { resolveTenant } from '@modules-fm/tenant';
+import { parseHost, resolveTenant } from '@modules-fm/tenant';
+import { clientEnv } from '@modules-fm/env/client';
 import { createServerSupabaseClient } from '@modules-fm/auth/server';
 
 import type {
@@ -225,12 +226,26 @@ export function moduleProcedure(slug: string) {
  */
 export const publicTenantProcedure = publicProcedure.use(
   async ({ context, next }) => {
-    const host = context.headers.get('host');
-    if (!host) {
+    const rawHost = context.headers.get('host');
+    if (!rawHost) {
       throw badRequest('Missing Host header');
     }
 
-    const tenant = await resolveTenant(host.split(':')[0]!);
+    // Normalise via `parseHost` so dev (`*.localhost`) and preview
+    // (`*---branch.vercel.app`) shapes both round-trip to the canonical
+    // form `resolveTenant` expects. Without this step a client-side
+    // caller of any `*.public.*` procedure on `demo.localhost`
+    // would 404 even though the SSR path renders correctly — the SSR
+    // path normalises in middleware before the rewrite to `/s/[host]`.
+    const parsed = parseHost(
+      rawHost.split(':')[0]!,
+      clientEnv.NEXT_PUBLIC_ROOT_DOMAIN,
+    );
+    if (parsed.kind !== 'tenant') {
+      throw notFound('Not a tenant host');
+    }
+
+    const tenant = await resolveTenant(parsed.host);
     if (!tenant) {
       throw notFound('Tenant not found for host');
     }

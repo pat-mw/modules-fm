@@ -15,7 +15,12 @@
     "./shows": "./src/shows/index.ts",
     "./shows/routes": "./src/shows/routes/index.ts",
     "./shows/routes/client": "./src/shows/routes/client.ts",
-    "./shows/schema": "./src/shows/schema.ts"
+    "./shows/schema": "./src/shows/schema.ts",
+    "./stream": "./src/stream/index.ts",
+    "./stream/client": "./src/stream/client/index.ts",
+    "./stream/routes": "./src/stream/routes/index.ts",
+    "./stream/server/orpc": "./src/stream/server/orpc.ts",
+    "./stream/server/types": "./src/stream/server/types.ts"
   },
   "scripts": {
     "modules:sync": "tsx --env-file-if-exists=../../.env.local scripts/sync.ts",
@@ -29,6 +34,7 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@modules-fm/audio-ui": "workspace:*",
     "@modules-fm/db": "workspace:*",
     "@modules-fm/env": "workspace:*",
     "@modules-fm/module-kit": "workspace:*",

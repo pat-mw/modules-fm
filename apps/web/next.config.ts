@@ -22,6 +22,7 @@ const config: NextConfig = {
   // `transpilePackages` tells it to include them in the compile pipeline,
   // which matches how ui-smoke wires up workspace deps.
   transpilePackages: [
+    '@modules-fm/audio-ui',
     '@modules-fm/auth',
     '@modules-fm/db',
     '@modules-fm/domains',

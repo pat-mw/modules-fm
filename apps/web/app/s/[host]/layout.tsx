@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { StreamShell } from '@modules-fm/modules/stream/client';
 import { resolveTenant } from '@modules-fm/tenant';
 import { extractFontFamilies, googleFontsHref } from '@modules-fm/tenant/fonts';
 import { SHADCN_DEFAULTS, serializeThemeToCss } from '@modules-fm/tenant/theme';
@@ -82,6 +83,21 @@ export default async function TenantSiteLayout({
     ? googleFontsHref(extractFontFamilies(tenant.theme))
     : null;
 
+  // When `stream` is enabled, wrap the page tree in `<StreamShell>` so
+  // a single `<AudioProvider>` covers every block on every tenant
+  // page (playback persists across in-site navigation) and the
+  // sticky mini-player surfaces once a queue exists. Cheap when
+  // disabled — the StreamShell import is tree-shaken out of the
+  // bundle on tenants that don't enable the module because the
+  // conditional is a constant per RSC render.
+  const streamEnabled =
+    tenant?.enabledModules.includes('stream') === true;
+  const wrapped = streamEnabled ? (
+    <StreamShell>{children}</StreamShell>
+  ) : (
+    children
+  );
+
   return (
     <>
       {fontsHref ? (
@@ -105,10 +121,10 @@ export default async function TenantSiteLayout({
           with the toggle. Otherwise (default), keep the existing
           `.dark` wrapper for the artist-pinned mode. */}
       {userToggleable
-        ? children
+        ? wrapped
         : isDark
-          ? <div className="dark">{children}</div>
-          : children}
+          ? <div className="dark">{wrapped}</div>
+          : wrapped}
     </>
   );
 }

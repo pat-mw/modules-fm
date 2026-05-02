@@ -1,0 +1,80 @@
+/* shadcn-globals.css
+ * shadcn dark theme tokens, tuned to match the module:stream aesthetic.
+ * HSL channel format (no hsl() wrapper) so Tailwind can compose
+ * `hsl(var(--token) / <alpha>)` for arbitrary opacity.
+ *
+ * The companion file `module-stream-extras.css` adds anything not in vanilla shadcn.
+ */
+
+@layer base {
+  :root {
+    /* Light tokens (kept for completeness — app runs dark) */
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 240 5% 64.9%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    /* Surfaces — pulled from #0a0a0b / #07080a / #08090c gradient origins */
+    --background: 240 6% 4%;          /* ~ #0a0a0b */
+    --foreground: 240 5% 90%;         /* ~ #e5e5e5 */
+
+    --card: 240 6% 7%;
+    --card-foreground: 240 5% 90%;
+
+    --popover: 240 6% 7%;
+    --popover-foreground: 240 5% 90%;
+
+    /* Primary: white-on-dark CTA (matches existing "Play" button) */
+    --primary: 0 0% 100%;
+    --primary-foreground: 240 6% 4%;
+
+    /* Secondary: subtle white-tinted surface (was bg-white/[0.06]) */
+    --secondary: 0 0% 100%;
+    --secondary-foreground: 0 0% 95%;
+
+    --muted: 0 0% 100%;
+    --muted-foreground: 0 0% 55%;
+
+    --accent: 0 0% 100%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 0 0% 100%;
+    --input: 0 0% 100%;
+    --ring: 0 0% 100%;
+
+    --radius: 0.5rem;
+  }
+
+}
+
+/* Outside @layer so Tailwind's CDN preflight can't override these. */
+html, body, #root { height: 100%; }
+html { background: hsl(var(--background)); }
+body {
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}

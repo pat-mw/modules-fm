@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-luma",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "../ui/src/styles/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "phosphor",
+  "aliases": {
+    "components": "@modules-fm/audio-ui/components",
+    "ui": "@modules-fm/audio-ui/components",
+    "hooks": "@modules-fm/audio-ui/hooks",
+    "lib": "@modules-fm/audio-ui/lib",
+    "utils": "@modules-fm/audio-ui/lib/utils"
+  },
+  "registries": {
+    "@audio": "https://audio-ui.xyz/r/{name}.json"
+  }
+}
