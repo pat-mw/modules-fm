@@ -17,13 +17,22 @@ The canonical docs live in the Fumadocs app under `apps/docs/content/docs/`. The
 
 Then load the active workstream:
 
-1. Read `scratchpads/mvp-surfaces/update_01.md` — the workstream kickoff. It names the slice plan, the carry-forward ground rules from the prior workstream, and where the entry state lives.
-2. Read the highest-numbered `update_NN.md` in `scratchpads/mvp-surfaces/` to see the most recent session's state. Only read earlier updates in `mvp-surfaces/` if you need context on a specific slice.
-3. Skim `scratchpads/mvp-surfaces/verification-outstanding.md` if it exists — it lists local-env checks still owed on each open PR. If you're about to open a new PR, add a section for it before pushing. If the current sandbox can't run Supabase / `pnpm dev`, everything that needs a live stack goes there rather than being silently skipped.
+`scratchpads/` is the cross-session memory of every in-flight initiative on this repo. Each workstream gets its own subdirectory named by feature — `scratchpads/mvp-surfaces/`, `scratchpads/custom-domains/`, `scratchpads/stream/`, `scratchpads/dashboard-ui-finesse/`. Inside each subdirectory:
 
-`scratchpads/bootstrap/` is the **archived** scaffolding workstream — the package scaffolds, `apps/web` skeleton, `hero` module, fumadocs migration, and seed all landed there. Its final state is `bootstrap/update_19.md`. Don't read bootstrap updates end-to-end; only open a specific one when you're debugging something the scaffolding phase touched and a commit message or `update_01.md` ground rule points you at it.
+- `update_01.md` — the workstream kickoff: slice plan, ground rules carried forward from prior workstreams, entry state.
+- `update_NN.md` — one per session, in order. The latest is the most recent state.
+- `verification-outstanding.md` — optional; lists local-env checks owed on each open PR for that workstream.
+- A few workstreams archive a `README.md` or similar with retro notes when they wrap.
 
-Any brand-new feature that's meaningfully separate from the `mvp-surfaces/` slice plan gets its own subdirectory (e.g. `scratchpads/custom-domains/`). In that case, also read that subdirectory's updates the same way.
+How to pick the right one:
+
+1. **If the user names a workstream in their prompt** (e.g. "continuing the stream workstream", "pick up dashboard-ui-finesse"), that's the directory. Read `<workstream>/update_01.md` first, then the highest-numbered `update_NN.md`. Only read earlier updates if you need context on a specific slice the latest references.
+2. **If the user doesn't name one**, list `scratchpads/`, look at modification times, and ask which one to pick up. Don't guess — workstreams overlap and the wrong choice is a silent waste of context.
+3. **Skim `verification-outstanding.md`** for the chosen workstream if it exists — it surfaces "this PR can't run smoke locally yet" caveats. If you're about to open a new PR, add a section for it before pushing. If the current sandbox can't run Supabase / `pnpm dev`, everything that needs a live stack goes there rather than being silently skipped.
+
+**Archived workstreams.** Some subdirectories are wrap-ups, not in-flight. Tell the difference by reading the final update's `State:` field — `complete` with no follow-up update means archived. Examples that have wrapped up include `scratchpads/bootstrap/` (the original scaffolding phase — package scaffolds, `apps/web` skeleton, `hero` module, fumadocs migration, seed all landed there; final state is `bootstrap/update_19.md`). Don't read archived updates end-to-end; only open a specific one when you're debugging something that workstream touched and a commit message or kickoff `update_01.md` points you at it.
+
+Any brand-new feature that's meaningfully separate from any in-flight workstream gets its own subdirectory. Don't fold scope-creep into a sibling workstream's slice plan — open a new directory with its own `update_01.md` kickoff.
 
 ## Step 2 — Confirm understanding
 
@@ -42,7 +51,7 @@ Then stop and wait for the user to confirm or redirect.
 
 When the user gives you a task:
 
-1. Decide whether it continues an existing scratchpad or starts a new one. Name scratchpads by feature or session, not by date: `scratchpads/mvp-surfaces/`, `scratchpads/custom-domains/`, `scratchpads/theme-editor/`. Most in-flight MVP work currently lands inside `scratchpads/mvp-surfaces/` — only spin up a new top-level directory when the work is meaningfully separate from that workstream's slice plan.
+1. Decide whether it continues an existing scratchpad or starts a new one. Name scratchpads by feature or session, not by date: `scratchpads/mvp-surfaces/`, `scratchpads/custom-domains/`, `scratchpads/theme-editor/`, `scratchpads/stream/`. Continue an existing workstream when the task is a slice on its plan; spin up a new top-level directory only when the task is meaningfully separate from any in-flight workstream's slice plan.
 
 2. Before writing code, write a plan into `scratchpads/[name]/update_[next-number].md`. The number is zero-padded: `update_01.md`, `update_02.md`. The plan captures intent; the code captures execution.
 
@@ -101,6 +110,31 @@ When the user signals they're stopping (e.g. "let's stop here," "pick this up la
    - Do NOT dump the whole plan — scratchpads already hold it. The handoff prompt is a pointer, not a re-derivation.
 
 The handoff prompt exists because scratchpad context only helps if the next session actually reads it. A tight, prescriptive opening prompt makes sure it does.
+
+## Mobile / live dev preview
+
+When the user wants to test the app on their phone (or any device on their tailnet — iPad, second laptop), default to **Tailscale Serve** via the helper script in this repo. Don't reach for ngrok, Cloudflare quick tunnels, or `localhost`-with-IP; those don't get the per-branch deterministic URLs, parallel-mapping support, or the tunnel-host tenant routing the Tailscale flow gives you.
+
+End state — once `pnpm dev` is up:
+
+```sh
+pnpm dev:mobile          # forward :3000 to https://<host>:<port>
+pnpm dev:mobile:list     # show all current Serve mappings
+pnpm dev:mobile:off      # tear down the mapping for :3000
+pnpm dev:mobile:reset    # `tailscale serve reset` (wipe all)
+pnpm teardown            # stop everything this worktree spun up — dev + tunnels
+```
+
+Each git branch hashes deterministically to a unique HTTPS port, so re-running on the same branch reuses the same URL (stable QR), and parallel branches/agents on the same machine coexist without clashing.
+
+When you give the user the URL, **always print BOTH the root and the demo-tenant variant** so they don't have to remember the cookie magic:
+
+- **Root (platform shell — marketing, dashboard, login, signup):** `https://<host>:<port>/`
+- **Demo tenant microsite:** `https://<host>:<port>/?_tenant=demo` — the middleware sets a sticky `_tunnel_tenant=demo` cookie on first hit; subsequent navigation inside the tenant stays put. Visit `?_tenant=` (empty) to clear the cookie and return to root.
+
+Tunnel-host tenant routing is dev-only: `parseHost` recognises `.ts.net`, `.trycloudflare.com`, and `.ngrok*` suffixes and treats them as root by default unless a query param / cookie opts into a tenant. Production hosts are unaffected.
+
+If `tailscale serve` errors with "your Tailscale account does not support getting TLS certs", the tailnet needs HTTPS Certificates enabled at https://login.tailscale.com/admin/dns — ask the user to flip it; don't proceed until certs work.
 
 ## Ownership and maintenance
 
