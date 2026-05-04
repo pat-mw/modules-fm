@@ -13,14 +13,15 @@
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "hooks": "@/hooks",
-    "lib": "@/lib",
     "utils": "@modules-fm/ui/lib/utils",
-    "ui": "@modules-fm/ui/components"
+    "ui": "@modules-fm/ui/components",
+    "lib": "@/lib",
+    "hooks": "@/hooks"
   },
   "registries": {
     "@magicui": "https://magicui.design/r/{name}.json",
     "@originui": "https://originui.com/r/{name}.json",
-    "@aceternity": "https://ui.aceternity.com/registry/{name}.json"
+    "@aceternity": "https://ui.aceternity.com/registry/{name}.json",
+    "@skiper-ui": "https://skiper-ui.com/registry/{name}.json"
   }
 }

@@ -36,6 +36,11 @@ const config: NextConfig = {
   images: {
     remotePatterns: supabasePattern ? [supabasePattern] : [],
   },
+  // Hide the Next.js dev-mode segment indicator (the floating "N" badge
+  // bottom-left). It overlays the marketing landing's hero canvas and
+  // makes design review noisy. Production builds never render it
+  // regardless — this just silences it in dev.
+  devIndicators: false,
 };
 
 export default config;
