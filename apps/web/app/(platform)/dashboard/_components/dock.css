@@ -1,0 +1,55 @@
+/*
+ * Dock chrome utilities — scoped under `.dashboard-dock` so they
+ * never leak into other surfaces. Imported only from the dock
+ * chrome; the sidebar variant pays no cost.
+ *
+ * The four classnames are referenced by `spotlight-navbar.tsx`:
+ *   .spotlight-nav         marker for the dock <nav>
+ *   .spotlight-nav-bg      glassy background fill
+ *   .glass-border          1px borders that pick up theme contrast
+ *   .spotlight-nav-shadow  ambient drop shadow
+ */
+
+.dashboard-dock .spotlight-nav {
+  /* Light-mode CSS variables consumed by the inline radial-gradient
+     inside spotlight-navbar.tsx. .dark below overrides for dark. */
+  --spotlight-color: rgba(0, 0, 0, 0.08);
+  --ambience-color: rgba(0, 0, 0, 0.8);
+}
+
+.dark .dashboard-dock .spotlight-nav {
+  --spotlight-color: rgba(255, 255, 255, 0.15);
+  --ambience-color: rgba(255, 255, 255, 1);
+}
+
+.dashboard-dock .spotlight-nav-bg {
+  background-color: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+.dark .dashboard-dock .spotlight-nav-bg {
+  background-color: rgba(15, 15, 15, 0.6);
+}
+
+.dashboard-dock .glass-border {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.dark .dashboard-dock .glass-border {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.dashboard-dock .spotlight-nav-shadow {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.6) inset,
+    0 8px 24px -6px rgba(0, 0, 0, 0.18),
+    0 2px 6px -2px rgba(0, 0, 0, 0.12);
+}
+
+.dark .dashboard-dock .spotlight-nav-shadow {
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 8px 24px -6px rgba(0, 0, 0, 0.6),
+    0 2px 6px -2px rgba(0, 0, 0, 0.4);
+}
