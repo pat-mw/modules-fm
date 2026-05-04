@@ -1,15 +1,18 @@
 'use client';
 
-import { use, useEffect, useId, useState } from 'react';
+import { use, useId, useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
 
+// useSyncExternalStore returns the server snapshot during SSR and the
+// client snapshot after hydration — the same client-mount detection as
+// useEffect(setMounted), but without the effect-driven state update
+// that React Compiler's lint flags as a cascading render.
+const subscribe = () => () => {};
+const getServerSnapshot = () => false;
+const getClientSnapshot = () => true;
+
 export function Mermaid({ chart }: { chart: string }) {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
+  const mounted = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
   if (!mounted) return null;
   return <MermaidContent chart={chart} />;
 }
