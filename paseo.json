@@ -1,5 +1,6 @@
 {
   "worktree": {
-    "setup": "ln -sf $HOME/dev/modules-fm/.env.local .env.local && pnpm install"
+    "setup": "ln -sf $HOME/dev/modules-fm/.env.local .env.local && pnpm install",
+    "teardown": "./scripts/worktree-teardown.sh"
   }
 }

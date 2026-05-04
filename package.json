@@ -25,7 +25,8 @@
     "dev:mobile": "./scripts/dev-mobile.sh",
     "dev:mobile:off": "./scripts/dev-mobile.sh --off",
     "dev:mobile:reset": "./scripts/dev-mobile.sh --off --all",
-    "dev:mobile:list": "./scripts/dev-mobile.sh --list"
+    "dev:mobile:list": "./scripts/dev-mobile.sh --list",
+    "teardown": "./scripts/worktree-teardown.sh"
   },
   "devDependencies": {
     "turbo": "^2.3.0",
