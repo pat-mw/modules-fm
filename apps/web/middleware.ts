@@ -2,7 +2,16 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 import { clientEnv } from '@modules-fm/env/client';
-import { parseHost } from '@modules-fm/tenant/host';
+import { isDevTunnelHost, parseHost } from '@modules-fm/tenant/host';
+
+/**
+ * Query param recognised on dev-tunnel hosts (Tailscale / Cloudflare /
+ * ngrok) that overrides `NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG` for a
+ * single request. Lets one Tailscale Serve mapping target multiple
+ * tenants (`?_tenant=demo`, `?_tenant=other-artist`) without rebooting
+ * the dev server.
+ */
+const DEV_TUNNEL_TENANT_QUERY = '_tenant';
 
 /**
  * Edge middleware. Does three things, in order:
@@ -65,7 +74,23 @@ export const config = {
 
 export async function middleware(req: NextRequest) {
   const hostname = (req.headers.get('host') ?? '').split(':')[0] ?? '';
-  const parsed = parseHost(hostname, clientEnv.NEXT_PUBLIC_ROOT_DOMAIN);
+
+  // Dev-tunnel tenant resolution. Priority:
+  //   1. `?_tenant=<slug>` query param (per-request override, set by
+  //      `dev-mobile.sh --tenant <slug>` so each preview can target a
+  //      different tenant from the same Tailscale node).
+  //   2. `NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG` env (static default).
+  // Both inputs are ignored unless the host is on a recognised tunnel
+  // suffix — production hosts cannot be hijacked via query.
+  const tunnelOverride = req.nextUrl.searchParams.get(DEV_TUNNEL_TENANT_QUERY);
+  const tunnelTenantSlug =
+    isDevTunnelHost(hostname)
+      ? tunnelOverride ?? clientEnv.NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG ?? null
+      : null;
+
+  const parsed = parseHost(hostname, clientEnv.NEXT_PUBLIC_ROOT_DOMAIN, {
+    tunnelTenantSlug,
+  });
   const { pathname } = req.nextUrl;
 
   // ── Tenant host handling ───────────────────────────────────────────

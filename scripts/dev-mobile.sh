@@ -11,12 +11,14 @@
 # MagicDNS hostname.
 #
 # Usage:
-#   ./scripts/dev-mobile.sh                # forward 3000 (default)
-#   ./scripts/dev-mobile.sh 4000           # forward a different local port
-#   ./scripts/dev-mobile.sh --off          # tear down (whatever maps to :3000)
-#   ./scripts/dev-mobile.sh --off 4000     # tear down mapping for :4000
-#   ./scripts/dev-mobile.sh --off --all    # `tailscale serve reset` (wipe everything)
-#   ./scripts/dev-mobile.sh --list         # show current Serve mappings
+#   ./scripts/dev-mobile.sh                       # forward :3000 (default)
+#   ./scripts/dev-mobile.sh 4000                  # forward a different local port
+#   ./scripts/dev-mobile.sh --tenant demo         # target a specific tenant
+#                                                 # (appends ?_tenant=demo to URL/QR)
+#   ./scripts/dev-mobile.sh --off                 # tear down whatever maps to :3000
+#   ./scripts/dev-mobile.sh --off 4000            # tear down mapping for :4000
+#   ./scripts/dev-mobile.sh --off --all           # `tailscale serve reset` (wipe all)
+#   ./scripts/dev-mobile.sh --list                # show current Serve mappings
 #
 # Prereqs (one-time):
 #   - tailscale CLI installed + daemon running + this device authed
@@ -33,13 +35,26 @@ set -euo pipefail
 
 OFF=0; ALL=0; LIST=0
 LOCAL_PORT=""
-for arg in "$@"; do
+TENANT=""
+while (( $# )); do
+  arg="$1"
   case "$arg" in
     --off|-d|--down) OFF=1 ;;
     --all) ALL=1 ;;
     --list|-l|ls|list) LIST=1 ;;
+    --tenant|-t)
+      shift
+      TENANT="${1:-}"
+      if [[ -z "$TENANT" ]]; then
+        echo "error: --tenant requires a slug" >&2
+        exit 2
+      fi
+      ;;
+    --tenant=*)
+      TENANT="${arg#--tenant=}"
+      ;;
     --help|-h)
-      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -55,6 +70,7 @@ for arg in "$@"; do
       fi
       ;;
   esac
+  shift
 done
 LOCAL_PORT="${LOCAL_PORT:-3000}"
 
@@ -200,10 +216,18 @@ if [[ "$STATE" != "same" ]]; then
 fi
 
 URL="https://$HOST:$PORT"
+# `--tenant` appends `?_tenant=<slug>` so the middleware overrides the
+# default `NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG` for this one preview.
+# Encoded into both the printed URL and the QR — the phone scan lands
+# directly on the chosen tenant.
+if [[ -n "$TENANT" ]]; then
+  URL="$URL/?_tenant=$TENANT"
+fi
 
 echo
 printf "branch:  %s\n" "$SLUG"
 printf "local:   :%s\n" "$LOCAL_PORT"
+[[ -n "$TENANT" ]] && printf "tenant:  %s\n" "$TENANT"
 printf "url:     %s\n" "$URL"
 echo
 
