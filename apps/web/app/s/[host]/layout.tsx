@@ -69,13 +69,38 @@ export default async function TenantSiteLayout({
           { vars: { dark: fullDark } },
           { scope: '.dark', mode: 'dark-only' },
         );
+    } else if (isDark) {
+      // Non-toggleable + dark: the artist's chosen scheme is dark and
+      // the page tree is wrapped in `<div className="dark">` below.
+      // We dual-emit at BOTH `:root` AND `.dark` so the tenant's
+      // tokens are authoritative everywhere — including descendants
+      // of the wrapper. Without the `.dark` block, `globals.css`'s
+      // own `.dark { --primary: …; --background: … }` defaults beat
+      // the tenant's `:root` declarations on specificity inside the
+      // wrapper, silently restoring shadcn's stock dark palette
+      // (e.g. CTAs render near-white instead of the tenant's
+      // primary). With both rules at the same specificity, source
+      // order wins and the tenant `<style>` lands after the compiled
+      // CSS link in `<head>`. The `:root` rule still applies to the
+      // body / `<html>` so nothing painted outside the wrapper goes
+      // back to the dashboard's light defaults.
+      const userDark = (tenant.theme.vars?.dark ?? {}) as Record<string, string>;
+      const fullDark = { ...SHADCN_DEFAULTS.dark, ...userDark };
+      css =
+        serializeThemeToCss(
+          { vars: { dark: fullDark } },
+          { scope: ':root', mode: 'dark-only' },
+        ) +
+        serializeThemeToCss(
+          { vars: { dark: fullDark } },
+          { scope: '.dark', mode: 'dark-only' },
+        );
     } else {
-      const mode: 'light' | 'dark' = isDark ? 'dark' : 'light';
-      const userVars = (tenant.theme.vars?.[mode] ?? {}) as Record<string, string>;
-      const fullVars = { ...SHADCN_DEFAULTS[mode], ...userVars };
+      const userLight = (tenant.theme.vars?.light ?? {}) as Record<string, string>;
+      const fullLight = { ...SHADCN_DEFAULTS.light, ...userLight };
       css = serializeThemeToCss(
-        { vars: { [mode]: fullVars } },
-        { mode: isDark ? 'dark-only' : 'light-only' },
+        { vars: { light: fullLight } },
+        { scope: ':root', mode: 'light-only' },
       );
     }
   }
