@@ -2,6 +2,14 @@
 node_modules
 .pnpm-store
 
+# graphify
+*graphify-out/
+*graphify-out
+*.graphify/output
+
+# claude code worktree scratch
+.claude/worktrees/
+
 # builds
 .next
 .turbo
