@@ -2,13 +2,23 @@
 
 /**
  * `/dashboard/settings` control for the per-tenant navigation chrome
- * variant. Mirrors the optimistic `useTransition` + `router.refresh()`
- * shape of the sibling `<DashboardThemeToggle>`. Posts via the
- * generic `commitTenantPreferences` server action — no new action
- * needed when extending `TenantPreferences` with new keys.
+ * variant. Mirrors the optimistic shape of the sibling
+ * `<DashboardThemeToggle>` — useState for the radio, useTransition
+ * for the server action — but ends with a full
+ * `window.location.reload()` rather than `router.refresh()`.
+ *
+ * Why: the chrome dispatch lives in `(shell)/layout.tsx`, a child
+ * of `dashboard/layout.tsx`. `revalidatePath('/dashboard', 'layout')`
+ * + `router.refresh()` cleanly invalidates the parent layout's RSC
+ * (the chrome theme `<style>` tag picks up new tenant prefs that
+ * way) but doesn't reliably reconcile a *component-type swap*
+ * (`<DashboardSidebarChrome>` ↔ `<DashboardDockChrome>`) inside the
+ * child layout. Empirically the chrome stays as-is until the user
+ * hits F5. A hard reload guarantees a fresh layout tree on the
+ * next paint, which is the desired behaviour anyway since the
+ * whole shell visibly changes.
  */
 
-import { useRouter } from 'next/navigation';
 import { useId, useState, useTransition } from 'react';
 
 import type { NavMode } from '@modules-fm/db/schema/core';
@@ -33,7 +43,6 @@ const LABELS: Record<NavMode, { title: string; description: string }> = {
 };
 
 export function NavModeSetting({ initial }: { initial: NavMode }) {
-  const router = useRouter();
   const [value, setValue] = useState<NavMode>(initial);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -54,7 +63,9 @@ export function NavModeSetting({ initial }: { initial: NavMode }) {
         setError(result.error);
         return;
       }
-      router.refresh();
+      // See file-level comment for why this is a hard reload
+      // rather than `router.refresh()`.
+      window.location.reload();
     });
   };
 
