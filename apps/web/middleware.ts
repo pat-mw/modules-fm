@@ -5,13 +5,20 @@ import { clientEnv } from '@modules-fm/env/client';
 import { isDevTunnelHost, parseHost } from '@modules-fm/tenant/host';
 
 /**
- * Query param recognised on dev-tunnel hosts (Tailscale / Cloudflare /
- * ngrok) that overrides `NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG` for a
- * single request. Lets one Tailscale Serve mapping target multiple
- * tenants (`?_tenant=demo`, `?_tenant=other-artist`) without rebooting
- * the dev server.
+ * Per-request query param + sticky cookie that opt a dev-tunnel host
+ * (Tailscale / Cloudflare / ngrok) into tenant-microsite preview.
+ *
+ *   `https://tunnel/`                       → root (default — dashboard / login work)
+ *   `https://tunnel/?_tenant=demo`          → set cookie, render `demo` microsite
+ *   `https://tunnel/about`  (cookie set)    → render demo's `/about`
+ *   `https://tunnel/?_tenant=`              → clear cookie, back to root
+ *
+ * The cookie is dev-only and scoped to the tunnel host. Production
+ * hosts ignore both query and cookie because `parseHost` only honours
+ * `tunnelTenantSlug` for hosts on a recognised tunnel suffix.
  */
 const DEV_TUNNEL_TENANT_QUERY = '_tenant';
+const DEV_TUNNEL_TENANT_COOKIE = '_tunnel_tenant';
 
 /**
  * Edge middleware. Does three things, in order:
@@ -74,19 +81,30 @@ export const config = {
 
 export async function middleware(req: NextRequest) {
   const hostname = (req.headers.get('host') ?? '').split(':')[0] ?? '';
+  const isTunnel = isDevTunnelHost(hostname);
 
-  // Dev-tunnel tenant resolution. Priority:
-  //   1. `?_tenant=<slug>` query param (per-request override, set by
-  //      `dev-mobile.sh --tenant <slug>` so each preview can target a
-  //      different tenant from the same Tailscale node).
-  //   2. `NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG` env (static default).
-  // Both inputs are ignored unless the host is on a recognised tunnel
-  // suffix — production hosts cannot be hijacked via query.
-  const tunnelOverride = req.nextUrl.searchParams.get(DEV_TUNNEL_TENANT_QUERY);
-  const tunnelTenantSlug =
-    isDevTunnelHost(hostname)
-      ? tunnelOverride ?? clientEnv.NEXT_PUBLIC_DEV_TUNNEL_TENANT_SLUG ?? null
-      : null;
+  // Dev-tunnel tenant resolution. Priority on tunnel hosts:
+  //   1. `?_tenant=<slug>` query param — per-request override. Set by
+  //      `dev-mobile.sh --tenant <slug>` so a phone scan lands on the
+  //      chosen tenant immediately. Empty value (`?_tenant=`) clears
+  //      the cookie and reverts to root.
+  //   2. `_tunnel_tenant` cookie — sticky persistence across nav so
+  //      `<Link>` clicks inside a tenant microsite don't drop back to
+  //      root.
+  //   3. Otherwise → root.
+  // Production hosts ignore both because `parseHost`'s tunnel branch
+  // only fires on recognised tunnel suffixes.
+  const tunnelQueryRaw = isTunnel
+    ? req.nextUrl.searchParams.get(DEV_TUNNEL_TENANT_QUERY)
+    : null;
+  const tunnelCookie = isTunnel
+    ? (req.cookies.get(DEV_TUNNEL_TENANT_COOKIE)?.value ?? null)
+    : null;
+  const tunnelTenantSlug = isTunnel
+    ? (tunnelQueryRaw !== null
+        ? (tunnelQueryRaw || null) // explicit `?_tenant=` clears
+        : tunnelCookie)
+    : null;
 
   const parsed = parseHost(hostname, clientEnv.NEXT_PUBLIC_ROOT_DOMAIN, {
     tunnelTenantSlug,
@@ -94,26 +112,46 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   // ── Tenant host handling ───────────────────────────────────────────
+  let response: NextResponse;
   if (parsed.kind === 'tenant') {
     if (
       PLATFORM_ONLY_PATH_PREFIXES.some(
         (p) => pathname === p || pathname.startsWith(`${p}/`),
       )
     ) {
-      return NextResponse.redirect(new URL('/', req.url));
+      response = NextResponse.redirect(new URL('/', req.url));
+    } else {
+      // Rewrite /foo → /s/<host>/foo. The `s/[host]` route group is
+      // the microsite root; encoding the host makes custom domains
+      // with dots round-trip through the URL safely.
+      const url = req.nextUrl.clone();
+      const rest = pathname === '/' ? '' : pathname;
+      url.pathname = `/s/${encodeURIComponent(parsed.host)}${rest}`;
+      response = NextResponse.rewrite(url);
     }
-
-    // Rewrite /foo → /s/<host>/foo. The `s/[host]` route group is the
-    // microsite root; encoding the host makes custom domains with dots
-    // round-trip through the URL safely.
-    const url = req.nextUrl.clone();
-    const rest = pathname === '/' ? '' : pathname;
-    url.pathname = `/s/${encodeURIComponent(parsed.host)}${rest}`;
-    return NextResponse.rewrite(url);
+  } else {
+    // ── Root host: refresh Supabase auth cookies ────────────────────
+    response = await updateSupabaseSession(req);
   }
 
-  // ── Root host: refresh Supabase auth cookies ──────────────────────
-  return updateSupabaseSession(req);
+  // Persist or clear the tunnel-tenant cookie when the request carried
+  // an explicit `?_tenant=` query. Done here so it applies to BOTH
+  // root and tenant responses (the user might toggle from either).
+  if (isTunnel && tunnelQueryRaw !== null) {
+    if (tunnelQueryRaw) {
+      response.cookies.set(DEV_TUNNEL_TENANT_COOKIE, tunnelQueryRaw, {
+        path: '/',
+        sameSite: 'lax',
+        httpOnly: false, // cleared via JS / browser dev tools is fine
+        // No domain set — defaults to current host so the cookie is
+        // scoped to the exact tunnel hostname.
+      });
+    } else {
+      response.cookies.delete(DEV_TUNNEL_TENANT_COOKIE);
+    }
+  }
+
+  return response;
 }
 
 /**

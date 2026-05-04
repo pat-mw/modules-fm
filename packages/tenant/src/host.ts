@@ -115,13 +115,24 @@ export function parseHost(
 
   // ── Dev tunnel (Tailscale Serve / Cloudflare / ngrok) ────────────────
   // Hosts on a recognised tunnel suffix have no canonical tenant — they
-  // exist so a developer can preview the app from another device. When
-  // a tunnel slug is configured (only in dev/preview, never in prod),
-  // every tunnel host maps to that one tenant. Otherwise we fall through
-  // to the custom-domain resolver and the request 404s — same as before
-  // this branch existed, so production is unaffected.
-  if (config?.tunnelTenantSlug && isDevTunnelHost(host)) {
-    return classifySubdomain(config.tunnelTenantSlug, rootDomain);
+  // exist so a developer can preview the app from another device.
+  //
+  // Default: behave as ROOT — `/`, `/dashboard`, `/login`, `/signup`,
+  // and the rest of the platform shell all work over the tunnel just
+  // like `localhost:3000`. Without this branch, tunnel hosts would
+  // fall through to the custom-domain resolver and 404 (no real
+  // `custom_domains` row matches a `*.ts.net` host).
+  //
+  // Override: when the caller passes a `tunnelTenantSlug` (typically
+  // resolved from a `?_tenant=<slug>` query + sticky cookie), the
+  // tunnel host parses as that one tenant for the request — lets
+  // a developer preview a tenant microsite without wiring a real
+  // custom-domain row.
+  if (isDevTunnelHost(host)) {
+    if (config?.tunnelTenantSlug) {
+      return classifySubdomain(config.tunnelTenantSlug, rootDomain);
+    }
+    return { kind: 'root' };
   }
 
   // ── Vercel preview — `<slug>---<branch>.vercel.app` ──────────────────
