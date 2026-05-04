@@ -1,0 +1,5 @@
+{
+  "worktree": {
+    "setup": "ln -sf $HOME/dev/modules-fm/.env.local .env.local && pnpm install"
+  }
+}
