@@ -220,7 +220,7 @@ export function BuilderDemo() {
                 }}
               >
                 <span>Border</span>
-                <span>{(weight[0] / 20).toFixed(1)}px</span>
+                <span>{((weight[0] ?? 0) / 20).toFixed(1)}px</span>
               </div>
               <Slider value={weight} onValueChange={setWeight} min={0} max={100} />
             </div>

@@ -145,7 +145,7 @@ export const createAnimation = (
         to: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)',
       },
     };
-    const clip = clipMap[start] ?? clipMap['bottom-up'];
+    const clip = clipMap[start] ?? clipMap['bottom-up']!;
     return {
       name: `${variant}-${start}${blur ? '-blur' : ''}`,
       css: `
@@ -288,7 +288,7 @@ export const createAnimation = (
         lightTo: 'polygon(-71% 50%, 50% 171%, 250% 71%, 150% -71%)',
       },
     };
-    const paths = polygonMap[start] ?? polygonMap['top-left'];
+    const paths = polygonMap[start] ?? polygonMap['top-left']!;
     return {
       name: `${variant}-${start}${blur ? '-blur' : ''}`,
       css: `
