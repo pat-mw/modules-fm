@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { AudioProvider } from '@modules-fm/ui/audio';
 
 import { PersistentMiniPlayer } from './PersistentMiniPlayer';
+import { PersistentNowPlayingSheet } from './PersistentNowPlayingSheet';
 
 /**
  * Site-wide audio shell mounted in `apps/web/app/s/[host]/layout.tsx`
@@ -23,6 +24,7 @@ export function StreamShell({ children }: { children: ReactNode }) {
     <AudioProvider tracks={[]}>
       {children}
       <PersistentMiniPlayer />
+      <PersistentNowPlayingSheet />
     </AudioProvider>
   );
 }
