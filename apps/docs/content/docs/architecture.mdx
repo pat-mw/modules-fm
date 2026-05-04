@@ -240,7 +240,7 @@ apps/web/app/
 
 Schema lives in two places:
 
-- **Core tables** in `packages/db/src/schema/core.ts` — platform-level (tenants, users, pages, etc.)
+- **Core tables** in `packages/db/src/schema/core.ts` — platform-level (tenants, tenant_settings, users, pages, etc.)
 - **Module-owned tables** in `packages/modules/src/<slug>/schema.ts` — prefixed `m_<slug>_`
 
 A single barrel in `packages/db/src/schema/index.ts` re-exports both so Drizzle migrations see the full picture.
@@ -291,6 +291,19 @@ export const tenantMembers = pgTable('tenant_members', {
   pk: primaryKey({ columns: [t.tenantId, t.userId] }),
   userIdx: index('tenant_members_user_idx').on(t.userId),
 }));
+
+// Generic per-tenant preferences. JSONB so new keys don't need
+// a migration; validation happens at the oRPC boundary
+// (`packages/orpc/src/routers/tenant-settings.ts`). Same
+// wide-DB / narrow-Zod split as `tenants.theme`. Currently
+// carries `dashboardChromeTheme` (chrome opt-in driving the
+// /dashboard/settings → "Theme on dashboard" toggle).
+export const tenantSettings = pgTable('tenant_settings', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  preferences: jsonb('preferences').$type<TenantPreferences>().default({}).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
 
 export const customDomains = pgTable('custom_domains', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -401,6 +414,24 @@ export type TenantTheme = {
   // `dark-only`) and the `.dark` wrapper on the tenant layout.
   // Defaults to `'light'` when absent.
   defaultMode?: 'light' | 'dark';
+  // When true, the public layout dual-emits both modes
+  // (`:root { light } .dark { dark }`) and the visitor's choice
+  // flips `<html>.dark` at runtime via the root-mounted
+  // `next-themes` provider. See [Theme §3.1](/docs/theme#31-public-emit-modes).
+  userToggleable?: boolean;
+};
+
+// Per-tenant preferences unrelated to theme vars themselves.
+// Lives in `tenant_settings.preferences`. Extend by adding
+// keys here; no migration needed (JSONB).
+export type TenantPreferences = {
+  // Opt the dashboard chrome (sidebar, header, content
+  // backgrounds, primary buttons) into the tenant's saved
+  // theme. Light/dark within the chrome follows the operator's
+  // sidebar mode toggle (next-themes), independently of
+  // `tenants.theme.defaultMode` (which controls the public site).
+  // Toggled from `/dashboard/settings`.
+  dashboardChromeTheme?: boolean;
 };
 ```
 
@@ -687,6 +718,7 @@ packages/orpc/src/
 │   ├── health.ts
 │   ├── auth.ts             # me, whoami, signIn/Out, signUp, resetPassword
 │   ├── tenants.ts          # create, checkSlugAvailability (used by /welcome subdomain picker)
+│   ├── tenant-settings.ts  # generic per-tenant preferences (commit, get) — see [Theme §1](/docs/theme#1-the-load-bearing-premise)
 │   ├── members.ts
 │   ├── pages.ts            # getById/create/update/publish/unpublish/delete + commit (draft flush)
 │   ├── pageBlocks.ts       # create/update/reorder/remove (seed + admin paths)
