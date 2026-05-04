@@ -54,15 +54,16 @@ export function CrowdCanvas({
     const randomRange = (min: number, max: number) =>
       min + Math.random() * (max - min);
     const randomIndex = (arr: unknown[]) => Math.floor(randomRange(0, arr.length));
-    const removeFromArray = <T,>(arr: T[], i: number): T => arr.splice(i, 1)[0];
+    const removeFromArray = <T,>(arr: T[], i: number): T => arr.splice(i, 1)[0]!;
     const removeItemFromArray = <T,>(arr: T[], item: T) =>
       removeFromArray(arr, arr.indexOf(item));
     const removeRandomFromArray = <T,>(arr: T[]) => removeFromArray(arr, randomIndex(arr));
-    const getRandomFromArray = <T,>(arr: T[]): T => arr[randomIndex(arr)];
+    const getRandomFromArray = <T,>(arr: T[]): T => arr[randomIndex(arr)]!;
 
+    type Rect = [number, number, number, number];
     interface Peep {
       image: HTMLImageElement;
-      rect: number[];
+      rect: Rect;
       width: number;
       height: number;
       x: number;
@@ -70,7 +71,7 @@ export function CrowdCanvas({
       anchorY: number;
       scaleX: number;
       walk: gsap.core.Timeline | null;
-      setRect: (r: number[]) => void;
+      setRect: (r: Rect) => void;
       render: (c: CanvasRenderingContext2D) => void;
     }
 
@@ -79,10 +80,10 @@ export function CrowdCanvas({
     const availablePeeps: Peep[] = [];
     const crowd: Peep[] = [];
 
-    const createPeep = (image: HTMLImageElement, rect: number[]): Peep => {
+    const createPeep = (image: HTMLImageElement, rect: Rect): Peep => {
       const peep: Peep = {
         image,
-        rect: [],
+        rect: [0, 0, 0, 0],
         width: 0,
         height: 0,
         x: 0,
