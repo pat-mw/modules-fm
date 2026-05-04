@@ -40,9 +40,11 @@ Three non-negotiable consequences:
   `tenant_settings.preferences.dashboardChromeTheme` via the
   "Theme on dashboard" toggle on `/dashboard/settings` to make
   the chrome adopt the tenant's saved theme — light or dark
-  follows the operator's sidebar mode toggle (`next-themes`),
-  decoupled from `tenants.theme.defaultMode` (which still
-  controls the public render). Three preview surfaces inside
+  follows the operator's sidebar mode toggle (the
+  root-mounted `next-themes` provider; see
+  [§3.2](#32-next-themes-provider)), decoupled from
+  `tenants.theme.defaultMode` (which still controls the public
+  render). Three preview surfaces inside
   the dashboard *also* render with the tenant theme applied
   under a scoped `[data-theme-preview]` wrapper regardless of
   the opt-in: the theme editor's live preview, the page
@@ -76,8 +78,22 @@ export type TenantTheme = {
   // Which scheme the published tenant site renders.
   // `'light'` when absent.
   defaultMode?: TenantThemeDefaultMode;
+  // When true, the public layout dual-emits both modes
+  // (`:root { light } .dark { dark }`) and the visitor's
+  // choice flips `<html>.dark` at runtime. When absent
+  // (the default), only `defaultMode` is emitted.
+  // See §3.1 Public emit modes.
+  userToggleable?: boolean;
 };
 ```
+
+Per-tenant settings unrelated to the theme live in a sibling
+table, `tenant_settings`, with a JSONB `preferences` column.
+That row currently carries `dashboardChromeTheme` (the chrome
+opt-in described in §1); future preference keys extend
+`TenantPreferences` without a migration. See
+[Architecture §6 Schema](/docs/architecture#6-schema) for the
+table snapshot.
 
 The full variable list + the Zod validator live in
 `@modules-fm/tenant/theme`. The DB schema intentionally types
@@ -111,11 +127,12 @@ for keys that don't appear in any panel.
 
 The tenant layout resolves the tenant once per request (shared
 with the page RSC via `unstable_cache`), serialises the theme,
-and emits a `<style>` tag before `children`. Two structural
-choices fall out of `defaultMode`:
+and emits a `<style>` tag before `children`. The exact shape
+depends on `theme.userToggleable` — see [§3.1](#31-public-emit-modes)
+for the two paths.
 
 ```tsx
-// apps/web/app/s/[host]/layout.tsx
+// apps/web/app/s/[host]/layout.tsx (single-mode path)
 const tenant = await resolveTenant(decodeURIComponent(host));
 const isDark = tenant?.theme.defaultMode === 'dark';
 const mode: 'light' | 'dark' = isDark ? 'dark' : 'light';
@@ -158,6 +175,62 @@ For dark mode the layout additionally wraps `children` in a
 `<div className="dark">` so shadcn's class-variant `dark:`
 Tailwind utilities engage on the same render. An empty theme
 emits the empty string — no `<style>` tag at all.
+
+### 3.1 Public emit modes
+
+The tenant layout branches on `theme.userToggleable`:
+
+- **Single-mode (default).** The path shown above. Only the
+  artist's chosen `defaultMode` is emitted. The `<div className="dark">`
+  wrapper is added when dark. This is the historical behaviour
+  and remains the default — existing tenants pick it up without
+  any data change because `userToggleable` is absent.
+- **Dual-emit (`userToggleable: true`).** The layout calls
+  `serializeThemeToCss` twice — once for light into `:root`,
+  once for dark into `.dark` — producing both selectors in the
+  same `<style>` block. The static `<div className="dark">` wrapper
+  is **skipped**. `<html>.dark` is owned by the root-mounted
+  `next-themes` provider (see [§3.2](#32-next-themes-provider)),
+  and a visitor-side toggle block flips it at runtime without a
+  re-render. Per-tenant origin isolation is automatic via the
+  provider's localStorage key.
+
+```css
+/* userToggleable=true emit, both modes co-resident */
+:root{--primary:oklch(0.55 0.25 260);--background:oklch(1 0 0);}
+.dark{--primary:oklch(0.70 0.18 260);--background:oklch(0.15 0.01 260);}
+```
+
+`defaultMode` is still meaningful when `userToggleable=true`:
+sub-slice 3 (in flight at time of writing) re-wires per-origin
+`<ThemeProvider defaultTheme={…}>` so a first-time tenant
+visitor sees the artist's preferred mode rather than the
+operator's OS preference. The schema flag and the public
+dual-emit landed in [PR #77](https://github.com/pat-mw/modules-fm/pull/77);
+the visitor toggle block and editor switch are tracked in the
+slice C scoping doc at
+[`scratchpads/dashboard-theme-updates/update_04.md`](https://github.com/pat-mw/modules-fm/blob/main/scratchpads/dashboard-theme-updates/update_04.md).
+
+### 3.2 next-themes provider
+
+`next-themes` is mounted root-wide at
+[`apps/web/app/providers.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/providers.tsx)
+with `attribute="class"`, `defaultTheme="system"`, and
+`enableSystem`. The same provider serves three audiences:
+
+- **Operators on the dashboard** — sidebar Light/Dark/System
+  toggle (`<SidebarModeToggle>` from `@modules-fm/ui`) flips
+  `<html>.dark`. This is the operator's UI preference and is
+  decoupled from `tenants.theme.defaultMode`.
+- **Operators with `dashboardChromeTheme` ON** — the dashboard
+  chrome flips between the tenant's saved light + dark variants
+  in step with the sidebar toggle (see [§6](#6-theme-on-dashboard-previews)).
+- **Visitors on tenant origins with `userToggleable=true`** —
+  the same provider already covers the tenant origin (single
+  Next.js deployment, single client tree), so the visitor
+  toggle block can call `useTheme()` without a parallel mount.
+  localStorage is per-origin, so a visitor's choice on
+  `artist-a.modules.fm` doesn't leak to `artist-b.modules.fm`.
 
 ### Fonts
 
@@ -465,16 +538,22 @@ via the shared `bustTenantCaches` pattern.
 The v1 surface covers most of the day-one editor needs.
 Remaining open extensions:
 
-- **User-toggleable dark mode on tenant sites.** v1 burns the
-  artist's chosen `defaultMode` into the published render. A
-  tenant-chrome slice can add a visitor-facing Light / Dark
-  button that flips the `.dark` wrapper at runtime; the
-  serialiser already emits the `.dark` shape on demand. Full
-  scoping doc — schema (`theme.userToggleable`), FOUC-blocking
-  inline script, cookie strategy, the new `site-controls`
-  module that hosts the toggle block, and the dashboard-preview
-  re-wiring — lives at
+- **User-toggleable dark mode on tenant sites — partly shipped.**
+  Sub-slice 1 ([PR #77](https://github.com/pat-mw/modules-fm/pull/77))
+  landed the `theme.userToggleable` schema flag and the public
+  layout's dual-emit (`:root { light } .dark { dark }`); see
+  [§3.1](#31-public-emit-modes). What remains: a `site-controls`
+  module hosting the visitor-facing toggle block, an editor
+  Switch on `/dashboard/theme` to flip the flag, and per-origin
+  `<ThemeProvider defaultTheme={…}>` so a first-time visitor
+  sees the artist's preferred mode rather than the operator's
+  OS preference. Sub-slice 2 (toggle block) and sub-slice 3
+  (editor + per-origin provider) are scoped in
   [`scratchpads/dashboard-theme-updates/update_04.md`](https://github.com/pat-mw/modules-fm/blob/main/scratchpads/dashboard-theme-updates/update_04.md).
+  Note: the scoping doc recommended a custom cookie + inline
+  FOUC `<script>`; the actual implementation in #77 found that
+  next-themes is already root-wide and so reuses it instead —
+  no new cookie code, no new inline script.
 - **Logo + favicon picker.** Gated on the asset-handling slice;
   `tenants.theme` has room for a `logoAssetId` / `favicon` key
   once the asset store exists.
