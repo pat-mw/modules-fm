@@ -1,10 +1,12 @@
 import { headers as nextHeaders } from 'next/headers';
 
 import { getUser } from '@modules-fm/auth/server';
-import type { TenantTheme } from '@modules-fm/db/schema/core';
+import type { NavMode, TenantTheme } from '@modules-fm/db/schema/core';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 
+import { parseNavMode } from '../../_lib/nav-mode';
 import { DashboardThemeToggle } from './_components/dashboard-theme-toggle';
+import { NavModeSetting } from './_components/nav-mode-setting';
 
 export const metadata = { title: 'Settings · modules.fm' };
 
@@ -31,7 +33,7 @@ export default async function DashboardSettings() {
 
   // Tenant-scoped caller for the settings row. Mirrors the
   // (shell)/layout.tsx pattern.
-  let tenantPrefs: { dashboardChromeTheme?: boolean } = {};
+  let tenantPrefs: { dashboardChromeTheme?: boolean; navMode?: NavMode } = {};
   if (first) {
     const scoped = new Headers(incoming);
     scoped.set('x-tenant-id', first.tenant.id);
@@ -40,6 +42,7 @@ export default async function DashboardSettings() {
     tenantPrefs = settings.preferences ?? {};
   }
   const themeOverridden = first ? hasThemeOverrides(first.tenant.theme) : false;
+  const navMode = parseNavMode(tenantPrefs.navMode);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-8 py-10">
@@ -81,6 +84,13 @@ export default async function DashboardSettings() {
             initial={tenantPrefs.dashboardChromeTheme ?? false}
             showNoThemeWarning={!themeOverridden}
           />
+        </section>
+      ) : null}
+
+      {first ? (
+        <section className="border-border/60 bg-card space-y-4 rounded-lg border p-6">
+          <h2 className="text-sm font-medium">Navigation</h2>
+          <NavModeSetting initial={navMode} />
         </section>
       ) : null}
     </div>
