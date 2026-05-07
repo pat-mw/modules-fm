@@ -26,6 +26,14 @@ export type AlbumRow = {
   releaseDate: string;
   genre: string | null;
   coverUrl: string | null;
+  /**
+   * Cover artwork's asset id. `null` when no cover is set. Surfaced
+   * alongside `coverUrl` so dashboard editors can pre-select the
+   * existing asset in the `<AssetPicker>` without an extra
+   * lookup. Public tier callers don't strictly need this — they
+   * render via `coverUrl` — but it's stable and cheap to pass.
+   */
+  coverAssetId: string | null;
   description: string | null;
   externalLinks: Record<string, string> | null;
   /**
@@ -35,6 +43,15 @@ export type AlbumRow = {
    * per album when curating. Drizzle column lands in slice F.
    */
   accent: string;
+  /**
+   * Visibility tier — `'public'` rows are listed in catalog blocks;
+   * `'private'` rows are hidden from public catalog reads (only
+   * exposed when the caller is a tenant member or via a share
+   * link). The `'public'` tier in `loadAlbums` already filters
+   * `visibility = 'public'`, so public-tier callers will only ever
+   * see `'public'` here; auth-tier callers (dashboard) see both.
+   */
+  visibility: 'public' | 'private';
 };
 
 /**
@@ -50,6 +67,16 @@ export type TrackRow = {
   durationSec: number | null;
   audioUrl: string;
   coverUrl: string | null;
+  /** Cover asset id — see `AlbumRow.coverAssetId` for rationale. */
+  coverAssetId: string | null;
+  /**
+   * Audio asset id — `null` for shell rows (track exists but no
+   * file uploaded). The dashboard editor needs this to pre-show
+   * the existing audio in the `<AudioAssetPicker>`; public catalog
+   * reads always have it set (tracks without audio are filtered
+   * out at `queries.ts`).
+   */
+  audioAssetId: string | null;
   position: number | null;
   /**
    * Per-album accent (hex) propagated onto the track so the
@@ -58,4 +85,6 @@ export type TrackRow = {
    * album. `null` for singles (no album).
    */
   accent: string | null;
+  /** See `AlbumRow.visibility`. */
+  visibility: 'public' | 'private';
 };

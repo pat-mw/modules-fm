@@ -146,8 +146,11 @@ export async function resolveTrackShare(
       durationSec: row.track.durationSec,
       audioUrl,
       coverUrl,
+      coverAssetId: row.track.coverAssetId,
+      audioAssetId: row.track.audioAssetId,
       position: row.track.position,
       accent: row.accent ?? album?.accent ?? null,
+      visibility: row.track.visibility,
     },
   };
 }

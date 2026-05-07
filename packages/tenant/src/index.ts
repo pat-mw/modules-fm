@@ -15,4 +15,8 @@ export {
 // Re-exports for convenience so the common imports don't need to
 // remember which subpath they come from.
 export { RESERVED_SUBDOMAINS, SLUG_REGEX, isValidTenantSlug } from './reserved';
-export { parseHost, type ParsedHost } from './host';
+export {
+  parseHost,
+  getTenantPublicUrl,
+  type ParsedHost,
+} from './host';

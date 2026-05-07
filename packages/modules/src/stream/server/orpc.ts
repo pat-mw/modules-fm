@@ -239,6 +239,71 @@ export const streamRouter = {
       return { ok: true as const };
     }),
 
+  /**
+   * Drag-reorder for albums in the discography. Single transaction
+   * that rewrites every row's `position` sequentially `0, 1, 2…`.
+   * Cross-tenant ids are silently filtered by the WHERE clause.
+   */
+  albumsReorder: moduleProcedure('stream')
+    .input(z.object({ ids: z.array(z.string().uuid()).max(500) }))
+    .handler(async ({ context, input }) => {
+      if (input.ids.length === 0) return { ok: true as const };
+      await context.db.transaction(async (tx) => {
+        for (let i = 0; i < input.ids.length; i++) {
+          const id = input.ids[i]!;
+          await tx
+            .update(streamAlbums)
+            .set({ position: i, updatedAt: new Date() })
+            .where(
+              and(
+                eq(streamAlbums.id, id),
+                eq(streamAlbums.tenantId, context.tenant.id),
+              ),
+            );
+        }
+      });
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      return { ok: true as const };
+    }),
+
+  /**
+   * Drag-reorder for tracks within a single album, or across the
+   * "singles" group when `albumId` is null. The supplied id list
+   * defines the new order. `position` is rewritten `1, 2, 3…` for
+   * the listed ids — same convention as `shows.reorder`.
+   */
+  tracksReorder: moduleProcedure('stream')
+    .input(
+      z.object({
+        albumId: z.string().uuid().nullable(),
+        ids: z.array(z.string().uuid()).max(500),
+      }),
+    )
+    .handler(async ({ context, input }) => {
+      if (input.ids.length === 0) return { ok: true as const };
+      await context.db.transaction(async (tx) => {
+        for (let i = 0; i < input.ids.length; i++) {
+          const id = input.ids[i]!;
+          await tx
+            .update(streamTracks)
+            .set({ position: i + 1, updatedAt: new Date() })
+            .where(
+              and(
+                eq(streamTracks.id, id),
+                eq(streamTracks.tenantId, context.tenant.id),
+              ),
+            );
+        }
+      });
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      if (input.albumId) {
+        revalidateTag(
+          `tenant:${context.tenant.id}:stream:album:${input.albumId}`,
+        );
+      }
+      return { ok: true as const };
+    }),
+
   // ── share links (slice I) ─────────────────────────────────────
   //
   // Anonymous links per `update_16_streaming-spec.md` §6. The

@@ -62,12 +62,14 @@ function toAlbumRow(row: AlbumDbRow, coverStorageKey: string | null): AlbumRow {
     releaseDate: row.releaseDate ?? '',
     genre: row.genre,
     coverUrl: coverStorageKey ? getAssetPublicUrl(coverStorageKey) : null,
+    coverAssetId: row.coverAssetId,
     description: row.description,
     externalLinks:
       row.externalLinks && Object.keys(row.externalLinks).length > 0
         ? row.externalLinks
         : null,
     accent: row.accent,
+    visibility: row.visibility,
   };
 }
 
@@ -101,8 +103,11 @@ async function buildTrackRows(
         durationSec: r.durationSec,
         audioUrl,
         coverUrl: r.coverStorageKey ? getAssetPublicUrl(r.coverStorageKey) : null,
+        coverAssetId: r.coverAssetId,
+        audioAssetId: r.audioAssetId,
         position: r.position,
         accent: r.accent,
+        visibility: r.visibility,
       };
     }),
   );
@@ -438,8 +443,11 @@ export async function loadAllTracks(
               return sk ? getAssetPublicUrl(sk) : null;
             })()
           : null,
+        coverAssetId: r.track.coverAssetId,
+        audioAssetId: r.track.audioAssetId,
         position: r.track.position,
         accent: r.accent ?? null,
+        visibility: r.track.visibility,
       };
     }),
   );
