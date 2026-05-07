@@ -1,27 +1,38 @@
 /**
  * oRPC router for the `stream` module.
  *
- * Slice D wires the public procedures against in-memory mock data
- * from `./mock-data.ts`. Slice F switches them to Drizzle reads
- * against `m_stream_albums` / `m_stream_tracks`. Procedure names +
- * input shapes are stable from slice C forward — only handler
- * bodies change.
+ * Slice F (this file): handlers swapped from in-memory mock data to
+ * Drizzle reads via `./queries.ts`. The shared queries layer also
+ * powers the SSR loaders (`./loaders.ts`) so dashboard preview +
+ * tenant microsite render the same data.
  *
- * Surfaces:
- *   - artist-facing dashboard procedures gated on `moduleProcedure('stream')`
- *     (slice H fills out the CRUD).
+ * Surfaces (two-tier read model):
+ *
+ *   - **Top-level reads** (`albums` / `latest` / `album` / `track` /
+ *     `tracksByIds`) gated on `moduleProcedure('stream')`. Block
+ *     `useData` hooks and Editors hit these from the dashboard,
+ *     where the `Host` header is the platform host —
+ *     `moduleProcedure` resolves tenancy from the `x-tenant-id`
+ *     header set by `<DashboardOrpcProvider>`. Caller tier `'auth'`
+ *     → 15min audio TTL, all visibilities exposed.
+ *   - **`public.*` mirrors** via `publicTenantProcedure` —
+ *     visitor-facing reads. Tenant resolved from the `Host` header.
+ *     Caller tier `'public'` → 24h audio TTL, only `visibility =
+ *     'public'` rows surfaced.
  *   - `updateSettings` — local Zod-validated implementation since
  *     core `tenantModules.updateSettings` is a stub. Pattern matches
  *     `shows.updateSettings`.
- *   - `public.*` — `publicTenantProcedure` reads consumed by both
- *     SSR routes and client-side block hooks.
+ *   - artist CRUD procedures land in slice H, gated on
+ *     `moduleProcedure('stream')`.
  *
- * Tenant scoping caveat (slice D only): mock data is shared across
- * every tenant. Slice F adds `WHERE tenant_id = ctx.tenant.id` at
- * the Drizzle layer.
+ * Audio URL handling: the queries layer pre-bakes `audioUrl` into
+ * the response. Block code is unchanged — it consumes the same
+ * `TrackRow.audioUrl: string` shape — but now that string is a
+ * short-lived signed URL into the private `tenant-audio` bucket.
  */
 
 import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
 import { revalidateTag } from 'next/cache';
 
 import {
@@ -29,19 +40,61 @@ import {
   publicTenantProcedure,
 } from '@modules-fm/module-kit/procedures';
 
+import { streamAlbums, streamShareLinks, streamTracks } from '../schema';
 import { settingsSchema, type StreamSettings } from '../settings';
 import {
-  MOCK_ALBUM_BY_SLUG,
-  MOCK_ALBUMS_BY_RELEASE,
-  MOCK_TRACK_BY_ID,
-  MOCK_TRACK_BY_SLUG,
-  tracksForAlbum,
-} from './mock-data';
+  loadAlbumBySlug,
+  loadAlbums,
+  loadAllTracks,
+  loadLatestAlbum,
+  loadTrackBySlug,
+  loadTracksByIds,
+} from './queries';
+import { listShareLinks } from './share-links';
 import type { AlbumRow, TrackRow } from './types';
 
 export type { AlbumRow, TrackRow };
 
 const slugInput = z.object({ slug: z.string().min(1).max(120) });
+const albumsInput = z
+  .object({
+    limit: z.number().int().min(1).max(100).default(50),
+  })
+  .optional();
+const tracksByIdsInput = z.object({
+  ids: z.array(z.string().min(1)).max(100),
+});
+
+const slugRegex = /^[a-z0-9-]+$/;
+const visibilityEnum = z.enum(['public', 'private']);
+
+const albumCreateInput = z.object({
+  slug: z.string().min(1).max(120).regex(slugRegex),
+  title: z.string().min(1).max(200),
+  releaseDate: z.string().date().optional(),
+  genre: z.string().max(80).optional(),
+  description: z.string().max(10_000).optional(),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#888888'),
+  coverAssetId: z.string().uuid().optional(),
+  visibility: visibilityEnum.default('public'),
+});
+const albumUpdateInput = albumCreateInput.partial().extend({
+  id: z.string().uuid(),
+});
+
+const trackCreateInput = z.object({
+  slug: z.string().min(1).max(120).regex(slugRegex),
+  title: z.string().min(1).max(200),
+  albumId: z.string().uuid().optional(),
+  position: z.number().int().min(1).max(999).optional(),
+  durationSec: z.number().int().min(1).max(99_999).optional(),
+  audioAssetId: z.string().uuid().optional(),
+  coverAssetId: z.string().uuid().optional(),
+  visibility: visibilityEnum.default('public'),
+});
+const trackUpdateInput = trackCreateInput.partial().extend({
+  id: z.string().uuid(),
+});
 
 export const streamRouter = {
   // ── per-tenant settings (artist-facing) ──────────────────────
@@ -57,89 +110,330 @@ export const streamRouter = {
       // validated by the middleware schema; we just bust caches so
       // public renderers re-read once settings logic lands.
       revalidateTag(`tenant:${context.tenant.id}`);
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
       return input satisfies StreamSettings;
     }),
 
-  // ── visitor-facing reads (slice D fills these in) ───────────
+  // ── artist CRUD (slice H) ─────────────────────────────────────
+  //
+  // All gated on `moduleProcedure('stream')` — caller must be a
+  // member of the tenant + the `stream` module enabled. Mutations
+  // bust the public read caches via `revalidateTag` so visitors
+  // see updates within the next request.
 
-  public: {
-    /**
-     * List published albums for the current tenant, newest-first by
-     * release date. Slice D returns mock rows; slice F joins
-     * `m_stream_albums` to `assets` for the cover URL.
-     */
-    albums: publicTenantProcedure
+  albumCreate: moduleProcedure('stream')
+    .input(albumCreateInput)
+    .handler(async ({ context, input }) => {
+      const [row] = await context.db
+        .insert(streamAlbums)
+        .values({
+          tenantId: context.tenant.id,
+          slug: input.slug,
+          title: input.title,
+          releaseDate: input.releaseDate ?? null,
+          genre: input.genre ?? null,
+          description: input.description ?? null,
+          accent: input.accent,
+          coverAssetId: input.coverAssetId ?? null,
+          visibility: input.visibility,
+        })
+        .returning();
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      return row;
+    }),
+
+  albumUpdate: moduleProcedure('stream')
+    .input(albumUpdateInput)
+    .handler(async ({ context, input }) => {
+      const { id, ...patch } = input;
+      const [row] = await context.db
+        .update(streamAlbums)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(
+          and(
+            eq(streamAlbums.id, id),
+            eq(streamAlbums.tenantId, context.tenant.id),
+          ),
+        )
+        .returning();
+      if (!row) throw new Error('Album not found');
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      revalidateTag(`tenant:${context.tenant.id}:stream:album:${id}`);
+      return row;
+    }),
+
+  albumRemove: moduleProcedure('stream')
+    .input(z.object({ id: z.string().uuid() }))
+    .handler(async ({ context, input }) => {
+      // Cascade in the schema deletes child tracks via FK.
+      await context.db
+        .delete(streamAlbums)
+        .where(
+          and(
+            eq(streamAlbums.id, input.id),
+            eq(streamAlbums.tenantId, context.tenant.id),
+          ),
+        );
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      return { ok: true as const };
+    }),
+
+  trackCreate: moduleProcedure('stream')
+    .input(trackCreateInput)
+    .handler(async ({ context, input }) => {
+      const [row] = await context.db
+        .insert(streamTracks)
+        .values({
+          tenantId: context.tenant.id,
+          slug: input.slug,
+          title: input.title,
+          albumId: input.albumId ?? null,
+          position: input.position ?? null,
+          durationSec: input.durationSec ?? null,
+          audioAssetId: input.audioAssetId ?? null,
+          coverAssetId: input.coverAssetId ?? null,
+          visibility: input.visibility,
+        })
+        .returning();
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      if (input.albumId) {
+        revalidateTag(`tenant:${context.tenant.id}:stream:album:${input.albumId}`);
+      }
+      return row;
+    }),
+
+  trackUpdate: moduleProcedure('stream')
+    .input(trackUpdateInput)
+    .handler(async ({ context, input }) => {
+      const { id, ...patch } = input;
+      const [row] = await context.db
+        .update(streamTracks)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(
+          and(
+            eq(streamTracks.id, id),
+            eq(streamTracks.tenantId, context.tenant.id),
+          ),
+        )
+        .returning();
+      if (!row) throw new Error('Track not found');
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      if (row.albumId) {
+        revalidateTag(`tenant:${context.tenant.id}:stream:album:${row.albumId}`);
+      }
+      return row;
+    }),
+
+  trackRemove: moduleProcedure('stream')
+    .input(z.object({ id: z.string().uuid() }))
+    .handler(async ({ context, input }) => {
+      await context.db
+        .delete(streamTracks)
+        .where(
+          and(
+            eq(streamTracks.id, input.id),
+            eq(streamTracks.tenantId, context.tenant.id),
+          ),
+        );
+      revalidateTag(`tenant:${context.tenant.id}:stream`);
+      return { ok: true as const };
+    }),
+
+  // ── share links (slice I) ─────────────────────────────────────
+  //
+  // Anonymous links per `update_16_streaming-spec.md` §6. The
+  // resolver route at `app/s/[host]/share/[shareId]/page.tsx`
+  // calls `loadShareLink` + `resolveTrack/AlbumShare` directly —
+  // it doesn't traverse oRPC. These procedures are
+  // dashboard-facing only.
+
+  shareLinks: {
+    list: moduleProcedure('stream').handler(async ({ context }) =>
+      listShareLinks(context.tenant.id),
+    ),
+
+    create: moduleProcedure('stream')
       .input(
         z
           .object({
-            limit: z.number().int().min(1).max(100).default(50),
+            scope: z.enum(['track', 'album']),
+            trackId: z.string().uuid().optional(),
+            albumId: z.string().uuid().optional(),
+            label: z.string().max(200).optional(),
+            expiresAt: z.string().datetime().optional(),
           })
-          .optional(),
+          .superRefine((val, ctx) => {
+            if (val.scope === 'track' && !val.trackId) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: 'trackId is required when scope=track',
+                path: ['trackId'],
+              });
+            }
+            if (val.scope === 'album' && !val.albumId) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                message: 'albumId is required when scope=album',
+                path: ['albumId'],
+              });
+            }
+          }),
       )
-      .handler(async ({ input }): Promise<AlbumRow[]> => {
-        const limit = input?.limit ?? 50;
-        return MOCK_ALBUMS_BY_RELEASE.slice(0, limit);
+      .handler(async ({ context, input }) => {
+        // Verify the target row belongs to this tenant — defence
+        // in depth so a forged trackId can't create a link to
+        // another tenant's content.
+        if (input.scope === 'track') {
+          const [row] = await context.db
+            .select({ id: streamTracks.id })
+            .from(streamTracks)
+            .where(
+              and(
+                eq(streamTracks.id, input.trackId!),
+                eq(streamTracks.tenantId, context.tenant.id),
+              ),
+            )
+            .limit(1);
+          if (!row) throw new Error('Track not found in tenant');
+        } else {
+          const [row] = await context.db
+            .select({ id: streamAlbums.id })
+            .from(streamAlbums)
+            .where(
+              and(
+                eq(streamAlbums.id, input.albumId!),
+                eq(streamAlbums.tenantId, context.tenant.id),
+              ),
+            )
+            .limit(1);
+          if (!row) throw new Error('Album not found in tenant');
+        }
+
+        const [row] = await context.db
+          .insert(streamShareLinks)
+          .values({
+            tenantId: context.tenant.id,
+            scope: input.scope,
+            trackId: input.scope === 'track' ? input.trackId : null,
+            albumId: input.scope === 'album' ? input.albumId : null,
+            label: input.label ?? null,
+            expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
+          })
+          .returning();
+        return row;
       }),
 
-    /**
-     * Most recent published album, or `null` when the artist has
-     * none yet.
-     */
-    latest: publicTenantProcedure.handler(
-      async (): Promise<AlbumRow | null> =>
-        MOCK_ALBUMS_BY_RELEASE[0] ?? null,
+    revoke: moduleProcedure('stream')
+      .input(z.object({ id: z.string().uuid() }))
+      .handler(async ({ context, input }) => {
+        const [row] = await context.db
+          .update(streamShareLinks)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(streamShareLinks.id, input.id),
+              eq(streamShareLinks.tenantId, context.tenant.id),
+            ),
+          )
+          .returning();
+        if (!row) throw new Error('Share link not found');
+        return row;
+      }),
+  },
+
+  // ── module-authenticated reads (dashboard-side: useData hooks,
+  //    Editors, anything called from inside <DashboardOrpcProvider>)
+  //    ────────────────────────────────────────────────────────
+
+  albums: moduleProcedure('stream')
+    .input(albumsInput)
+    .handler(
+      async ({ context, input }): Promise<AlbumRow[]> =>
+        loadAlbums(context.tenant.id, 'auth', input?.limit),
     ),
 
-    /**
-     * One album + its tracks by slug. Returns `null` for unknown
-     * slugs so callers can `notFound()` cleanly.
-     */
+  latest: moduleProcedure('stream').handler(
+    async ({ context }): Promise<AlbumRow | null> =>
+      loadLatestAlbum(context.tenant.id, 'auth'),
+  ),
+
+  album: moduleProcedure('stream')
+    .input(slugInput)
+    .handler(
+      async ({
+        context,
+        input,
+      }): Promise<{ album: AlbumRow; tracks: TrackRow[] } | null> =>
+        loadAlbumBySlug(context.tenant.id, input.slug, 'auth'),
+    ),
+
+  track: moduleProcedure('stream')
+    .input(slugInput)
+    .handler(
+      async ({
+        context,
+        input,
+      }): Promise<{ track: TrackRow; album: AlbumRow | null } | null> =>
+        loadTrackBySlug(context.tenant.id, input.slug, 'auth'),
+    ),
+
+  tracksByIds: moduleProcedure('stream')
+    .input(tracksByIdsInput)
+    .handler(
+      async ({ context, input }): Promise<TrackRow[]> =>
+        loadTracksByIds(context.tenant.id, input.ids, 'auth'),
+    ),
+
+  /**
+   * Flat list of every track for the tenant — no `audioAssetId
+   * IS NOT NULL` filter. Powers the slice H dashboard Tracks tab
+   * + slice I share-link target picker.
+   */
+  tracksAll: moduleProcedure('stream').handler(
+    async ({ context }): Promise<TrackRow[]> =>
+      loadAllTracks(context.tenant.id, 'auth'),
+  ),
+
+  // ── visitor-facing reads (tenant microsite client) ──────────
+
+  public: {
+    albums: publicTenantProcedure
+      .input(albumsInput)
+      .handler(
+        async ({ context, input }): Promise<AlbumRow[]> =>
+          loadAlbums(context.tenant.id, 'public', input?.limit),
+      ),
+
+    latest: publicTenantProcedure.handler(
+      async ({ context }): Promise<AlbumRow | null> =>
+        loadLatestAlbum(context.tenant.id, 'public'),
+    ),
+
     album: publicTenantProcedure
       .input(slugInput)
       .handler(
         async ({
+          context,
           input,
-        }): Promise<{ album: AlbumRow; tracks: TrackRow[] } | null> => {
-          const album = MOCK_ALBUM_BY_SLUG.get(input.slug);
-          if (!album) return null;
-          return { album, tracks: tracksForAlbum(album.id) };
-        },
+        }): Promise<{ album: AlbumRow; tracks: TrackRow[] } | null> =>
+          loadAlbumBySlug(context.tenant.id, input.slug, 'public'),
       ),
 
-    /**
-     * One track + its album by slug.
-     */
     track: publicTenantProcedure
       .input(slugInput)
       .handler(
         async ({
+          context,
           input,
-        }): Promise<{ track: TrackRow; album: AlbumRow | null } | null> => {
-          const track = MOCK_TRACK_BY_SLUG.get(input.slug);
-          if (!track) return null;
-          const album = track.albumId
-            ? (MOCK_ALBUMS_BY_RELEASE.find((a) => a.id === track.albumId) ??
-              null)
-            : null;
-          return { track, album };
-        },
+        }): Promise<{ track: TrackRow; album: AlbumRow | null } | null> =>
+          loadTrackBySlug(context.tenant.id, input.slug, 'public'),
       ),
 
-    /**
-     * Resolve an arbitrary set of track ids — used by the
-     * `track-list` and `mini-player` blocks (slice E) when the
-     * artist hand-picks tracks. Order of the returned array
-     * matches the input `ids` order; missing ids are skipped.
-     */
     tracksByIds: publicTenantProcedure
-      .input(z.object({ ids: z.array(z.string().min(1)).max(100) }))
-      .handler(async ({ input }): Promise<TrackRow[]> => {
-        const out: TrackRow[] = [];
-        for (const id of input.ids) {
-          const t = MOCK_TRACK_BY_ID.get(id);
-          if (t) out.push(t);
-        }
-        return out;
-      }),
+      .input(tracksByIdsInput)
+      .handler(
+        async ({ context, input }): Promise<TrackRow[]> =>
+          loadTracksByIds(context.tenant.id, input.ids, 'public'),
+      ),
   },
 };

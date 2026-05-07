@@ -16,8 +16,8 @@
  */
 
 /**
- * Public-facing album shape returned by `stream.public.albums`,
- * `latest`, and `album`.
+ * Album shape returned by `stream.albums`, `latest`, `album` (and
+ * their `public.*` mirrors). Same shape regardless of tier.
  */
 export type AlbumRow = {
   id: string;
@@ -51,4 +51,11 @@ export type TrackRow = {
   audioUrl: string;
   coverUrl: string | null;
   position: number | null;
+  /**
+   * Per-album accent (hex) propagated onto the track so the
+   * client-side mini-player can resolve it without a separate
+   * accent map lookup. Same value for every track on the same
+   * album. `null` for singles (no album).
+   */
+  accent: string | null;
 };

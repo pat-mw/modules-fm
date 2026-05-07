@@ -18,9 +18,11 @@ import {
 import type { streamRouter } from '../../server/orpc';
 import type { MiniPlayerBlockConfig } from './schema';
 
+// Module-authenticated tier — see `streamRouter` for the two-tier
+// read model.
 type StreamClient = RouterClient<{
   modules: {
-    stream: { public: { albums: typeof streamRouter.public.albums } };
+    stream: { albums: typeof streamRouter.albums };
   };
 }>;
 
@@ -32,7 +34,7 @@ export function MiniPlayerBlockEditor({
   const { data: albums = [] } = useQuery({
     queryKey: ['stream', 'mini-player-block', 'albums'],
     queryFn: async () =>
-      orpcClient ? orpcClient.modules.stream.public.albums() : [],
+      orpcClient ? orpcClient.modules.stream.albums() : [],
     enabled: orpcClient !== null,
     staleTime: 30_000,
   });

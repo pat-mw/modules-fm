@@ -122,6 +122,7 @@ export function AlbumEditor({
       audioUrl: '',
       coverUrl: draft.coverUrl,
       position: trackDraft.length + 1,
+      accent: draft.accent ?? null,
     };
     setTrackDraft([...trackDraft, next]);
   };

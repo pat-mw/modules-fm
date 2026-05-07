@@ -8,6 +8,7 @@ import {
   TrackRow,
   useAudioStore,
 } from '@modules-fm/ui/audio';
+import { useIsMobile } from '@modules-fm/ui/hooks/use-mobile';
 import { Disc3, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -59,9 +60,9 @@ export function MusicIndexClient({
 }: Props) {
   const router = useRouter();
   const setQueueAndPlay = useAudioStore((s) => s.setQueueAndPlay);
-  const setQueue = useAudioStore((s) => s.setQueue);
   const currentTrack = useAudioStore((s) => s.currentTrack);
   const isPlaying = useAudioStore((s) => s.isPlaying);
+  const isMobile = useIsMobile();
 
   const playAlbum = (album: AlbumRow, tracks: ApiTrackRow[]) => {
     if (tracks.length === 0) return;
@@ -210,15 +211,20 @@ export function MusicIndexClient({
                     active={currentTrack?.id === t.id}
                     playing={isPlaying && currentTrack?.id === t.id}
                     onClick={() => {
-                      setQueue(
-                        trackRowsToTracks(standaloneTracks, { artist }),
-                        i,
-                      );
                       setQueueAndPlay(
                         trackRowsToTracks(standaloneTracks, { artist }),
                         i,
                       );
-                      router.push(`/music/tracks/${t.slug}`);
+                      // Mobile: just play. The auto-opened
+                      // now-playing sheet IS the single's surface,
+                      // so navigating to /music/tracks/[slug] would
+                      // strand the user on a hidden detail page once
+                      // they dismiss the sheet. Desktop has no sheet,
+                      // so the dedicated route is the only place to
+                      // see the single's full detail UI.
+                      if (!isMobile) {
+                        router.push(`/music/tracks/${t.slug}`);
+                      }
                     }}
                   />
                 ))}

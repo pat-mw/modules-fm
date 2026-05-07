@@ -10,9 +10,11 @@ import type { streamRouter } from '../../server/orpc';
 import type { DiscographyGridRenderData } from './Render';
 import type { DiscographyGridConfig } from './schema';
 
+// Module-authenticated tier — see `streamRouter` for the two-tier
+// read model. The `public.*` mirror would 404 in the dashboard.
 type StreamClient = RouterClient<{
   modules: {
-    stream: { public: { albums: typeof streamRouter.public.albums } };
+    stream: { albums: typeof streamRouter.albums };
   };
 }>;
 
@@ -30,7 +32,7 @@ export function useDiscographyGridData(
     ],
     queryFn: async (): Promise<DiscographyGridRenderData> => {
       if (!orpcClient) return { albums: [], artist: tenant.name };
-      const all = await orpcClient.modules.stream.public.albums();
+      const all = await orpcClient.modules.stream.albums();
       const filtered =
         config.albumIds === 'all'
           ? all

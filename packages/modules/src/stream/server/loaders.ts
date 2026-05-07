@@ -3,13 +3,17 @@
  *
  * Mirrors the `shows` pattern: each block's `Render` is pure RSC
  * receiving `data` as a prop; this file resolves that data on the
- * server before the Render runs. Client-side block hosts (page-
- * builder canvas, preview) get the same shape via each block's
- * `useData` hook hitting the matching oRPC procedure.
+ * server before the Render runs.
  *
- * Slice D registered the procedures over mock data; this file shares
- * the same source so SSR + canvas + preview all stay consistent
- * until slice F swaps both to Drizzle reads.
+ * Slice F (this file): swapped from in-memory mock data to direct
+ * Drizzle queries via `./queries.ts`. The shared queries layer also
+ * powers the oRPC procedures so SSR + dashboard preview stay in
+ * lockstep.
+ *
+ * Caller tier here is **always `'public'`** — block Render code is
+ * the visitor-facing path. `visibility = 'private'` rows are
+ * excluded entirely; the dashboard manager (slice H) uses the
+ * authenticated tier via the oRPC layer.
  */
 
 import type { TenantContext } from '@modules-fm/module-kit';
@@ -24,24 +28,26 @@ import type { DiscographyGridConfig } from '../blocks/discography-grid/schema';
 import type { TrackListConfig } from '../blocks/track-list/schema';
 import type { MiniPlayerBlockConfig } from '../blocks/mini-player/schema';
 import {
-  MOCK_ALBUMS_BY_RELEASE,
-  MOCK_ALBUM_BY_ID,
-  MOCK_TRACK_BY_ID,
-  tracksForAlbum,
-} from './mock-data';
+  loadAlbumById,
+  loadAlbumBySlug,
+  loadAlbums,
+  loadLatestAlbum,
+  loadTracksByIds,
+  loadTracksForAlbum,
+} from './queries';
+import type { AlbumRow } from './types';
+
+const PUBLIC = 'public' as const;
 
 export const streamBlockLoaders = {
   'latest-release': async (
     _config: unknown,
     tenant: TenantContext,
   ): Promise<LatestReleaseRenderData> => {
-    const album = MOCK_ALBUMS_BY_RELEASE[0] ?? null;
+    const album = await loadLatestAlbum(tenant.id, PUBLIC);
     if (!album) return { album: null, tracks: [], artist: tenant.name };
-    return {
-      album,
-      tracks: tracksForAlbum(album.id),
-      artist: tenant.name,
-    };
+    const tracks = await loadTracksForAlbum(tenant.id, album.id, PUBLIC);
+    return { album, tracks, artist: tenant.name };
   },
 
   'featured-album': async (
@@ -50,19 +56,16 @@ export const streamBlockLoaders = {
   ): Promise<FeaturedAlbumRenderData> => {
     const c = config as FeaturedAlbumConfig;
     // When the artist hasn't picked an album yet, fall back to the
-    // latest release. Keeps the block useful as soon as it's dropped
-    // onto a page; once they configure an explicit `albumId` it
-    // takes over.
-    const album =
-      (c.albumId ? MOCK_ALBUM_BY_ID.get(c.albumId) : null) ??
-      MOCK_ALBUMS_BY_RELEASE[0] ??
-      null;
+    // latest release. Same affordance as the slice-D mock loader.
+    let album: AlbumRow | null = null;
+    if (c.albumId) {
+      const detail = await loadAlbumById(tenant.id, c.albumId, PUBLIC);
+      album = detail?.album ?? null;
+    }
+    if (!album) album = await loadLatestAlbum(tenant.id, PUBLIC);
     if (!album) return { album: null, tracks: [], artist: tenant.name };
-    return {
-      album,
-      tracks: tracksForAlbum(album.id),
-      artist: tenant.name,
-    };
+    const tracks = await loadTracksForAlbum(tenant.id, album.id, PUBLIC);
+    return { album, tracks, artist: tenant.name };
   },
 
   'discography-grid': async (
@@ -70,13 +73,11 @@ export const streamBlockLoaders = {
     tenant: TenantContext,
   ): Promise<DiscographyGridRenderData> => {
     const c = config as DiscographyGridConfig;
-    const all = MOCK_ALBUMS_BY_RELEASE;
+    const all = await loadAlbums(tenant.id, PUBLIC);
     const filtered =
       c.albumIds === 'all'
         ? all
-        : (c.albumIds
-            .map((id) => MOCK_ALBUM_BY_ID.get(id))
-            .filter((a): a is NonNullable<typeof a> => a !== undefined));
+        : all.filter((a) => (c.albumIds as string[]).includes(a.id));
     const sorted = (() => {
       if (c.sort === 'oldest') {
         return [...filtered].sort((a, b) =>
@@ -98,18 +99,14 @@ export const streamBlockLoaders = {
     tenant: TenantContext,
   ): Promise<TrackListRenderData> => {
     const c = config as TrackListConfig;
-    // Empty trackIds → fall back to the latest album's tracks. That's
-    // the most useful default for a music site (vs an empty list).
-    // Once the artist picks tracks explicitly the block honours their
-    // selection.
     if (c.trackIds.length === 0) {
-      const latest = MOCK_ALBUMS_BY_RELEASE[0];
-      const tracks = latest ? tracksForAlbum(latest.id) : [];
+      const latest = await loadLatestAlbum(tenant.id, PUBLIC);
+      const tracks = latest
+        ? await loadTracksForAlbum(tenant.id, latest.id, PUBLIC)
+        : [];
       return { tracks, artist: tenant.name };
     }
-    const tracks = c.trackIds
-      .map((id) => MOCK_TRACK_BY_ID.get(id))
-      .filter((t): t is NonNullable<typeof t> => t !== undefined);
+    const tracks = await loadTracksByIds(tenant.id, c.trackIds, PUBLIC);
     return { tracks, artist: tenant.name };
   },
 
@@ -119,23 +116,24 @@ export const streamBlockLoaders = {
   ): Promise<MiniPlayerBlockRenderData> => {
     const c = config as MiniPlayerBlockConfig;
     if (c.source.kind === 'album') {
-      // Empty albumId → fall back to the latest release.
-      const album =
-        (c.source.albumId ? MOCK_ALBUM_BY_ID.get(c.source.albumId) : null) ??
-        MOCK_ALBUMS_BY_RELEASE[0] ??
-        null;
-      const tracks = album ? tracksForAlbum(album.id) : [];
+      let album: AlbumRow | null = null;
+      if (c.source.albumId) {
+        const detail = await loadAlbumById(tenant.id, c.source.albumId, PUBLIC);
+        album = detail?.album ?? null;
+      }
+      if (!album) album = await loadLatestAlbum(tenant.id, PUBLIC);
+      if (!album) return { album: null, tracks: [], artist: tenant.name };
+      const tracks = await loadTracksForAlbum(tenant.id, album.id, PUBLIC);
       return { album, tracks, artist: tenant.name };
     }
-    // tracks-source: empty list → fall back to latest album's tracks too.
     if (c.source.trackIds.length === 0) {
-      const latest = MOCK_ALBUMS_BY_RELEASE[0];
-      const tracks = latest ? tracksForAlbum(latest.id) : [];
-      return { album: latest ?? null, tracks, artist: tenant.name };
+      const latest = await loadLatestAlbum(tenant.id, PUBLIC);
+      const tracks = latest
+        ? await loadTracksForAlbum(tenant.id, latest.id, PUBLIC)
+        : [];
+      return { album: latest, tracks, artist: tenant.name };
     }
-    const tracks = c.source.trackIds
-      .map((id) => MOCK_TRACK_BY_ID.get(id))
-      .filter((t): t is NonNullable<typeof t> => t !== undefined);
+    const tracks = await loadTracksByIds(tenant.id, c.source.trackIds, PUBLIC);
     return { album: null, tracks, artist: tenant.name };
   },
 };

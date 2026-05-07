@@ -9,13 +9,13 @@ import { useModuleOrpc } from '@modules-fm/module-kit/orpc-context';
 import type { streamRouter } from '../../server/orpc';
 import type { LatestReleaseRenderData } from './Render';
 
+// Module-authenticated tier — see `streamRouter` for the two-tier
+// read model. The `public.*` mirror would 404 in the dashboard.
 type StreamClient = RouterClient<{
   modules: {
     stream: {
-      public: {
-        latest: typeof streamRouter.public.latest;
-        album: typeof streamRouter.public.album;
-      };
+      latest: typeof streamRouter.latest;
+      album: typeof streamRouter.album;
     };
   };
 }>;
@@ -30,9 +30,9 @@ export function useLatestReleaseData(
     queryKey: ['stream', 'latest-release', { tenant: tenant.id }],
     queryFn: async (): Promise<LatestReleaseRenderData> => {
       if (!orpcClient) return { album: null, tracks: [], artist: tenant.name };
-      const album = await orpcClient.modules.stream.public.latest();
+      const album = await orpcClient.modules.stream.latest();
       if (!album) return { album: null, tracks: [], artist: tenant.name };
-      const detail = await orpcClient.modules.stream.public.album({
+      const detail = await orpcClient.modules.stream.album({
         slug: album.slug,
       });
       return {

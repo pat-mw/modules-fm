@@ -18,9 +18,12 @@ import {
 import type { streamRouter } from '../../server/orpc';
 import type { FeaturedAlbumConfig } from './schema';
 
+// Module-authenticated tier — `Host` in the dashboard is the
+// platform host, so the public mirror would 404 here. See
+// `streamRouter` for the two-tier read model.
 type StreamClient = RouterClient<{
   modules: {
-    stream: { public: { albums: typeof streamRouter.public.albums } };
+    stream: { albums: typeof streamRouter.albums };
   };
 }>;
 
@@ -32,7 +35,7 @@ export function FeaturedAlbumEditor({
   const { data: albums = [] } = useQuery({
     queryKey: ['stream', 'featured-album', 'albums'],
     queryFn: async () =>
-      orpcClient ? orpcClient.modules.stream.public.albums() : [],
+      orpcClient ? orpcClient.modules.stream.albums() : [],
     enabled: orpcClient !== null,
     staleTime: 30_000,
   });

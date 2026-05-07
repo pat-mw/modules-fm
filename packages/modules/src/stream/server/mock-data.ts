@@ -82,6 +82,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
     coverUrl: 'https://picsum.photos/seed/midnight-static/800/800',
     position: 1,
+    accent: null,
   },
   {
     id: 'trk_002',
@@ -92,6 +93,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
     coverUrl: 'https://picsum.photos/seed/midnight-static/800/800',
     position: 2,
+    accent: null,
   },
   {
     id: 'trk_003',
@@ -102,6 +104,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
     coverUrl: 'https://picsum.photos/seed/midnight-static/800/800',
     position: 3,
+    accent: null,
   },
   {
     id: 'trk_004',
@@ -112,6 +115,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
     coverUrl: 'https://picsum.photos/seed/midnight-static/800/800',
     position: 4,
+    accent: null,
   },
   {
     id: 'trk_005',
@@ -122,6 +126,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3',
     coverUrl: 'https://picsum.photos/seed/midnight-static/800/800',
     position: 5,
+    accent: null,
   },
 
   // alb_002 — Paper Lanterns (4 tracks)
@@ -134,6 +139,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-6.mp3',
     coverUrl: 'https://picsum.photos/seed/paper-lanterns/800/800',
     position: 1,
+    accent: null,
   },
   {
     id: 'trk_007',
@@ -144,6 +150,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-7.mp3',
     coverUrl: 'https://picsum.photos/seed/paper-lanterns/800/800',
     position: 2,
+    accent: null,
   },
   {
     id: 'trk_008',
@@ -154,6 +161,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3',
     coverUrl: 'https://picsum.photos/seed/paper-lanterns/800/800',
     position: 3,
+    accent: null,
   },
   {
     id: 'trk_009',
@@ -164,6 +172,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-9.mp3',
     coverUrl: 'https://picsum.photos/seed/paper-lanterns/800/800',
     position: 4,
+    accent: null,
   },
 
   // alb_003 — First Light (4 tracks)
@@ -176,6 +185,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3',
     coverUrl: 'https://picsum.photos/seed/first-light/800/800',
     position: 1,
+    accent: null,
   },
   {
     id: 'trk_011',
@@ -186,6 +196,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-11.mp3',
     coverUrl: 'https://picsum.photos/seed/first-light/800/800',
     position: 2,
+    accent: null,
   },
   {
     id: 'trk_012',
@@ -196,6 +207,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3',
     coverUrl: 'https://picsum.photos/seed/first-light/800/800',
     position: 3,
+    accent: null,
   },
   {
     id: 'trk_013',
@@ -206,6 +218,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-13.mp3',
     coverUrl: 'https://picsum.photos/seed/first-light/800/800',
     position: 4,
+    accent: null,
   },
 
   // Standalone (2 tracks, no album)
@@ -218,6 +231,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-14.mp3',
     coverUrl: null,
     position: null,
+    accent: null,
   },
   {
     id: 'trk_101',
@@ -228,6 +242,7 @@ export const MOCK_TRACKS: TrackRow[] = [
     audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3',
     coverUrl: null,
     position: null,
+    accent: null,
   },
 ];
 

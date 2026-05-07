@@ -17,3 +17,8 @@
  */
 
 export { shows } from './shows/schema';
+export {
+  streamAlbums,
+  streamTracks,
+  streamShareLinks,
+} from './stream/schema';

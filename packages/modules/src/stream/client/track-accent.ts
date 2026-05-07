@@ -1,28 +1,29 @@
-import { MOCK_ALBUMS, MOCK_TRACKS } from '../server/mock-data';
+'use client';
+
+import { useAudioStore } from '@modules-fm/ui/audio';
 
 /**
- * trackId → per-album accent (hex) lookup. Built once at module load
- * from the mock data so both `<PersistentMiniPlayer>` and
- * `<PersistentNowPlayingSheet>` can resolve waveform glow / EQ
- * indicator colour without coupling to the audio-ui store.
+ * trackId → per-album accent lookup. Slice F: accent is now carried
+ * on every `Track` dispatched into the engine (via
+ * `track-mapper.ts`'s `accent` propagation), so the lookup just
+ * reads the engine state.
  *
- * Slice F: replace this with a server-driven map fetched alongside
- * the page bundle (or a client-side cache keyed by tenant_id +
- * album_id).
+ * Used by `<PersistentMiniPlayer>` and `<PersistentNowPlayingSheet>`
+ * — both can resolve waveform glow / EQ indicator colour without
+ * coupling to the data layer or tenant-specific seed.
+ *
+ * Returns `undefined` when the track id isn't in the current queue
+ * (the floating player only ever asks about the currently-loaded
+ * track, so this is fine; the engine guarantees `currentTrack.id`
+ * is in the queue when `currentTrack !== null`).
  */
-const TRACK_ACCENT = (() => {
-  const albumAccent = new Map<string, string>();
-  for (const a of MOCK_ALBUMS) albumAccent.set(a.id, a.accent);
-  const out = new Map<string, string>();
-  for (const t of MOCK_TRACKS) {
-    if (t.albumId) {
-      const accent = albumAccent.get(t.albumId);
-      if (accent) out.set(t.id, accent);
+export function trackIdToAccent(trackId: string): string | undefined {
+  const queue = useAudioStore.getState().queue;
+  for (const t of queue) {
+    if (String(t.id ?? '') === trackId) {
+      const accent = (t as { accent?: unknown }).accent;
+      return typeof accent === 'string' ? accent : undefined;
     }
   }
-  return out;
-})();
-
-export function trackIdToAccent(trackId: string): string | undefined {
-  return TRACK_ACCENT.get(trackId);
+  return undefined;
 }

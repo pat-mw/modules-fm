@@ -3,11 +3,7 @@ import { notFound } from 'next/navigation';
 import { resolveTenant } from '@modules-fm/tenant';
 
 import { AlbumDetailClient } from './AlbumDetailClient';
-import {
-  MOCK_ALBUMS_BY_RELEASE,
-  MOCK_ALBUM_BY_SLUG,
-  tracksForAlbum,
-} from '../server/mock-data';
+import { loadAlbumBySlug, loadAlbums, loadTracksForAlbum } from '../server/queries';
 import { getStreamSettings } from '../server/get-settings';
 
 /**
@@ -15,6 +11,9 @@ import { getStreamSettings } from '../server/get-settings';
  * tenant + album, then hands off to `AlbumDetailClient` which renders
  * the audio-ui StreamWindow + AlbumHeader + TrackRow list +
  * "More by {artist}" rail.
+ *
+ * Slice F: reads via `./queries.ts`. Visitor-facing path → caller
+ * tier `'public'`. `private` albums fall through to `notFound()`.
  */
 export async function AlbumDetail({
   params,
@@ -25,16 +24,20 @@ export async function AlbumDetail({
   const tenant = await resolveTenant(decodeURIComponent(host));
   if (!tenant) notFound();
 
-  const album = MOCK_ALBUM_BY_SLUG.get(albumSlug);
-  if (!album) notFound();
-  const tracks = tracksForAlbum(album.id);
+  const detail = await loadAlbumBySlug(tenant.id, albumSlug, 'public');
+  if (!detail) notFound();
+  const { album, tracks } = detail;
 
-  // "More by {artist}" rail — every other album in the catalog.
-  // Slice F can replace with a tenant-scoped query that excludes
-  // unpublished albums.
-  const otherAlbums = MOCK_ALBUMS_BY_RELEASE.filter(
-    (a) => a.id !== album.id,
-  ).map((a) => ({ album: a, trackCount: tracksForAlbum(a.id).length }));
+  // "More by {artist}" rail — every other public album in the catalog.
+  const allPublic = await loadAlbums(tenant.id, 'public');
+  const otherAlbums = await Promise.all(
+    allPublic
+      .filter((a) => a.id !== album.id)
+      .map(async (a) => ({
+        album: a,
+        trackCount: (await loadTracksForAlbum(tenant.id, a.id, 'public')).length,
+      })),
+  );
 
   const settings = getStreamSettings(tenant);
 
