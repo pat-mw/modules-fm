@@ -4,6 +4,8 @@ import { useRef, useState } from 'react';
 import { Loader2, Music, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { dbgTrace } from '../../audio/debug-trace';
+
 import { Button } from '../button';
 import {
   DialogDrawer,
@@ -161,36 +163,48 @@ export function AudioAssetPicker({
     setUploadError(null);
     setUploading(true);
     setProgressLabel('Probing…');
-    // Per-step logger. When the user reports "drawer just closed", we
-    // can read the last log line in chrome://inspect to know exactly
-    // where the flow died — vs. blaming an inline error component
-    // that may have been dismounted by nested-vaul re-renders.
+    // Per-step logger. POSTs each event to `/api/debug-trace` so the
+    // dev server log captures the trail even when the user is on a
+    // mobile browser without devtools access.
     const log = (step: string, extra?: unknown) => {
-      // eslint-disable-next-line no-console
-      console.info(`[AudioAssetPicker] ${step}`, extra ?? '');
+      dbgTrace(`audio-picker:${step}`, extra);
     };
 
     // Capture any unhandled promise rejection or window error that
     // fires while this upload is in flight — those would otherwise
     // bubble to React's error overlay and silently unmount the drawer
-    // tree (the file-type-specific "drawer just closes" symptom).
+    // tree.
     const onReject = (e: PromiseRejectionEvent) => {
       const r = e.reason;
       const message = r instanceof Error ? r.message : String(r);
-      // eslint-disable-next-line no-console
-      console.error('[AudioAssetPicker] unhandledrejection', r);
+      dbgTrace('window:unhandledrejection', { message });
       toast.error(`Upload crashed (rejection): ${message}`, {
         duration: 20_000,
       });
     };
     const onError = (e: ErrorEvent) => {
-      // eslint-disable-next-line no-console
-      console.error('[AudioAssetPicker] window.error', e.error ?? e.message);
+      dbgTrace('window:error', { message: e.message });
       toast.error(`Upload crashed (error): ${e.message}`, { duration: 20_000 });
+    };
+    // Mobile-only: when the OS file picker takes over, the tab goes
+    // background. We log the visibility transitions so the server-
+    // side trace shows whether the upload spans a hidden/visible flip
+    // (and whether anything fires at the moment the tab wakes up).
+    const onVisibility = () => {
+      dbgTrace('visibility', { state: document.visibilityState });
+    };
+    const onPageHide = (e: PageTransitionEvent) => {
+      dbgTrace('pagehide', { persisted: e.persisted });
+    };
+    const onPageShow = (e: PageTransitionEvent) => {
+      dbgTrace('pageshow', { persisted: e.persisted });
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('unhandledrejection', onReject);
       window.addEventListener('error', onError);
+      document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('pagehide', onPageHide);
+      window.addEventListener('pageshow', onPageShow);
     }
 
     log('handleFile:start', {
@@ -276,6 +290,9 @@ export function AudioAssetPicker({
       if (typeof window !== 'undefined') {
         window.removeEventListener('unhandledrejection', onReject);
         window.removeEventListener('error', onError);
+        document.removeEventListener('visibilitychange', onVisibility);
+        window.removeEventListener('pagehide', onPageHide);
+        window.removeEventListener('pageshow', onPageShow);
       }
     }
   };
