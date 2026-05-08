@@ -454,6 +454,10 @@ The `DEV_STUB_VERCEL` switch makes this package functional offline. See architec
 
 ### `@modules-fm/email`
 
+<Callout type="warn">
+**Status: planned, not yet implemented.** As of 2026-05-06 there is no `packages/email/` directory on disk. The package is scheduled for bootstrap update_15/16 (see `scratchpads/bootstrap/update_15.md`). The members-invite procedure in `packages/orpc/src/routers/members.ts` already throws a stub error referencing this package as a prerequisite. The shape and rationale described below is the intended design — file paths, exports, and the `sendEmail()` API will land with that update.
+</Callout>
+
 React Email templates and a single `send()` function for **application-level emails**: module-contributed notifications (e.g. shows: "your gig is tomorrow"), platform notifications (admin alerts), transactional receipts. Modules ship module-specific templates inside their own folders; this package provides the layout + sender.
 
 ```
