@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "test -e .env.local || ln -sf ../../.env.local .env.local",
+    "predev": "node ../../scripts/symlink-env-local.mjs",
     "dev": "next dev --turbopack --port 3000",
-    "prebuild": "test -e .env.local || ln -sf ../../.env.local .env.local",
+    "prebuild": "node ../../scripts/symlink-env-local.mjs",
     "build": "next build",
-    "prestart": "test -e .env.local || ln -sf ../../.env.local .env.local",
+    "prestart": "node ../../scripts/symlink-env-local.mjs",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit"
   },
