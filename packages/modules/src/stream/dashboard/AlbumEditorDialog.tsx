@@ -6,6 +6,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import {
+  type AudioAssetPickerOrpc,
+} from '@modules-fm/ui/audio';
+import {
   AssetPicker,
   type AssetPickerOrpc,
 } from '@modules-fm/ui/components/blocks/asset-picker';
@@ -28,6 +31,7 @@ import { Textarea } from '@modules-fm/ui/components/textarea';
 
 import type { streamRouter } from '../server/orpc';
 import type { AlbumRow } from '../server/types';
+import { AlbumTracksSection } from './AlbumTracksSection';
 
 /**
  * Album create / edit drawer for the stream dashboard.
@@ -47,15 +51,36 @@ import type { AlbumRow } from '../server/types';
  * `<TrackEditorDialog>`.
  */
 
+/**
+ * The album editor needs `albumCreate` / `albumUpdate` for itself.
+ * It also re-exposes the wider stream client to the nested
+ * `<AlbumTracksSection>` (which uses `albums`, `tracksAll`,
+ * `trackRemove`, `tracksReorder`) and to `<TrackEditorDialog>`
+ * (which uses `trackCreate`, `trackUpdate` plus the asset pickers).
+ *
+ * Composing the union here keeps the call site in Manager.tsx
+ * single-cast (its `StreamClient` already structurally satisfies
+ * this).
+ */
 type AlbumStreamClient = RouterClient<{
   modules: {
     stream: {
+      albums: typeof streamRouter.albums;
+      tracksAll: typeof streamRouter.tracksAll;
       albumCreate: typeof streamRouter.albumCreate;
       albumUpdate: typeof streamRouter.albumUpdate;
+      trackCreate: typeof streamRouter.trackCreate;
+      trackUpdate: typeof streamRouter.trackUpdate;
+      trackRemove: typeof streamRouter.trackRemove;
+      tracksReorder: typeof streamRouter.tracksReorder;
+      shareLinks: {
+        create: typeof streamRouter.shareLinks.create;
+      };
     };
   };
 }> &
-  AssetPickerOrpc;
+  AssetPickerOrpc &
+  AudioAssetPickerOrpc;
 
 const ALBUMS_KEY = ['stream', 'manager', 'albums'];
 const TRACKS_KEY = ['stream', 'manager', 'tracks'];
@@ -120,6 +145,7 @@ export function AlbumEditorDialog({
   open,
   onOpenChange,
   orpc,
+  tenantHostUrl,
 }: {
   mode: Mode;
   /**
@@ -135,6 +161,13 @@ export function AlbumEditorDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   orpc: AlbumStreamClient;
+  /**
+   * Threaded through to `<AlbumTracksSection>` so per-track share
+   * dialogs (opened from inside the album drawer) emit fully-
+   * qualified URLs. `null` falls back to a path-only share URL —
+   * still useful when pasted onto a tenant URL manually.
+   */
+  tenantHostUrl: string | null;
 }) {
   const qc = useQueryClient();
   const [values, setValues] = useState<FormValues>(empty);
@@ -142,12 +175,20 @@ export function AlbumEditorDialog({
   // In edit mode, the saved slug is authoritative — start the latch
   // true so typing the title doesn't overwrite it.
   const [slugTouched, setSlugTouched] = useState(mode === 'edit');
+  // In create mode, hold the new album id after Create succeeds so
+  // the drawer flips to "edit" in place — the tracks section appears
+  // and subsequent saves run an update against this id. Cleared
+  // when the drawer closes so the next "+ New album" starts fresh.
+  const [createdAlbumId, setCreatedAlbumId] = useState<string | null>(null);
+  const editingId = mode === 'edit' ? album?.id ?? null : createdAlbumId;
+  const effectiveMode: Mode = editingId ? 'edit' : 'create';
 
   useEffect(() => {
     if (open) {
       setValues(album ? albumToFormValues(album) : empty);
       setError(null);
       setSlugTouched(mode === 'edit');
+      setCreatedAlbumId(null);
     }
   }, [open, album, mode]);
 
@@ -181,18 +222,25 @@ export function AlbumEditorDialog({
         coverAssetId: values.coverAssetId ?? undefined,
         visibility: values.visibility,
       };
-      if (mode === 'create') {
-        await create.mutateAsync(payload);
-        toast.success(`Album "${values.title}" created`);
-      } else if (album) {
-        await update.mutateAsync({ id: album.id, ...payload });
-        toast.success(`Album "${values.title}" updated`);
+      if (effectiveMode === 'create') {
+        const row = await create.mutateAsync(payload);
+        toast.success(`Album "${values.title}" created — add tracks below.`);
+        // Don't close: hold the new id so the drawer flips to edit
+        // mode in-place and reveals the tracks section.
+        setCreatedAlbumId(row?.id ?? null);
+        void qc.invalidateQueries({ queryKey: ALBUMS_KEY });
+        void qc.invalidateQueries({ queryKey: TRACKS_KEY });
+        return;
       }
-      void qc.invalidateQueries({ queryKey: ALBUMS_KEY });
-      // Tracks listing surfaces album titles — re-fetch so renames
-      // propagate.
-      void qc.invalidateQueries({ queryKey: TRACKS_KEY });
-      onOpenChange(false);
+      // editingId is non-null whenever effectiveMode === 'edit' — see
+      // the derivation above. The conditional reassures TS.
+      if (editingId) {
+        await update.mutateAsync({ id: editingId, ...payload });
+        toast.success(`Album "${values.title}" updated`);
+        void qc.invalidateQueries({ queryKey: ALBUMS_KEY });
+        void qc.invalidateQueries({ queryKey: TRACKS_KEY });
+        onOpenChange(false);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -203,12 +251,14 @@ export function AlbumEditorDialog({
       <DialogDrawerContent>
         <DialogDrawerHeader>
           <DialogDrawerTitle>
-            {mode === 'create' ? 'New album' : `Edit ${album?.title ?? ''}`}
+            {effectiveMode === 'create'
+              ? 'New album'
+              : `Edit ${values.title || album?.title || ''}`}
           </DialogDrawerTitle>
           <DialogDrawerDescription>
-            {mode === 'create'
-              ? 'Create a release. Add tracks individually after saving.'
-              : 'Update album-level metadata. Tracks are managed in the Tracks tab.'}
+            {effectiveMode === 'create'
+              ? 'Create a release — you can add tracks after saving.'
+              : 'Edit album metadata and manage its tracks below.'}
           </DialogDrawerDescription>
         </DialogDrawerHeader>
 
@@ -357,18 +407,40 @@ export function AlbumEditorDialog({
             <p className="text-destructive text-sm">{error}</p>
           ) : null}
 
+          {/*
+           * Tracks section. Only meaningful once we have an album id
+           * to attach tracks to — i.e. edit mode (existing album)
+           * or create mode after the first save (`createdAlbumId`).
+           * Until then, render a placeholder so the user knows where
+           * the manager will appear once the album is saved.
+           */}
+          {editingId ? (
+            <AlbumTracksSection
+              albumId={editingId}
+              orpc={orpc}
+              tenantHostUrl={tenantHostUrl}
+            />
+          ) : (
+            <div className="border-border/60 bg-muted/30 flex flex-col gap-1 rounded-md border border-dashed p-4 text-center">
+              <p className="text-sm font-medium">Tracks</p>
+              <p className="text-muted-foreground text-xs">
+                Save the album to start adding tracks here.
+              </p>
+            </div>
+          )}
+
           <DialogDrawerFooter>
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {editingId ? 'Done' : 'Cancel'}
             </Button>
             <Button type="submit" disabled={submitting}>
               {submitting
                 ? 'Saving…'
-                : mode === 'create'
+                : effectiveMode === 'create'
                   ? 'Create album'
                   : 'Save changes'}
             </Button>

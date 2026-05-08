@@ -112,10 +112,13 @@ export function AlbumCard({
         onClick={handleOpen}
         className={cn(
           "group relative rounded-2xl overflow-hidden cursor-pointer",
+          // Mobile (<sm): square-ish stack so the image gets vertical
+          // room without forcing the text column into a 130px sliver.
+          // Desktop (≥sm): the original 16:9 hero proportions.
+          "aspect-[4/5] sm:aspect-[16/9]",
           className,
         )}
         style={{
-          aspectRatio: "16 / 9",
           background: `linear-gradient(135deg, rgba(${hexToRgb(accent)},0.35), rgba(0,0,0,0.4))`,
           boxShadow:
             "0 30px 60px -20px rgba(0,0,0,0.6), inset 0 0 0 1px var(--border)",
@@ -139,27 +142,35 @@ export function AlbumCard({
               "linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.65) 100%)",
           }}
         />
-        <div className="relative h-full flex items-end gap-6 p-7">
-          <Artwork
-            src={album.cover}
-            label={album.label}
-            accent={accent}
-            size={180}
-            radius={14}
-          />
+        <div className="relative h-full flex flex-col items-stretch sm:flex-row sm:items-end gap-4 sm:gap-6 p-5 sm:p-7">
+          {/*
+           * Wrapper drives the size so the Artwork primitive can stay
+           * size-prop-free on mobile (its inline width/height would
+           * otherwise outrank the responsive Tailwind classes). On
+           * mobile the artwork fills the full content width — feels
+           * more like a hero. Desktop pins it to 180px.
+           */}
+          <div className="w-full sm:w-[180px]">
+            <Artwork
+              src={album.cover}
+              label={album.label}
+              accent={accent}
+              radius={14}
+            />
+          </div>
           <div className="flex-1 min-w-0 pb-1">
             <div className="text-[10.5px] tracking-[0.16em] uppercase text-foreground/55 mb-2 flex items-center gap-2">
               <Sparkles className="size-3" style={{ color: accent }} /> Latest release
             </div>
-            <div className="text-foreground text-[34px] font-semibold leading-tight tracking-[-0.02em] truncate">
+            <div className="text-foreground text-[26px] sm:text-[34px] font-semibold leading-tight tracking-[-0.02em] truncate">
               {album.name}
             </div>
-            <div className="text-foreground/65 text-[14px] truncate">
+            <div className="text-foreground/65 text-[13px] sm:text-[14px] truncate">
               {album.artist}
               {album.trackCount != null ? ` · ${album.trackCount} tracks` : null}
               {album.lastUpdated ? ` · updated ${album.lastUpdated}` : null}
             </div>
-            <div className="flex items-center gap-2 mt-4">
+            <div className="flex flex-wrap items-center gap-2 mt-4">
               {onPlay ? (
                 <Button onClick={handlePlay}>
                   <Play className="size-3" /> Play

@@ -32,16 +32,6 @@ import {
 import { Badge } from '@modules-fm/ui/components/badge';
 import { Button } from '@modules-fm/ui/components/button';
 import {
-  DialogDrawer,
-  DialogDrawerContent,
-  DialogDrawerDescription,
-  DialogDrawerFooter,
-  DialogDrawerHeader,
-  DialogDrawerTitle,
-} from '@modules-fm/ui/components/dialog-drawer';
-import { Input } from '@modules-fm/ui/components/input';
-import { Label } from '@modules-fm/ui/components/label';
-import {
   SortableDragHandle,
   SortableItem,
   SortableList,
@@ -56,6 +46,12 @@ import {
 import type { streamRouter } from '../server/orpc';
 import type { AlbumRow, TrackRow } from '../server/types';
 import { AlbumEditorDialog } from './AlbumEditorDialog';
+import {
+  CreateShareLinkDialog,
+  SHARE_LINKS_KEY,
+  shareUrlFor,
+  type ShareTarget,
+} from './CreateShareLinkDialog';
 import { TrackEditorDialog } from './TrackEditorDialog';
 
 /**
@@ -158,7 +154,8 @@ type StreamClient = RouterClient<{
 
 const ALBUMS_KEY = ['stream', 'manager', 'albums'];
 const TRACKS_KEY = ['stream', 'manager', 'tracks'];
-const SHARE_LINKS_KEY = ['stream', 'manager', 'share-links'];
+// SHARE_LINKS_KEY is re-exported from CreateShareLinkDialog so the
+// dialog can invalidate it from anywhere it's mounted.
 const TENANT_KEY = ['stream', 'manager', 'tenant'];
 
 export function StreamManager() {
@@ -224,6 +221,7 @@ function ManagerInner({ orpc }: { orpc: StreamClient }) {
           orpc={orpc}
           albums={albumsQuery.data ?? []}
           loading={albumsQuery.isLoading}
+          tenantHostUrl={tenantHostUrl}
         />
       </TabsContent>
       <TabsContent value="tracks" className="pt-4">
@@ -253,15 +251,18 @@ function AlbumsList({
   orpc,
   albums,
   loading,
+  tenantHostUrl,
 }: {
   orpc: StreamClient;
   albums: AlbumRow[];
   loading: boolean;
+  tenantHostUrl: string | null;
 }) {
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
   const [editingAlbum, setEditingAlbum] = useState<AlbumRow | null>(null);
   const [deletingAlbum, setDeletingAlbum] = useState<AlbumRow | null>(null);
+  const [shareTarget, setShareTarget] = useState<ShareTarget | null>(null);
 
   // Local optimistic order, cleared once the server refetch lands.
   const [optimisticOrder, setOptimisticOrder] = useState<string[] | null>(null);
@@ -327,48 +328,78 @@ function AlbumsList({
           }}
           className="border-border/60 divide-border/50 overflow-hidden rounded-md border divide-y"
           renderItem={(album) => (
-            <SortableItem id={album.id} className="bg-card hover:bg-accent/30 flex items-center gap-2 px-2 py-2">
-              <SortableDragHandle />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{album.title}</span>
-                <span className="text-muted-foreground text-xs">
-                  {album.releaseDate || 'no release date'} · {album.genre ?? 'no genre'}
-                </span>
+            <SortableItem
+              id={album.id}
+              className="bg-card hover:bg-accent/30 flex flex-col gap-2 px-2 py-2 sm:flex-row sm:items-center"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <SortableDragHandle />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{album.title}</span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {album.releaseDate || 'no release date'} · {album.genre ?? 'no genre'}
+                  </span>
+                </div>
               </div>
-              <VisibilityToggle
-                value={album.visibility}
-                onChange={(visibility) =>
-                  update.mutate(
-                    { id: album.id, visibility },
-                    {
-                      onSuccess: () =>
-                        toast.success(`Album "${album.title}" is now ${visibility}`),
-                    },
-                  )
-                }
-                disabled={update.isPending}
-              />
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => setEditingAlbum(album)}
-                aria-label={`Edit ${album.title}`}
-              >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => setDeletingAlbum(album)}
-                aria-label={`Delete ${album.title}`}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <Trash2 className="size-4" />
-              </Button>
+              <div className="flex items-center justify-end gap-1 pl-7 sm:gap-2 sm:pl-0">
+                <VisibilityToggle
+                  value={album.visibility}
+                  onChange={(visibility) =>
+                    update.mutate(
+                      { id: album.id, visibility },
+                      {
+                        onSuccess: () =>
+                          toast.success(`Album "${album.title}" is now ${visibility}`),
+                      },
+                    )
+                  }
+                  disabled={update.isPending}
+                />
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() =>
+                    setShareTarget({
+                      kind: 'album',
+                      id: album.id,
+                      label: album.title,
+                    })
+                  }
+                  aria-label={`Share ${album.title}`}
+                >
+                  <LinkIcon className="size-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setEditingAlbum(album)}
+                  aria-label={`Edit ${album.title}`}
+                >
+                  <Pencil className="size-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setDeletingAlbum(album)}
+                  aria-label={`Delete ${album.title}`}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
             </SortableItem>
           )}
         />
       )}
+
+      {shareTarget ? (
+        <CreateShareLinkDialog
+          orpc={orpc}
+          target={shareTarget}
+          tenantHostUrl={tenantHostUrl}
+          onClose={() => setShareTarget(null)}
+        />
+      ) : null}
 
       <AlbumEditorDialog
         mode="create"
@@ -376,6 +407,7 @@ function AlbumsList({
         open={createOpen}
         onOpenChange={setCreateOpen}
         orpc={orpc}
+        tenantHostUrl={tenantHostUrl}
       />
       <AlbumEditorDialog
         mode="edit"
@@ -385,6 +417,7 @@ function AlbumsList({
           if (!o) setEditingAlbum(null);
         }}
         orpc={orpc}
+        tenantHostUrl={tenantHostUrl}
       />
 
       <AlertDialog
@@ -571,56 +604,60 @@ function TracksList({
                 renderItem={(track) => (
                   <SortableItem
                     id={track.id}
-                    className="bg-card hover:bg-accent/30 flex items-center gap-2 px-2 py-2"
+                    className="bg-card hover:bg-accent/30 flex flex-col gap-2 px-2 py-2 sm:flex-row sm:items-center"
                   >
-                    <SortableDragHandle />
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-medium">{track.title}</span>
-                      <span className="text-muted-foreground truncate text-xs">
-                        {track.albumId
-                          ? (albumById.get(track.albumId)?.title ?? 'unknown album')
-                          : 'Single'}
-                        {track.audioAssetId ? null : ' · no audio uploaded'}
-                      </span>
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <SortableDragHandle />
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{track.title}</span>
+                        <span className="text-muted-foreground truncate text-xs">
+                          {track.albumId
+                            ? (albumById.get(track.albumId)?.title ?? 'unknown album')
+                            : 'Single'}
+                          {track.audioAssetId ? null : ' · no audio uploaded'}
+                        </span>
+                      </div>
                     </div>
-                    <VisibilityToggle
-                      value={track.visibility}
-                      onChange={(v) =>
-                        update.mutate(
-                          { id: track.id, visibility: v },
-                          {
-                            onSuccess: () =>
-                              toast.success(`"${track.title}" is now ${v}`),
-                          },
-                        )
-                      }
-                      disabled={update.isPending}
-                    />
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setShareTarget(track)}
-                      aria-label={`Share ${track.title}`}
-                    >
-                      <LinkIcon className="size-3" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => setEditingTrack(track)}
-                      aria-label={`Edit ${track.title}`}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => setDeletingTrack(track)}
-                      aria-label={`Delete ${track.title}`}
-                      className="text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                    <div className="flex items-center justify-end gap-1 pl-7 sm:gap-2 sm:pl-0">
+                      <VisibilityToggle
+                        value={track.visibility}
+                        onChange={(v) =>
+                          update.mutate(
+                            { id: track.id, visibility: v },
+                            {
+                              onSuccess: () =>
+                                toast.success(`"${track.title}" is now ${v}`),
+                            },
+                          )
+                        }
+                        disabled={update.isPending}
+                      />
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setShareTarget(track)}
+                        aria-label={`Share ${track.title}`}
+                      >
+                        <LinkIcon className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setEditingTrack(track)}
+                        aria-label={`Edit ${track.title}`}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setDeletingTrack(track)}
+                        aria-label={`Delete ${track.title}`}
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
                   </SortableItem>
                 )}
               />
@@ -792,106 +829,6 @@ function ShareLinksList({
   );
 }
 
-/* ─── Create-share-link dialog ──────────────────────────────── */
-
-function CreateShareLinkDialog({
-  orpc,
-  target,
-  tenantHostUrl,
-  onClose,
-}: {
-  orpc: StreamClient;
-  target: { kind: 'track' | 'album'; id: string; label: string };
-  tenantHostUrl: string | null;
-  onClose: () => void;
-}) {
-  const qc = useQueryClient();
-  const [label, setLabel] = useState('');
-  const [created, setCreated] = useState<string | null>(null);
-  const create = useMutation({
-    mutationFn: (
-      input: Parameters<StreamClient['modules']['stream']['shareLinks']['create']>[0],
-    ) => orpc.modules.stream.shareLinks.create(input),
-    onSuccess: (row) => {
-      qc.invalidateQueries({ queryKey: SHARE_LINKS_KEY });
-      if (row) setCreated(shareUrlFor(tenantHostUrl, row.id));
-    },
-  });
-
-  return (
-    <DialogDrawer open onOpenChange={(o) => !o && onClose()}>
-      <DialogDrawerContent>
-        <DialogDrawerHeader>
-          <DialogDrawerTitle>Share &ldquo;{target.label}&rdquo;</DialogDrawerTitle>
-          <DialogDrawerDescription>
-            Anyone with this link can play the {target.kind} without
-            logging in. Revoke it any time from the Share links tab.
-          </DialogDrawerDescription>
-        </DialogDrawerHeader>
-
-        {created ? (
-          <div className="flex flex-col gap-3">
-            <div className="bg-muted flex items-center gap-2 rounded-md p-3 text-sm">
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-              <span className="min-w-0 flex-1 truncate font-mono text-xs">
-                {created}
-              </span>
-              <CopyButton url={created} />
-            </div>
-            <DialogDrawerFooter>
-              <Button onClick={onClose}>Done</Button>
-            </DialogDrawerFooter>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="share-label">Label (optional)</Label>
-              <Input
-                id="share-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="for Sarah — mix v3"
-              />
-            </div>
-            {create.isError ? (
-              <p className="text-destructive text-xs">
-                {create.error instanceof Error
-                  ? create.error.message
-                  : 'Failed to create link'}
-              </p>
-            ) : null}
-            <DialogDrawerFooter>
-              <Button variant="outline" onClick={onClose}>
-                Cancel
-              </Button>
-              <Button
-                onClick={() =>
-                  create.mutate({
-                    scope: target.kind,
-                    trackId: target.kind === 'track' ? target.id : undefined,
-                    albumId: target.kind === 'album' ? target.id : undefined,
-                    label: label.trim() || undefined,
-                  })
-                }
-                disabled={create.isPending}
-              >
-                {create.isPending ? (
-                  <>
-                    <Loader2 className="mr-1 size-3 animate-spin" />
-                    Creating…
-                  </>
-                ) : (
-                  'Create link'
-                )}
-              </Button>
-            </DialogDrawerFooter>
-          </div>
-        )}
-      </DialogDrawerContent>
-    </DialogDrawer>
-  );
-}
-
 /* ─── Revoke confirmation ────────────────────────────────────── */
 
 function RevokeShareLinkDialog({
@@ -992,22 +929,3 @@ function CopyButton({ url }: { url: string }) {
   );
 }
 
-/**
- * Build the copy-able share URL. When the dashboard knows the
- * tenant's public host (the `tenants.get()` query has resolved),
- * return `<host>/share/<id>`. Otherwise fall back to a path-only
- * form that's still useful when pasted onto a tenant URL.
- */
-function shareUrlFor(tenantHostUrl: string | null, shareId: string): string {
-  if (!tenantHostUrl) return `/share/${shareId}`;
-  // Dev tunnel mode injects `?_tenant=<slug>` into the URL — append
-  // the share path before the query string so cookie + path order
-  // round-trip correctly.
-  try {
-    const u = new URL(tenantHostUrl);
-    u.pathname = `/share/${shareId}`;
-    return u.toString();
-  } catch {
-    return `${tenantHostUrl.replace(/\/+$/, '')}/share/${shareId}`;
-  }
-}
