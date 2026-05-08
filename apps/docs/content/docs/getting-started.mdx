@@ -246,12 +246,13 @@ The Claude Code agent (or you) now builds out each package in the order listed i
 7. `packages/auth` — Supabase clients + session helpers + login/signup forms
 8. `packages/tenant` — `host.ts` (edge-safe) and `resolve.ts` (DB-backed, separate subpath)
 9. `packages/orpc` — context, procedures, core routers
-10. `apps/web` — Next.js app, middleware, root-router composition, basic dashboard shell
-11. `packages/module-kit` — types + `defineModule`
-12. `packages/modules` — the `hero` module first (it's the simplest)
-13. `packages/domains` — real + stub clients
-14. `packages/email` — layout + `sendEmail` sender (for **application-level** emails only; Supabase Auth handles signup/reset/invite emails itself via `[auth.email.smtp]` — see the `@modules-fm/email` section of [Monorepo](/docs/monorepo)). _Not yet implemented as of 2026-05-06; planned for bootstrap update_15/16._
-15. `apps/docs` — fumadocs app
+10. `packages/module-kit` — types + `defineModule`
+11. `packages/modules` — the `hero` module first (it's the simplest)
+12. `packages/router` — composes `coreRouter` + module routers into the root `appRouter`
+13. `apps/web` — Next.js app, middleware, basic dashboard shell (binds `appRouter` from `@modules-fm/router` in `app/api/orpc/[[...orpc]]/route.ts`)
+14. `packages/domains` — real + stub clients
+15. `packages/email` — layout + `sendEmail` sender (for **application-level** emails only; Supabase Auth handles signup/reset/invite emails itself via `[auth.email.smtp]` — see the `@modules-fm/email` section of [Monorepo](/docs/monorepo)). _Not yet implemented as of 2026-05-06; planned for bootstrap update_15/16._
+16. `apps/docs` — fumadocs app
 
 Work in small scratchpad updates at each step. Each package gets a section in `scratchpads/bootstrap/update_NN.md`.
 

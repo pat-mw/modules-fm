@@ -369,7 +369,7 @@ packages/orpc/
 
 **Depends on:** `db`, `auth`, `tenant`, `env`.
 
-**Critical:** `orpc` exports `moduleProcedure(slug)` but doesn't know about any specific module. The two never import each other. Root router composition happens in `apps/web/server/root-router.ts`.
+**Critical:** `orpc` exports `moduleProcedure(slug)` but doesn't know about any specific module. The two never import each other. Root router composition lives in `packages/router/src/index.ts` (the `@modules-fm/router` package), which `apps/web` then binds to its oRPC fetch handler.
 
 ### `@modules-fm/module-kit`
 
@@ -606,7 +606,7 @@ Route files in `apps/web` become trivial one-liner re-exports; all real code liv
 | oRPC context & procedures                    | `packages/orpc/src/procedures.ts`                          |
 | Core oRPC routers (auth, tenants, pages, …)  | `packages/orpc/src/router-core.ts`                         |
 | Module oRPC routers                          | `packages/modules/src/<slug>/server/orpc.ts`               |
-| Root oRPC router composition                 | `apps/web/server/root-router.ts`                           |
+| Root oRPC router composition                 | `packages/router/src/index.ts`                             |
 | oRPC Next route handler                      | `apps/web/app/api/orpc/[[...orpc]]/route.ts`               |
 | Module webhook routes                        | `apps/web/app/api/modules/[slug]/webhooks/[hook]/route.ts` |
 | Module cron routes                           | `apps/web/app/api/cron/[job]/route.ts`                     |
