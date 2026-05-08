@@ -40,8 +40,10 @@ import {
   publicTenantProcedure,
 } from '@modules-fm/module-kit/procedures';
 
+import { tenantModules } from '@modules-fm/db/schema/core';
+
 import { streamAlbums, streamShareLinks, streamTracks } from '../schema';
-import { settingsSchema, type StreamSettings } from '../settings';
+import { settingsSchema } from '../settings';
 import {
   loadAlbumBySlug,
   loadAlbums,
@@ -101,17 +103,29 @@ export const streamRouter = {
 
   /**
    * Validate and persist the per-tenant `stream` settings JSONB.
-   * Local implementation pattern — see `shows.updateSettings`.
+   * Mirrors `shows.updateSettings` — modules own their own update
+   * paths because core `tenantModules.updateSettings` is stubbed
+   * (the orpc package can't reach into modules without breaking
+   * the dep graph).
    */
   updateSettings: moduleProcedure('stream')
-    .input(settingsSchema)
+    .input(z.object({ settings: settingsSchema }))
     .handler(async ({ context, input }) => {
-      // Slice H wires the actual upsert. For now the input is
-      // validated by the middleware schema; we just bust caches so
-      // public renderers re-read once settings logic lands.
+      await context.db
+        .update(tenantModules)
+        .set({ settings: input.settings })
+        .where(
+          and(
+            eq(tenantModules.tenantId, context.tenant.id),
+            eq(tenantModules.moduleSlug, 'stream'),
+          ),
+        );
+      // Settings drive public render output (defaultVisibility filter,
+      // accentTint surface treatment, footerCredit). Bust both the
+      // tenant + per-module tags so visitor caches refetch.
       revalidateTag(`tenant:${context.tenant.id}`);
       revalidateTag(`tenant:${context.tenant.id}:stream`);
-      return input satisfies StreamSettings;
+      return { ok: true as const, settings: input.settings };
     }),
 
   // ── artist CRUD (slice H) ─────────────────────────────────────

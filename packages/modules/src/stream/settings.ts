@@ -18,12 +18,15 @@ import { z } from 'zod';
 export const settingsSchema = z.object({
   /**
    * Default visibility applied to newly uploaded tracks/albums.
-   * Slice F lands the underlying enum on the row; slice H wires
-   * this default into the upload flow.
+   * Mirrors the row-level enum on `m_stream_albums` /
+   * `m_stream_tracks` — slice F resolved to two states; slice I's
+   * share links subsume the role of the old "unlisted".
+   *
+   * Defaults to `'private'` per the slice plan — safer for an artist
+   * who hasn't seen this setting yet. Public visibility requires an
+   * explicit toggle (per-row in Manager, or a Settings flip).
    */
-  defaultVisibility: z
-    .enum(['public', 'unlisted', 'draft'])
-    .default('draft'),
+  defaultVisibility: z.enum(['public', 'private']).default('private'),
 
   /**
    * Whether visitors can download the original audio file from a
@@ -54,7 +57,7 @@ export type StreamSettings = z.infer<typeof settingsSchema>;
  * Initial state seeded into `tenant_modules.settings` at enable time.
  */
 export const defaultSettings: StreamSettings = {
-  defaultVisibility: 'draft',
+  defaultVisibility: 'private',
   allowDownloads: false,
   accentTint: false,
 };

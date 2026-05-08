@@ -1,41 +1,62 @@
 'use client';
 
 import { useState } from 'react';
+import type { RouterClient } from '@orpc/server';
+import { useMutation } from '@tanstack/react-query';
+import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useModuleOrpc } from '@modules-fm/module-kit/orpc-context';
 import { Button } from '@modules-fm/ui/components/button';
 import { Checkbox } from '@modules-fm/ui/components/checkbox';
 import { Input } from '@modules-fm/ui/components/input';
 import { Label } from '@modules-fm/ui/components/label';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@modules-fm/ui/components/select';
+  RadioGroup,
+  RadioGroupItem,
+} from '@modules-fm/ui/components/radio-group';
 
+import type { streamRouter } from '../server/orpc';
 import { defaultSettings, type StreamSettings } from '../settings';
 
 /**
  * Per-tenant settings for the `stream` module.
  *
- * Mirrors the `shows` settings pattern: a small form, "Save" button
- * dispatches `modules.stream.updateSettings`. For slice E the save
- * handler short-circuits to a toast — slice H wires the actual
- * upsert. Initial values come from the tenant's
- * `tenant_modules.settings` JSONB via `initialSettings` (typed
- * loose because the dashboard page passes it through unparsed).
+ * Wired to `streamRouter.updateSettings` which writes
+ * `tenant_modules.settings` JSONB and busts the tenant + per-module
+ * cache tags so visitor renders re-pick on the next request.
+ *
+ * Visibility model is `'public' | 'private'` per slice F+I —
+ * "unlisted" is subsumed by share links.
  */
+
+type SettingsClient = RouterClient<{
+  modules: {
+    stream: {
+      updateSettings: typeof streamRouter.updateSettings;
+    };
+  };
+}>;
+
 export function StreamSettingsPanel({
   initialSettings,
 }: {
   initialSettings?: unknown;
 }) {
+  const orpc = useModuleOrpc() as unknown as SettingsClient | null;
+
   const seed: StreamSettings = (() => {
     const s = (initialSettings ?? {}) as Partial<StreamSettings>;
+    // Migrate stale enum values from before the slice F+I two-state
+    // collapse. `'draft'` and `'unlisted'` both map to `'private'`
+    // because the safety posture matches.
+    const v = s.defaultVisibility as string | undefined;
+    const defaultVisibility: StreamSettings['defaultVisibility'] =
+      v === 'public' || v === 'private'
+        ? v
+        : defaultSettings.defaultVisibility;
     return {
-      defaultVisibility: s.defaultVisibility ?? defaultSettings.defaultVisibility,
+      defaultVisibility,
       allowDownloads: s.allowDownloads ?? defaultSettings.allowDownloads,
       footerCredit: s.footerCredit,
       accentTint: s.accentTint ?? defaultSettings.accentTint,
@@ -44,22 +65,31 @@ export function StreamSettingsPanel({
 
   const [draft, setDraft] = useState<StreamSettings>(seed);
 
-  const onSave = () => {
-    // Slice H: replace with `orpc.modules.stream.updateSettings.mutate(draft)`
-    toast.info('Settings saved (mocked)');
-  };
+  const save = useMutation({
+    mutationFn: (settings: StreamSettings) => {
+      if (!orpc) throw new Error('orpc client not ready');
+      return orpc.modules.stream.updateSettings({ settings });
+    },
+    onSuccess: () => {
+      toast.success('Settings saved');
+    },
+    onError: (err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      toast.error(`Save failed: ${message}`, { duration: 10_000 });
+    },
+  });
 
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave();
+        save.mutate(draft);
       }}
     >
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="stream-visibility">Default visibility on upload</Label>
-        <Select
+      <div className="flex flex-col gap-2">
+        <Label>Default visibility on upload</Label>
+        <RadioGroup
           value={draft.defaultVisibility}
           onValueChange={(v) =>
             setDraft({
@@ -67,16 +97,36 @@ export function StreamSettingsPanel({
               defaultVisibility: v as StreamSettings['defaultVisibility'],
             })
           }
+          className="gap-2"
         >
-          <SelectTrigger id="stream-visibility">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="draft">Draft</SelectItem>
-            <SelectItem value="unlisted">Unlisted</SelectItem>
-            <SelectItem value="public">Public</SelectItem>
-          </SelectContent>
-        </Select>
+          <label className="border-border flex cursor-pointer items-start gap-2 rounded-md border p-3">
+            <RadioGroupItem
+              value="public"
+              id="stream-vis-public"
+              className="mt-0.5"
+            />
+            <div className="flex flex-col">
+              <span className="text-sm font-medium">Public</span>
+              <span className="text-muted-foreground text-xs">
+                New uploads appear in the catalog and stream openly.
+              </span>
+            </div>
+          </label>
+          <label className="border-border flex cursor-pointer items-start gap-2 rounded-md border p-3">
+            <RadioGroupItem
+              value="private"
+              id="stream-vis-private"
+              className="mt-0.5"
+            />
+            <div className="flex flex-col">
+              <span className="text-sm font-medium">Private</span>
+              <span className="text-muted-foreground text-xs">
+                New uploads are hidden from the catalog. Share via per-track
+                or per-album share links. Recommended default.
+              </span>
+            </div>
+          </label>
+        </RadioGroup>
       </div>
 
       <label className="flex items-center gap-2 text-sm">
@@ -122,7 +172,15 @@ export function StreamSettingsPanel({
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit">Save</Button>
+        <Button type="submit" disabled={save.isPending || !orpc}>
+          {save.isPending ? (
+            <>
+              <Loader2 className="mr-1 size-3 animate-spin" /> Saving…
+            </>
+          ) : (
+            'Save'
+          )}
+        </Button>
       </div>
     </form>
   );
