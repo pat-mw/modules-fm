@@ -109,8 +109,12 @@ export async function signAudioReadUrl(
  * device on the Tailscale tunnel (where `127.0.0.1:54321` is the
  * device's own loopback, not the Supabase host). No-op when
  * `STORAGE_TUNNEL_URL` is unset.
+ *
+ * Used both for signed READ URLs (`signAudioReadUrl`) and signed
+ * UPLOAD URLs (the `assets.signUpload` oRPC procedure). Either
+ * direction breaks on a phone via the tunnel without the rewrite.
  */
-function rewriteStorageOrigin(rawUrl: string): string {
+export function rewriteStorageOrigin(rawUrl: string): string {
   const override = serverEnv.STORAGE_TUNNEL_URL;
   if (!override) return rawUrl;
   const supabaseUrl = serverEnv.NEXT_PUBLIC_SUPABASE_URL;

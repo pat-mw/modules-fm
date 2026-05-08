@@ -38,7 +38,11 @@ import {
   TENANT_ASSETS_BUCKET,
   TENANT_AUDIO_BUCKET,
 } from '@modules-fm/db/storage/url';
-import { getStorageAdmin, loadAsset } from '@modules-fm/db/storage/server';
+import {
+  getStorageAdmin,
+  loadAsset,
+  rewriteStorageOrigin,
+} from '@modules-fm/db/storage/server';
 
 import { tenantProcedure } from '../procedures';
 import { badRequest, notFound } from '../errors';
@@ -57,15 +61,56 @@ const IMAGE_MIME_TYPES = [
   'image/webp',
   'image/gif',
 ] as const;
+/**
+ * Audio mime allow-list, plus the non-canonical aliases that browsers,
+ * iTunes-flavoured tooling, and DAW exports actually emit. We accept
+ * the alias and normalise the file extension via `MIME_TO_EXT` —
+ * storage doesn't care, the alias just needs to map to one of the
+ * codec families we want to accept.
+ *
+ * Codec families covered:
+ *   - MP3    — `audio/mpeg`, `audio/mp3` (Android Chrome)
+ *   - M4A    — `audio/mp4`, `audio/x-m4a`, `audio/m4a`
+ *   - AAC    — `audio/aac`, `audio/x-aac`
+ *   - WAV    — `audio/wav`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`
+ *   - FLAC   — `audio/flac`, `audio/x-flac`
+ *   - OGG    — `audio/ogg`, `audio/vorbis`
+ *   - Opus   — `audio/opus`, `audio/x-opus`
+ *   - WebM   — `audio/webm`
+ *   - AIFF   — `audio/aiff`, `audio/x-aiff` (Logic / Pro Tools exports)
+ *
+ * Out of scope (not a music-delivery format): MIDI, 3GPP, AMR, RealAudio.
+ */
 const AUDIO_MIME_TYPES = [
-  'audio/mpeg', // .mp3
-  'audio/mp4', // .m4a
+  // MP3
+  'audio/mpeg',
+  'audio/mp3',
+  // M4A
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/m4a',
+  // AAC
   'audio/aac',
+  'audio/x-aac',
+  // WAV
   'audio/wav',
   'audio/x-wav',
+  'audio/wave',
+  'audio/vnd.wave',
+  // FLAC
   'audio/flac',
+  'audio/x-flac',
+  // OGG / Vorbis
   'audio/ogg',
+  'audio/vorbis',
+  // Opus
+  'audio/opus',
+  'audio/x-opus',
+  // WebM
   'audio/webm',
+  // AIFF
+  'audio/aiff',
+  'audio/x-aiff',
 ] as const;
 const ALLOWED_MIME_TYPES = [...IMAGE_MIME_TYPES, ...AUDIO_MIME_TYPES] as const;
 type AllowedMime = (typeof ALLOWED_MIME_TYPES)[number];
@@ -80,14 +125,35 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  // MP3
   'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  // M4A — all variants normalise to the canonical .m4a extension.
   'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  // AAC
   'audio/aac': 'aac',
+  'audio/x-aac': 'aac',
+  // WAV
   'audio/wav': 'wav',
   'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/vnd.wave': 'wav',
+  // FLAC
   'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
+  // OGG / Vorbis
   'audio/ogg': 'ogg',
+  'audio/vorbis': 'ogg',
+  // Opus
+  'audio/opus': 'opus',
+  'audio/x-opus': 'opus',
+  // WebM
   'audio/webm': 'webm',
+  // AIFF
+  'audio/aiff': 'aiff',
+  'audio/x-aiff': 'aiff',
 };
 
 type AssetClass = 'image' | 'audio';
@@ -189,7 +255,11 @@ export const assetsRouter = {
         assetClass,
         bucket,
         storageKey,
-        uploadUrl: data.signedUrl,
+        // Dev-mobile tunnel rewrite: a phone reaching the platform via
+        // Tailscale Serve can't PUT to `127.0.0.1:54321` — that's its
+        // own loopback. Same rewrite as `signAudioReadUrl`. No-op in
+        // production (`STORAGE_TUNNEL_URL` unset).
+        uploadUrl: rewriteStorageOrigin(data.signedUrl),
         token: data.token,
       };
     }),

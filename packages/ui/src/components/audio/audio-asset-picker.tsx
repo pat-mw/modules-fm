@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Loader2, Music, Trash2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { Button } from '../button';
 import {
@@ -50,8 +51,42 @@ export type AudioAssetPickerOrpc = {
   };
 };
 
-const ALLOWED_AUDIO_MIME =
-  'audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/x-wav,audio/flac,audio/ogg,audio/webm';
+// Mirrors the server allow-list in `packages/orpc/src/routers/assets.ts`.
+// Includes every alias browsers / DAWs report in the wild (e.g.
+// `audio/x-m4a` from Android Chrome, `audio/x-aiff` from Logic exports);
+// each non-canonical alias normalises to a canonical extension server-
+// side via `MIME_TO_EXT`.
+const ALLOWED_AUDIO_MIME = [
+  // MP3
+  'audio/mpeg',
+  'audio/mp3',
+  // M4A
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/m4a',
+  // AAC
+  'audio/aac',
+  'audio/x-aac',
+  // WAV
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/vnd.wave',
+  // FLAC
+  'audio/flac',
+  'audio/x-flac',
+  // OGG / Vorbis
+  'audio/ogg',
+  'audio/vorbis',
+  // Opus
+  'audio/opus',
+  'audio/x-opus',
+  // WebM
+  'audio/webm',
+  // AIFF
+  'audio/aiff',
+  'audio/x-aiff',
+].join(',');
 const MAX_SIZE_BYTES = 150 * 1024 * 1024; // mirror server (per `assets.ts`)
 
 /**
@@ -126,6 +161,43 @@ export function AudioAssetPicker({
     setUploadError(null);
     setUploading(true);
     setProgressLabel('Probing…');
+    // Per-step logger. When the user reports "drawer just closed", we
+    // can read the last log line in chrome://inspect to know exactly
+    // where the flow died — vs. blaming an inline error component
+    // that may have been dismounted by nested-vaul re-renders.
+    const log = (step: string, extra?: unknown) => {
+      // eslint-disable-next-line no-console
+      console.info(`[AudioAssetPicker] ${step}`, extra ?? '');
+    };
+
+    // Capture any unhandled promise rejection or window error that
+    // fires while this upload is in flight — those would otherwise
+    // bubble to React's error overlay and silently unmount the drawer
+    // tree (the file-type-specific "drawer just closes" symptom).
+    const onReject = (e: PromiseRejectionEvent) => {
+      const r = e.reason;
+      const message = r instanceof Error ? r.message : String(r);
+      // eslint-disable-next-line no-console
+      console.error('[AudioAssetPicker] unhandledrejection', r);
+      toast.error(`Upload crashed (rejection): ${message}`, {
+        duration: 20_000,
+      });
+    };
+    const onError = (e: ErrorEvent) => {
+      // eslint-disable-next-line no-console
+      console.error('[AudioAssetPicker] window.error', e.error ?? e.message);
+      toast.error(`Upload crashed (error): ${e.message}`, { duration: 20_000 });
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('unhandledrejection', onReject);
+      window.addEventListener('error', onError);
+    }
+
+    log('handleFile:start', {
+      name: file.name,
+      type: file.type,
+      size: file.size,
+    });
     try {
       if (file.size > MAX_SIZE_BYTES) {
         throw new Error(
@@ -133,12 +205,18 @@ export function AudioAssetPicker({
         );
       }
       const durationSec = await probeAudioDuration(file);
+      log('probe:done', { durationSec });
 
       setProgressLabel('Signing…');
       const signed = await orpcClient.assets.signUpload({
         filename: file.name,
         mimeType: file.type,
         sizeBytes: file.size,
+      });
+      log('sign:done', {
+        assetId: signed.assetId,
+        bucket: signed.bucket,
+        urlPrefix: signed.uploadUrl.slice(0, 80),
       });
       if (signed.assetClass !== 'audio') {
         throw new Error(
@@ -147,14 +225,20 @@ export function AudioAssetPicker({
       }
 
       setProgressLabel('Uploading…');
+      log('put:start');
       const putResp = await fetch(signed.uploadUrl, {
         method: 'PUT',
         body: file,
         headers: { 'content-type': file.type },
       });
+      log('put:done', {
+        status: putResp.status,
+        statusText: putResp.statusText,
+      });
       if (!putResp.ok) {
+        const body = await putResp.text().catch(() => '<unreadable>');
         throw new Error(
-          `Storage PUT failed: ${putResp.status} ${putResp.statusText}`,
+          `Storage PUT failed: ${putResp.status} ${putResp.statusText} — ${body.slice(0, 200)}`,
         );
       }
 
@@ -165,6 +249,7 @@ export function AudioAssetPicker({
         mimeType: file.type,
         sizeBytes: file.size,
       });
+      log('register:done');
 
       onChange({
         assetId: signed.assetId,
@@ -174,11 +259,24 @@ export function AudioAssetPicker({
         mimeType: file.type,
       });
       setOpen(false);
+      log('handleFile:success');
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      // Surface via toast — when this picker is mounted inside another
+      // DialogDrawer, nested vaul drawers can dismount the inline
+      // error before the user reads it. The toast lives outside the
+      // drawer tree so it survives.
+      toast.error(`Audio upload failed: ${message}`, { duration: 15_000 });
+      // eslint-disable-next-line no-console
+      console.error('[AudioAssetPicker] upload failed', err);
+      setUploadError(message);
     } finally {
       setUploading(false);
       setProgressLabel(null);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('unhandledrejection', onReject);
+        window.removeEventListener('error', onError);
+      }
     }
   };
 
