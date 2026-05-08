@@ -201,6 +201,7 @@ export function NowPlayingSheet({ accentByTrackId }: NowPlayingSheetProps) {
             accent={accent}
             height={56}
             seed={seed}
+            peaks={currentTrack.peaks}
             onSeek={(f) => seek(f * duration)}
           />
 

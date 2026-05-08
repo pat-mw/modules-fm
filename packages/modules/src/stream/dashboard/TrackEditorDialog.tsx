@@ -77,6 +77,13 @@ type AudioSelection = {
   durationSec: number | null;
   sizeBytes: number;
   mimeType: string;
+  /**
+   * 140 normalised peaks for the real `<Waveform>` silhouette.
+   * `null` when the worker failed at upload or this is a pre-
+   * existing audio reference (edit-mode prefill — we don't re-run
+   * the worker on existing assets).
+   */
+  peaks: number[] | null;
 } | null;
 
 function slugify(input: string): string {
@@ -125,6 +132,7 @@ function trackToFormValues(track: TrackRow): FormValues {
           durationSec: track.durationSec,
           sizeBytes: 0,
           mimeType: '',
+          peaks: null,
         }
       : null,
     coverAssetId: track.coverAssetId ?? null,
@@ -197,6 +205,11 @@ export function TrackEditorDialog({
             ? values.durationSec
             : undefined;
 
+      // Peaks come from a fresh upload only — edit-mode prefill
+      // sets `peaks: null` and we leave the existing column alone
+      // (omit from the update payload to avoid wiping good data).
+      const peaks = values.audio?.peaks ?? undefined;
+
       const payload = {
         slug: values.slug,
         title: values.title,
@@ -204,6 +217,7 @@ export function TrackEditorDialog({
         audioAssetId,
         coverAssetId: values.coverAssetId ?? undefined,
         durationSec,
+        peaks,
         visibility: values.visibility,
       };
       if (mode === 'create') {

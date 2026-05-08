@@ -107,6 +107,7 @@ async function buildTrackRows(
         audioAssetId: r.audioAssetId,
         position: r.position,
         accent: r.accent,
+        peaks: r.peaksJson ?? null,
         visibility: r.visibility,
       };
     }),
@@ -447,6 +448,7 @@ export async function loadAllTracks(
         audioAssetId: r.track.audioAssetId,
         position: r.track.position,
         accent: r.accent ?? null,
+        peaks: r.track.peaksJson ?? null,
         visibility: r.track.visibility,
       };
     }),

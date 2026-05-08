@@ -1,0 +1,1 @@
+ALTER TABLE "m_stream_tracks" ADD COLUMN "peaks_json" jsonb;

@@ -57,6 +57,13 @@
       "when": 1778183286022,
       "tag": "0007_material_the_hood",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1778283158873,
+      "tag": "0008_dark_zarek",
+      "breakpoints": true
     }
   ]
 }

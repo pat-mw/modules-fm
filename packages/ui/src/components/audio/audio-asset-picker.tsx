@@ -116,12 +116,79 @@ async function probeAudioDuration(file: File): Promise<number | null> {
   });
 }
 
+/** Bin count must match `<Waveform barCount>` default. */
+const PEAK_BINS = 140;
+
+/**
+ * Run the peak-extractor worker against a file. Returns 140 floats
+ * in `[0..1]` on success, or `null` on any decode / worker error
+ * (caller writes null → `<Waveform>` falls back to LCG).
+ *
+ * Worker bundling: `new Worker(new URL('./*.worker.ts', import.meta.url))`
+ * is the standard Webpack5 / Turbopack-supported syntax; Next 15
+ * picks it up automatically without any per-app config. If a
+ * downstream consumer uses a non-Webpack bundler, swap in a static
+ * worker file under `apps/web/public/`.
+ */
+async function extractPeaks(file: File): Promise<number[] | null> {
+  if (typeof Worker === 'undefined') return null;
+  return new Promise((resolve) => {
+    let worker: Worker | null = null;
+    try {
+      worker = new Worker(
+        new URL('../../audio/peak-extractor.worker.ts', import.meta.url),
+        { type: 'module' },
+      );
+    } catch (err) {
+      dbgTrace('peak-extractor:spawn-failed', {
+        message: err instanceof Error ? err.message : String(err),
+      });
+      resolve(null);
+      return;
+    }
+
+    let settled = false;
+    const finish = (peaks: number[] | null) => {
+      if (settled) return;
+      settled = true;
+      worker?.terminate();
+      resolve(peaks);
+    };
+
+    worker.onmessage = (
+      e: MessageEvent<
+        { ok: true; peaks: number[] } | { ok: false; error: string }
+      >,
+    ) => {
+      if (e.data.ok) {
+        finish(e.data.peaks);
+      } else {
+        dbgTrace('peak-extractor:decode-failed', { error: e.data.error });
+        finish(null);
+      }
+    };
+    worker.onerror = (err: ErrorEvent) => {
+      dbgTrace('peak-extractor:worker-error', { message: err.message });
+      finish(null);
+    };
+
+    worker.postMessage({ file, bins: PEAK_BINS });
+  });
+}
+
 type Selection = {
   assetId: string;
   filename: string;
   durationSec: number | null;
   sizeBytes: number;
   mimeType: string;
+  /**
+   * 140 normalised peaks (`[0..1]`) from the peak-extractor worker.
+   * `null` when the decode failed (truncated file, unsupported
+   * codec, or worker spawn error). Server stores null →
+   * `<Waveform>` falls back to the LCG silhouette.
+   */
+  peaks: number[] | null;
 } | null;
 
 /**
@@ -221,6 +288,20 @@ export function AudioAssetPicker({
       const durationSec = await probeAudioDuration(file);
       log('probe:done', { durationSec });
 
+      // Run duration probe + peak extraction back-to-back rather
+      // than concurrently — both want the file's bytes and decoding
+      // a 4-min mp3 already keeps the worker thread saturated.
+      // Soft-fails to null on any error; row stores null and
+      // <Waveform> renders the LCG fallback.
+      setProgressLabel('Analysing…');
+      const peakStart = performance.now();
+      const peaks = await extractPeaks(file);
+      log('peaks:done', {
+        ok: peaks !== null,
+        bins: peaks?.length ?? 0,
+        elapsedMs: Math.round(performance.now() - peakStart),
+      });
+
       setProgressLabel('Signing…');
       const signed = await orpcClient.assets.signUpload({
         filename: file.name,
@@ -271,6 +352,7 @@ export function AudioAssetPicker({
         durationSec,
         sizeBytes: file.size,
         mimeType: file.type,
+        peaks,
       });
       setOpen(false);
       log('handleFile:success');

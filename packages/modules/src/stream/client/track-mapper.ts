@@ -23,6 +23,11 @@ export function trackRowToTrack(
     artwork: row.coverUrl ?? ctx.album?.coverUrl ?? undefined,
     duration: row.durationSec ?? undefined,
     album: ctx.album?.title,
+    // Real waveform peaks (140 floats, [0..1]) when the upload's
+    // worker decoded successfully. Legacy + decode-failed rows ship
+    // through as `undefined` and `<Waveform>` renders the LCG
+    // fallback.
+    peaks: row.peaks ?? undefined,
     // Per-album accent flows with the track into the engine so the
     // persistent mini-player + now-playing sheet can resolve glow
     // without a separate accent-map lookup. `Track`'s typed surface
