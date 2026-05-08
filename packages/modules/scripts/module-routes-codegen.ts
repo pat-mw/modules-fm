@@ -48,6 +48,21 @@ export const MODULES_TREE_ROOT = resolve(
   '../../../apps/web/app/s/[host]/(modules)',
 );
 
+/**
+ * Tenant-host root for `topLevelPages`. These materialise outside the
+ * `(modules)/` group so the URL doesn't carry the module's mountPath
+ * prefix (e.g. `/share/<id>`, not `/music/share/<id>`).
+ *
+ * Orphan cleanup walks ONLY the top-level dirs each module declares;
+ * we never sweep the entire `[host]/` tree because it contains
+ * hand-written content (`layout.tsx`, `[[...slug]]/`, `not-found.tsx`,
+ * the `(modules)/` group itself).
+ */
+export const HOST_TREE_ROOT = resolve(
+  __dirname,
+  '../../../apps/web/app/s/[host]',
+);
+
 export type GeneratedFile = {
   /** Absolute path on disk. */
   path: string;
@@ -85,52 +100,95 @@ export const TRACKED_BASENAMES = new Set(['.gitignore', 'README.md']);
  * nothing — the latter is a deliberate no-op that lets a manifest
  * reserve a `mountPath` without yet generating anything.
  */
-export function buildModuleRouteFiles(): { files: GeneratedFile[] } {
+export function buildModuleRouteFiles(): {
+  files: GeneratedFile[];
+  /**
+   * Top-level dirs (under `[host]/`) the codegen owns this run.
+   * `writeModuleRouteFiles` walks ONLY these for orphan cleanup so
+   * we never touch hand-written `[host]/` siblings.
+   */
+  topLevelDirs: readonly string[];
+} {
   const files: GeneratedFile[] = [];
+  const topLevelDirs = new Set<string>();
+  const topLevelOwners = new Map<string, string>(); // segment → slug
 
   for (const [slug, mod] of Object.entries(MODULE_REGISTRY)) {
     const routes = mod.manifest.capabilities.routes;
-    if (!routes || !routes.pages || routes.pages.length === 0) continue;
+    if (!routes) continue;
 
-    const moduleRoot = join(
-      MODULES_TREE_ROOT,
-      stripLeadingSlash(routes.mountPath),
-    );
+    // Standard module routes (under `(modules)/<mountPath>/`).
+    if (routes.pages && routes.pages.length > 0) {
+      const moduleRoot = join(
+        MODULES_TREE_ROOT,
+        stripLeadingSlash(routes.mountPath),
+      );
 
-    const layouts = routes.layouts ?? [];
-    const rootLayout = layouts.find((l) => normalizePattern(l.pattern) === '');
-    const nestedLayouts = layouts.filter(
-      (l) => normalizePattern(l.pattern) !== '',
-    );
+      const layouts = routes.layouts ?? [];
+      const rootLayout = layouts.find(
+        (l) => normalizePattern(l.pattern) === '',
+      );
+      const nestedLayouts = layouts.filter(
+        (l) => normalizePattern(l.pattern) !== '',
+      );
 
-    files.push({
-      path: join(moduleRoot, 'layout.tsx'),
-      content: renderRootLayout(slug, rootLayout),
-    });
-    if (rootLayout) {
-      files.push(...renderSegmentExtras(slug, moduleRoot, rootLayout));
+      files.push({
+        path: join(moduleRoot, 'layout.tsx'),
+        content: renderRootLayout(slug, rootLayout),
+      });
+      if (rootLayout) {
+        files.push(...renderSegmentExtras(slug, moduleRoot, rootLayout));
+      }
+
+      for (const layout of nestedLayouts) {
+        const dir = join(moduleRoot, normalizePattern(layout.pattern));
+        files.push({
+          path: join(dir, 'layout.tsx'),
+          content: renderNestedLayout(slug, layout),
+        });
+        files.push(...renderSegmentExtras(slug, dir, layout));
+      }
+
+      for (const page of routes.pages) {
+        const dir = join(moduleRoot, normalizePattern(page.pattern));
+        files.push({
+          path: join(dir, 'page.tsx'),
+          content: renderPage(slug, page),
+        });
+        files.push(...renderSegmentExtras(slug, dir, page));
+      }
     }
 
-    for (const layout of nestedLayouts) {
-      const dir = join(moduleRoot, normalizePattern(layout.pattern));
-      files.push({
-        path: join(dir, 'layout.tsx'),
-        content: renderNestedLayout(slug, layout),
-      });
-      files.push(...renderSegmentExtras(slug, dir, layout));
-    }
+    // Top-level pages (under `[host]/`, NOT `(modules)/`).
+    for (const page of routes.topLevelPages ?? []) {
+      const pattern = normalizePattern(page.pattern);
+      const segment = pattern.split('/')[0];
+      if (!segment) {
+        throw new Error(
+          `[module-routes] Invalid topLevelPages.pattern "${page.pattern}" on module "${slug}" — must contain at least one path segment.`,
+        );
+      }
+      const prevOwner = topLevelOwners.get(segment);
+      if (prevOwner && prevOwner !== slug) {
+        throw new Error(
+          `[module-routes] Top-level path "/${segment}" is claimed by both "${prevOwner}" and "${slug}". Each leading segment must be owned by at most one module.`,
+        );
+      }
+      topLevelOwners.set(segment, slug);
 
-    for (const page of routes.pages) {
-      const dir = join(moduleRoot, normalizePattern(page.pattern));
+      const segmentDir = join(HOST_TREE_ROOT, segment);
+      topLevelDirs.add(segmentDir);
+
+      const pageDir = join(HOST_TREE_ROOT, pattern);
       files.push({
-        path: join(dir, 'page.tsx'),
-        content: renderPage(slug, page),
+        path: join(pageDir, 'page.tsx'),
+        content: renderTopLevelPage(slug, page),
       });
-      files.push(...renderSegmentExtras(slug, dir, page));
+      files.push(...renderSegmentExtras(slug, pageDir, page));
     }
   }
 
-  return { files };
+  return { files, topLevelDirs: [...topLevelDirs] };
 }
 
 /**
@@ -151,10 +209,12 @@ export async function writeModuleRouteFiles(): Promise<{
   written: number;
   removed: number;
 }> {
-  const { files } = buildModuleRouteFiles();
+  const { files, topLevelDirs } = buildModuleRouteFiles();
   const desiredPaths = new Set(files.map((f) => f.path));
 
   let removed = 0;
+
+  // 1. Clean up `(modules)/` tree — fully owned by the codegen.
   if (await dirExists(MODULES_TREE_ROOT)) {
     for (const entry of await walk(MODULES_TREE_ROOT)) {
       if (TRACKED_BASENAMES.has(basename(entry))) continue;
@@ -178,6 +238,35 @@ export async function writeModuleRouteFiles(): Promise<{
     await mkdir(MODULES_TREE_ROOT, { recursive: true });
   }
 
+  // 2. Clean up declared `topLevelPages` dirs. Walk only the per-
+  //    segment dirs the codegen owns this run — never the rest of
+  //    `[host]/` (it contains hand-written content).
+  //
+  //    A previous run could have created a top-level dir we no
+  //    longer own. We can't auto-detect that without a sidecar
+  //    manifest; the drift check (`check-module-routes`) will catch
+  //    untracked generated files and the developer removes them.
+  for (const dir of topLevelDirs) {
+    if (!(await dirExists(dir))) continue;
+    for (const entry of await walk(dir)) {
+      if (desiredPaths.has(entry)) continue;
+      const content = await readFile(entry, 'utf8').catch(() => '');
+      if (!content.startsWith(GENERATED_HEADER)) {
+        throw new Error(
+          `[module-routes] Refusing to delete non-generated file in top-level dir:\n` +
+            `  ${relative(process.cwd(), entry)}\n\n` +
+            `Top-level module routes are codegen output. Hand-written content under ` +
+            `${relative(process.cwd(), dir)}/ must be moved into a module's routes/ folder ` +
+            `and declared in the manifest's capabilities.routes.topLevelPages.`,
+        );
+      }
+      await rm(entry);
+      removed++;
+    }
+    await pruneEmptyDirsInside(dir);
+  }
+
+  // 3. Write the desired set.
   for (const file of files) {
     await mkdir(dirname(file.path), { recursive: true });
     await writeFile(file.path, file.content, 'utf8');
@@ -234,6 +323,69 @@ function renderPage(slug: string, page: ModuleRoutePage): string {
 // Source: packages/modules/src/${slug}/manifest.ts (capabilities.routes)
 export { ${page.page} as default } from '@modules-fm/modules/${slug}/routes';
 `;
+}
+
+/**
+ * Top-level page (under `[host]/`, not `(modules)/`). Doesn't share
+ * the module-mount layout, so it inlines the same `resolveTenant +
+ * enabledModules.includes(slug)` gate per page. The actual page
+ * implementation receives the same `params` Next.js handed us.
+ *
+ * Dynamic segments in `pattern` (`[shareId]`, `[albumSlug]`, etc.)
+ * are extracted and propagated into the strongly-typed `params`
+ * shape so the underlying page component sees the same `Promise<{
+ * host; <segment>; }>` Next.js would have passed it directly.
+ */
+function renderTopLevelPage(slug: string, page: ModuleRoutePage): string {
+  const segments = extractDynamicSegments(page.pattern);
+  // Build `Promise<{ host: string; shareId: string; … }>`
+  const paramFields = ['host: string', ...segments.map((s) => `${s}: string`)];
+  const paramsType = `Promise<{ ${paramFields.join('; ')} }>`;
+  return `${GENERATED_HEADER}
+// Source: packages/modules/src/${slug}/manifest.ts (capabilities.routes.topLevelPages)
+import { notFound } from 'next/navigation';
+
+import { resolveTenant } from '@modules-fm/tenant';
+import { ${page.page} } from '@modules-fm/modules/${slug}/routes';
+
+export default async function ${pascal(slug)}TopLevel${pascal(page.page)}Page(props: {
+  params: ${paramsType};
+}) {
+  const params = await props.params;
+  const tenant = await resolveTenant(decodeURIComponent(params.host));
+  if (!tenant?.enabledModules.includes('${slug}')) {
+    notFound();
+  }
+  return <${page.page} params={Promise.resolve(params)} />;
+}
+`;
+}
+
+/**
+ * Extract dynamic segment names from a Next-style route pattern.
+ * `share/[shareId]` → `['shareId']`. Catch-all segments (`[...slug]`,
+ * `[[...slug]]`) aren't supported here yet — they'd need a different
+ * `string[]` typing on the params shape. None of the current modules
+ * declare them as top-level, so we throw if seen rather than silently
+ * mis-typing.
+ */
+function extractDynamicSegments(pattern: string): string[] {
+  const out: string[] = [];
+  for (const part of normalizePattern(pattern).split('/')) {
+    if (!part.startsWith('[')) continue;
+    if (part.startsWith('[[') || part.startsWith('[...')) {
+      throw new Error(
+        `[module-routes] Catch-all top-level segments aren't supported yet: "${part}" in pattern "${pattern}".`,
+      );
+    }
+    if (!part.endsWith(']')) {
+      throw new Error(
+        `[module-routes] Malformed dynamic segment "${part}" in pattern "${pattern}".`,
+      );
+    }
+    out.push(part.slice(1, -1));
+  }
+  return out;
 }
 
 /**
@@ -326,20 +478,38 @@ async function walk(dir: string): Promise<string[]> {
   return out;
 }
 
-async function pruneEmptyDirs(dir: string): Promise<boolean> {
+async function pruneEmptyDirs(
+  dir: string,
+  /**
+   * Don't remove `dir` if it equals `keepRoot`. Lets the caller use
+   * this for both `MODULES_TREE_ROOT` (don't remove the root group
+   * directory) and arbitrary top-level segment dirs (don't remove
+   * the segment dir itself either; only its descendants).
+   */
+  keepRoot: string = MODULES_TREE_ROOT,
+): Promise<boolean> {
   const entries = await readdir(dir, { withFileTypes: true });
   let isEmpty = true;
   for (const ent of entries) {
     const full = join(dir, ent.name);
     if (ent.isDirectory()) {
-      const childEmpty = await pruneEmptyDirs(full);
+      const childEmpty = await pruneEmptyDirs(full, keepRoot);
       if (!childEmpty) isEmpty = false;
     } else {
       isEmpty = false;
     }
   }
-  if (isEmpty && dir !== MODULES_TREE_ROOT) {
+  if (isEmpty && dir !== keepRoot) {
     await rm(dir, { recursive: true });
   }
   return isEmpty;
+}
+
+/**
+ * Convenience wrapper for top-level dirs: prune descendants of `dir`
+ * but never remove `dir` itself (so re-runs are idempotent against
+ * an existing-but-empty segment).
+ */
+async function pruneEmptyDirsInside(dir: string): Promise<void> {
+  await pruneEmptyDirs(dir, dir);
 }

@@ -15,15 +15,35 @@
 import { MODULE_REGISTRY } from '../src/registry';
 
 /**
- * Collect every module's `manifest.capabilities.routes.mountPath`,
- * alphabetise for diff stability, and return the resulting file body
- * for `packages/modules/src/mount-paths.ts`.
+ * Collect every module's reserved tenant-host paths and return the
+ * resulting file body for `packages/modules/src/mount-paths.ts`.
+ *
+ * Two sources contribute:
+ *   1. `manifest.capabilities.routes.mountPath` — the module's own
+ *      sub-tree (e.g. `/music`, `/shows`).
+ *   2. `manifest.capabilities.routes.topLevelPages[].pattern` —
+ *      module-owned pages mounted at the tenant root (e.g.
+ *      `/share`). Each contributes its **leading path segment** so
+ *      tenant page slugs like `share` are caught by the page-builder
+ *      reservation check.
+ *
+ * Deduped + alphabetised for diff stability.
  */
 export function buildMountPathsFile(): { body: string; paths: readonly string[] } {
-  const paths = Object.values(MODULE_REGISTRY)
-    .map((mod) => mod.manifest.capabilities.routes?.mountPath)
-    .filter((p): p is string => typeof p === 'string' && p.length > 0)
-    .sort();
+  const collected = new Set<string>();
+  for (const mod of Object.values(MODULE_REGISTRY)) {
+    const routes = mod.manifest.capabilities.routes;
+    if (!routes) continue;
+    if (typeof routes.mountPath === 'string' && routes.mountPath.length > 0) {
+      collected.add(routes.mountPath);
+    }
+    for (const page of routes.topLevelPages ?? []) {
+      const pattern = page.pattern.replace(/^\/+|\/+$/g, '');
+      const segment = pattern.split('/')[0];
+      if (segment) collected.add(`/${segment}`);
+    }
+  }
+  const paths = [...collected].sort();
 
   const body = `/**
  * GENERATED FILE — do not edit by hand.
