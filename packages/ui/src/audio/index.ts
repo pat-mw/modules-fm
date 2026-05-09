@@ -33,6 +33,7 @@ export {
   type InsertMode,
 } from "./store";
 export { formatDuration, type Track } from "./html-audio";
+export { downsamplePeaksMeanAbs } from "./peak-utils";
 
 // ── UI primitives ──────────────────────────────────────────────────
 export { Equalizer } from "../components/audio/equalizer";

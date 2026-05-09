@@ -22,6 +22,8 @@
  * 140 bins and adds an allocation per frame.
  */
 
+import { downsamplePeaksMeanAbs } from './peak-utils';
+
 type InMessage = { file: File; bins: number };
 type OutMessage =
   | { ok: true; peaks: number[] }
@@ -53,8 +55,7 @@ ctx.onmessage = async (e: MessageEvent<InMessage>) => {
     });
 
     const decoded = await offline.decodeAudioData(buf);
-    const channel = decoded.getChannelData(0);
-    const peaks = downsample(channel, bins);
+    const peaks = downsamplePeaksMeanAbs(decoded.getChannelData(0), bins);
 
     const reply: OutMessage = { ok: true, peaks };
     ctx.postMessage(reply);
@@ -66,37 +67,3 @@ ctx.onmessage = async (e: MessageEvent<InMessage>) => {
     ctx.postMessage(reply);
   }
 };
-
-/**
- * Downsample a Float32 PCM channel to `bins` bins using mean-of-abs
- * values per bucket, then normalise to [0..1] against the loudest
- * bin. Mean-abs picked over RMS for v1: cheaper (no sqrt per
- * sample) and visually equivalent for the bar-grid rendering.
- */
-function downsample(channel: Float32Array, bins: number): number[] {
-  const samplesPerBin = Math.floor(channel.length / bins);
-  const out = new Array<number>(bins);
-  let max = 0;
-  for (let i = 0; i < bins; i++) {
-    const start = i * samplesPerBin;
-    // Last bin absorbs the integer-division remainder.
-    const end = i === bins - 1 ? channel.length : start + samplesPerBin;
-    let sum = 0;
-    for (let j = start; j < end; j++) {
-      const v = channel[j] ?? 0;
-      sum += v < 0 ? -v : v;
-    }
-    const span = end - start;
-    const mean = span > 0 ? sum / span : 0;
-    out[i] = mean;
-    if (mean > max) {
-      max = mean;
-    }
-  }
-  if (max > 0) {
-    for (let i = 0; i < bins; i++) {
-      out[i] = out[i]! / max;
-    }
-  }
-  return out;
-}
