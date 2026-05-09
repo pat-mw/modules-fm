@@ -5,6 +5,7 @@ import { Loader2, Music, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { dbgTrace } from '../../audio/debug-trace';
+import { downsamplePeaksMeanAbs } from '../../audio/peak-utils';
 
 import { Button } from '../button';
 import {
@@ -120,60 +121,51 @@ async function probeAudioDuration(file: File): Promise<number | null> {
 const PEAK_BINS = 140;
 
 /**
- * Run the peak-extractor worker against a file. Returns 140 floats
- * in `[0..1]` on success, or `null` on any decode / worker error
- * (caller writes null → `<Waveform>` falls back to LCG).
+ * Extract waveform peaks on the main thread via
+ * `OfflineAudioContext.decodeAudioData` and the shared mean-abs
+ * downsample helper. Returns 140 floats in `[0..1]` on success, or
+ * `null` on any decode / unsupported-browser error (caller writes
+ * null → `<Waveform>` falls back to LCG).
  *
- * Worker bundling: `new Worker(new URL('./*.worker.ts', import.meta.url))`
- * is the standard Webpack5 / Turbopack-supported syntax; Next 15
- * picks it up automatically without any per-app config. If a
- * downstream consumer uses a non-Webpack bundler, swap in a static
- * worker file under `apps/web/public/`.
+ * **Why main thread, not a worker.** The Web Audio API
+ * (AudioContext / OfflineAudioContext) is NOT exposed in Worker
+ * scopes in any production browser today — Chrome, Firefox, and
+ * Safari all gate it to window. Browser decoders run native /
+ * off-thread internally, so awaiting `decodeAudioData` doesn't
+ * actually block the main thread for the heavy work; the
+ * synchronous downsample loop after it is ~50ms for a 4-min mp3
+ * and well within frame budget on any device the picker runs on.
+ *
+ * If browsers ever expose Web Audio to workers, this can move
+ * back to a worker (the previous worker file lived at
+ * `packages/ui/src/audio/peak-extractor.worker.ts`).
  */
 async function extractPeaks(file: File): Promise<number[] | null> {
-  if (typeof Worker === 'undefined') return null;
-  return new Promise((resolve) => {
-    let worker: Worker | null = null;
-    try {
-      worker = new Worker(
-        new URL('../../audio/peak-extractor.worker.ts', import.meta.url),
-        { type: 'module' },
-      );
-    } catch (err) {
-      dbgTrace('peak-extractor:spawn-failed', {
-        message: err instanceof Error ? err.message : String(err),
-      });
-      resolve(null);
-      return;
-    }
-
-    let settled = false;
-    const finish = (peaks: number[] | null) => {
-      if (settled) return;
-      settled = true;
-      worker?.terminate();
-      resolve(peaks);
-    };
-
-    worker.onmessage = (
-      e: MessageEvent<
-        { ok: true; peaks: number[] } | { ok: false; error: string }
-      >,
-    ) => {
-      if (e.data.ok) {
-        finish(e.data.peaks);
-      } else {
-        dbgTrace('peak-extractor:decode-failed', { error: e.data.error });
-        finish(null);
-      }
-    };
-    worker.onerror = (err: ErrorEvent) => {
-      dbgTrace('peak-extractor:worker-error', { message: err.message });
-      finish(null);
-    };
-
-    worker.postMessage({ file, bins: PEAK_BINS });
-  });
+  if (typeof window === 'undefined') return null;
+  const Ctor =
+    (typeof window.OfflineAudioContext !== 'undefined' &&
+      window.OfflineAudioContext) ||
+    (window as unknown as {
+      webkitOfflineAudioContext?: typeof OfflineAudioContext;
+    }).webkitOfflineAudioContext;
+  if (!Ctor) {
+    dbgTrace('peak-extractor:no-offline-audio-context');
+    return null;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    // Disposable host for decodeAudioData. We never render —
+    // length:1, sampleRate:44100 is the universally-accepted
+    // minimum that satisfies the constructor.
+    const ctx = new Ctor(1, 1, 44100);
+    const decoded = await ctx.decodeAudioData(buf);
+    return downsamplePeaksMeanAbs(decoded.getChannelData(0), PEAK_BINS);
+  } catch (err) {
+    dbgTrace('peak-extractor:decode-failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 type Selection = {
