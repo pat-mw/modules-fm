@@ -4,7 +4,7 @@ import { userAgent } from 'next/server';
 import { MODULE_REGISTRY } from '@modules-fm/modules/registry';
 import { createServerCaller } from '@modules-fm/orpc/client/server';
 
-import { ModulesDisplay, type Breakpoint } from './_components/modules-display';
+import { ModulesDisplay, type Breakpoint } from './_components/modules-physics';
 import type { ModuleRow } from './_components/types';
 
 export const metadata = { title: 'Modules · modules.fm' };
@@ -20,11 +20,11 @@ export const metadata = { title: 'Modules · modules.fm' };
  * + disabled-able, since `enable` will 404 on the missing catalog row
  * until sync runs).
  *
- * Presentation is delegated to `<ModulesDisplay>` — a breakpoint
- * dispatcher that picks Skiper52 (desktop horizontal expand),
- * Skiper53 (tablet vertical expand), or Skiper48 (mobile carousel).
- * The UA hint here seeds the initial render so SSR matches the
- * device class on first paint; the dispatcher's `matchMedia`
+ * Presentation is delegated to `<ModulesDisplay>` — the physics
+ * variant dispatcher (mobile = Skiper48 swipe carousel, tablet +
+ * desktop = physics grid + Module Hub dock with verlet-rope
+ * cables). The UA hint here seeds the initial render so SSR matches
+ * the device class on first paint; the dispatcher's `matchMedia`
  * effect corrects on mount.
  */
 export default async function DashboardModules() {
