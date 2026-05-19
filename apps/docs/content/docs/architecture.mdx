@@ -773,18 +773,22 @@ export const showsRouter = router({
 });
 ```
 
-Merging into the root router happens in `apps/web`:
+Merging into the root router happens in `@modules-fm/router`:
 
 ```ts
-// apps/web/server/root-router.ts
+// packages/router/src/index.ts
 import { coreRouter } from '@modules-fm/orpc/router-core';
 import { moduleRouters } from '@modules-fm/modules/routers';
 
-export const appRouter = router({
+export const appRouter = {
   ...coreRouter,
-  modules: router(moduleRouters),
-});
+  modules: moduleRouters,
+} as const;
+
+export type AppRouter = typeof appRouter;
 ```
+
+`apps/web` then imports `appRouter` from `@modules-fm/router` and binds it to the oRPC fetch handler in `apps/web/app/api/orpc/[[...orpc]]/route.ts`.
 
 ### Procedure middleware
 
@@ -907,7 +911,7 @@ packages/orpc/src/
 
 `admin.publishModule / deprecateModule / hideModule` flip `modules.status`. `admin.suspendTenant / restoreTenant` flip `tenants.status` and bust every host tag for the tenant. Hard-delete is not exposed yet.
 
-Module routers live in `packages/modules/src/<slug>/server/orpc.ts` and are merged at `apps/web/server/root-router.ts`.
+Module routers live in `packages/modules/src/<slug>/server/orpc.ts` and are merged at `packages/router/src/index.ts` (the `@modules-fm/router` package).
 
 ---
 
