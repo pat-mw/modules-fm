@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ImageIcon, Loader2, Trash2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { getAssetPublicUrl } from '@modules-fm/db/storage/url';
 
@@ -185,7 +186,15 @@ export function AssetPicker({
       await refresh();
       setOpen(false);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : String(err));
+      const message = err instanceof Error ? err.message : String(err);
+      // Surface via toast — when this picker is mounted inside another
+      // DialogDrawer, nested vaul drawers can dismount the inline error
+      // before the user reads it. The toast lives outside the drawer
+      // tree so it survives.
+      toast.error(`Image upload failed: ${message}`, { duration: 10_000 });
+      // eslint-disable-next-line no-console
+      console.error('[AssetPicker] upload failed', err);
+      setUploadError(message);
     } finally {
       setUploading(false);
     }

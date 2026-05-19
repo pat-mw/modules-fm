@@ -94,8 +94,8 @@ export function MiniPlayer({
       }
       aria-label={onBarClick ? "Open now playing" : undefined}
     >
-      <div className="flex items-center gap-4 px-4 h-[66px]">
-        <div className="flex items-center gap-3 min-w-[180px] max-w-[260px]">
+      <div className="flex items-center gap-3 md:gap-4 px-3 md:px-4 h-[66px]">
+        <div className="flex items-center gap-3 flex-1 min-w-0 md:flex-none md:min-w-[180px] md:max-w-[260px]">
           <Artwork
             src={cover}
             label={album?.toUpperCase() ?? "TRACK"}
@@ -104,7 +104,7 @@ export function MiniPlayer({
             radius={8}
             shadow={false}
           />
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             {album ? (
               <div className="text-[9.5px] tracking-[0.14em] uppercase text-muted-foreground/85 truncate">
                 {album}
@@ -120,7 +120,7 @@ export function MiniPlayer({
             type="button"
             onClick={stop(onPrevious)}
             disabled={!onPrevious}
-            className="h-8 w-8 flex items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
+            className="hidden md:flex h-8 w-8 items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
             aria-label="Previous"
           >
             <SkipBack className="size-4" />
@@ -137,7 +137,7 @@ export function MiniPlayer({
             type="button"
             onClick={stop(onNext)}
             disabled={!onNext}
-            className="h-8 w-8 flex items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
+            className="hidden md:flex h-8 w-8 items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
             aria-label="Next"
           >
             <SkipForward className="size-4" />
@@ -145,14 +145,14 @@ export function MiniPlayer({
           <button
             type="button"
             onClick={(e) => e.stopPropagation()}
-            className="h-8 w-8 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            className="hidden md:flex h-8 w-8 items-center justify-center text-muted-foreground hover:text-foreground"
             aria-label="Repeat"
           >
             <Repeat className="size-3.5" />
           </button>
         </div>
         <div
-          className="flex-1 flex items-center gap-3 min-w-0"
+          className="hidden md:flex flex-1 items-center gap-3 min-w-0"
           onClick={(e) => e.stopPropagation()}
         >
           {currentTime ? (

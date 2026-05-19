@@ -36,6 +36,27 @@
       "when": 1777409748741,
       "tag": "0004_striped_puff_adder",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1778181335158,
+      "tag": "0005_perpetual_slapstick",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1778181400000,
+      "tag": "0006_tenant_audio_bucket",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1778183286022,
+      "tag": "0007_material_the_hood",
+      "breakpoints": true
     }
   ]
 }

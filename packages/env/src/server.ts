@@ -46,6 +46,23 @@ export const serverEnv = createEnv({
     //   seeded dev user don't fall over.
     TEST_USER_EMAIL: z.string().email().optional(),
     TEST_USER_PASSWORD: z.string().min(6).optional(),
+
+    // ── Dev tunnel: Supabase Storage public-URL override ────────────
+    //
+    // Local Supabase binds to `http://127.0.0.1:54321` — unreachable
+    // from a phone hitting the Tailscale tunnel. When this var is
+    // set, `signAudioReadUrl` rewrites the signed-URL origin so the
+    // phone fetches via the tailnet (e.g.
+    // `https://<tailnet>:8484/storage/v1/object/sign/...`).
+    //
+    // To enable for a prod-on-mobile session:
+    //   tailscale serve --https=8484 --bg 54321
+    //   STORAGE_TUNNEL_URL=https://pat.tailfdf1e6.ts.net:8484 pnpm --filter @modules-fm/web build
+    //   STORAGE_TUNNEL_URL=https://pat.tailfdf1e6.ts.net:8484 pnpm --filter @modules-fm/web start
+    //
+    // Unset in production deploys — the canonical Supabase URL is
+    // already a real public URL there.
+    STORAGE_TUNNEL_URL: z.string().url().optional(),
   },
   runtimeEnv: process.env,
   // Treat an empty string the same as missing.

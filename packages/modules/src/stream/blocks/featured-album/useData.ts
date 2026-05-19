@@ -10,14 +10,18 @@ import type { streamRouter } from '../../server/orpc';
 import type { FeaturedAlbumRenderData } from './Render';
 import type { FeaturedAlbumConfig } from './schema';
 
+// Hits the module-authenticated tier (`modules.stream.*`, not
+// `modules.stream.public.*`). The dashboard's `Host` is the platform
+// host, so `publicTenantProcedure` would 404 here — the top-level
+// `moduleProcedure('stream')` mirror reads tenancy from
+// `x-tenant-id` and works in both dashboard and tenant microsite
+// client contexts.
 type StreamClient = RouterClient<{
   modules: {
     stream: {
-      public: {
-        albums: typeof streamRouter.public.albums;
-        album: typeof streamRouter.public.album;
-        latest: typeof streamRouter.public.latest;
-      };
+      albums: typeof streamRouter.albums;
+      album: typeof streamRouter.album;
+      latest: typeof streamRouter.latest;
     };
   };
 }>;
@@ -40,17 +44,17 @@ export function useFeaturedAlbumData(
       // the block useful as soon as it's dropped onto a page; matches
       // the server loader's behaviour.
       let album: Awaited<
-        ReturnType<typeof orpcClient.modules.stream.public.latest>
+        ReturnType<typeof orpcClient.modules.stream.latest>
       > = null;
       if (config.albumId) {
-        const all = await orpcClient.modules.stream.public.albums();
+        const all = await orpcClient.modules.stream.albums();
         album = all.find((a) => a.id === config.albumId) ?? null;
       }
       if (!album) {
-        album = await orpcClient.modules.stream.public.latest();
+        album = await orpcClient.modules.stream.latest();
       }
       if (!album) return { album: null, tracks: [], artist: tenant.name };
-      const detail = await orpcClient.modules.stream.public.album({
+      const detail = await orpcClient.modules.stream.album({
         slug: album.slug,
       });
       return {

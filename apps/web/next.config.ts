@@ -4,18 +4,24 @@ import type { NextConfig } from 'next';
 // `remotePatterns` reflects the runtime host (local Docker stack vs
 // hosted Supabase). The `tenant-assets` bucket is public-read; URL
 // shape is `<host>/storage/v1/object/public/tenant-assets/<path>`.
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabasePattern = supabaseUrl
-  ? (() => {
-      const u = new URL(supabaseUrl);
-      return {
-        protocol: u.protocol.replace(':', '') as 'http' | 'https',
-        hostname: u.hostname,
-        port: u.port || undefined,
-        pathname: '/storage/v1/object/public/**',
-      };
-    })()
-  : null;
+//
+// `NEXT_PUBLIC_STORAGE_TUNNEL_URL` (optional) overrides the storage
+// origin when running prod-on-mobile via the Tailscale tunnel —
+// see `getAssetPublicUrl` in `@modules-fm/db/storage/url`. Both
+// patterns are registered so dev (loopback) and tunnel URLs both
+// pass `next/image`'s allowlist.
+function patternFor(url: string | undefined) {
+  if (!url) return null;
+  const u = new URL(url);
+  return {
+    protocol: u.protocol.replace(':', '') as 'http' | 'https',
+    hostname: u.hostname,
+    port: u.port || undefined,
+    pathname: '/storage/v1/object/public/**',
+  };
+}
+const supabasePattern = patternFor(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const tunnelPattern = patternFor(process.env.NEXT_PUBLIC_STORAGE_TUNNEL_URL);
 
 const config: NextConfig = {
   // Next refuses to pull TS/TSX directly from workspace packages by default.
@@ -34,7 +40,9 @@ const config: NextConfig = {
     '@modules-fm/ui',
   ],
   images: {
-    remotePatterns: supabasePattern ? [supabasePattern] : [],
+    remotePatterns: [supabasePattern, tunnelPattern].filter(
+      (p): p is NonNullable<typeof p> => p !== null,
+    ),
   },
 };
 

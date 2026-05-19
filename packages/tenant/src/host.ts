@@ -164,3 +164,28 @@ function classifySubdomain(sub: string, rootDomain: string): ParsedHost {
   if (sub.length < 2 || sub.length > 32) return { kind: 'root' };
   return { kind: 'tenant', host: `${sub}.${rootDomain}` };
 }
+
+/**
+ * Build a tenant's public-facing canonical URL — useful for places
+ * that render a copy-able URL away from the tenant host (e.g. the
+ * dashboard's share-link manager runs at the platform host but
+ * needs to display `https://<tenant-host>/share/<id>`).
+ *
+ * Resolution order:
+ *   1. `primaryDomain` if set (custom domain, e.g. `artist.com`).
+ *   2. Otherwise `<slug>.<rootDomain>`.
+ *
+ * Edge-safe: pure function, no env reads. Caller passes `rootDomain`
+ * (typically `clientEnv.NEXT_PUBLIC_ROOT_DOMAIN`).
+ *
+ * Production hosts only — dev-tunnel callers should detect their
+ * runtime host themselves and substitute (the tunnel-tenant
+ * `?_tenant=<slug>` flow doesn't fit this canonical shape).
+ */
+export function getTenantPublicUrl(
+  tenant: { slug: string; primaryDomain: string | null },
+  rootDomain: string,
+): string {
+  if (tenant.primaryDomain) return `https://${tenant.primaryDomain}`;
+  return `https://${tenant.slug}.${rootDomain}`;
+}

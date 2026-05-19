@@ -23,6 +23,12 @@ export function trackRowToTrack(
     artwork: row.coverUrl ?? ctx.album?.coverUrl ?? undefined,
     duration: row.durationSec ?? undefined,
     album: ctx.album?.title,
+    // Per-album accent flows with the track into the engine so the
+    // persistent mini-player + now-playing sheet can resolve glow
+    // without a separate accent-map lookup. `Track`'s typed surface
+    // doesn't declare `accent`; it's accepted via the open
+    // `[key: string]: unknown` member.
+    accent: row.accent ?? ctx.album?.accent ?? undefined,
   };
 }
 

@@ -53,6 +53,10 @@ export {
 } from "../components/audio/single-header";
 export { StreamWindow } from "../components/audio/stream-window";
 export { StreamChromeBar } from "../components/audio/stream-chrome-bar";
+export {
+  AudioAssetPicker,
+  type AudioAssetPickerOrpc,
+} from "../components/audio/audio-asset-picker";
 
 // ── Sortable list (used by dashboard manager) ─────────────────────
 export {

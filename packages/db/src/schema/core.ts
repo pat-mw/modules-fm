@@ -96,6 +96,25 @@ export type ModuleCapabilities = {
     mountPath: string;
     layouts?: ModuleRouteLayout[];
     pages?: ModuleRoutePage[];
+    /**
+     * Pages mounted at the **tenant root**, not under `mountPath`.
+     * Use for short, branded URLs that the module owns conceptually
+     * but whose URL form would be ugly under a namespace — e.g. the
+     * stream module's share-link resolver lives at `/share/<id>`,
+     * not `/music/share/<id>`, because share URLs are pasted into
+     * messages and need to read short.
+     *
+     * The codegen materialises each entry under
+     * `apps/web/app/s/[host]/<pattern>/page.tsx` (outside the
+     * `(modules)/` group), wraps it with the same
+     * `enabledModules.includes(slug)` gate every module route uses,
+     * and adds the leading path segment of `pattern` to
+     * `RESERVED_MOUNT_PATHS` so tenant page slugs can't collide.
+     *
+     * Two modules declaring the same leading segment is a sync-time
+     * error.
+     */
+    topLevelPages?: ModuleRoutePage[];
   };
   server?: {
     orpc?: boolean;

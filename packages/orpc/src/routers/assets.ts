@@ -34,26 +34,143 @@ import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 
 import { assets } from '@modules-fm/db/schema/core';
-import { TENANT_ASSETS_BUCKET } from '@modules-fm/db/storage/url';
-import { getStorageAdmin, loadAsset } from '@modules-fm/db/storage/server';
+import {
+  TENANT_ASSETS_BUCKET,
+  TENANT_AUDIO_BUCKET,
+} from '@modules-fm/db/storage/url';
+import {
+  getStorageAdmin,
+  loadAsset,
+  rewriteStorageOrigin,
+} from '@modules-fm/db/storage/server';
 
 import { tenantProcedure } from '../procedures';
 import { badRequest, notFound } from '../errors';
 
-const ALLOWED_MIME_TYPES = [
+/**
+ * Allowed mime types per asset class. Image mimes route to the
+ * existing public `tenant-assets` bucket; audio mimes route to the
+ * private `tenant-audio` bucket introduced in the `stream` workstream
+ * (slice F). The class is derived from the mime prefix — adding a
+ * new class only requires extending the prefix table + size cap +
+ * extension map.
+ */
+const IMAGE_MIME_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/gif',
 ] as const;
-const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+/**
+ * Audio mime allow-list, plus the non-canonical aliases that browsers,
+ * iTunes-flavoured tooling, and DAW exports actually emit. We accept
+ * the alias and normalise the file extension via `MIME_TO_EXT` —
+ * storage doesn't care, the alias just needs to map to one of the
+ * codec families we want to accept.
+ *
+ * Codec families covered:
+ *   - MP3    — `audio/mpeg`, `audio/mp3` (Android Chrome)
+ *   - M4A    — `audio/mp4`, `audio/x-m4a`, `audio/m4a`
+ *   - AAC    — `audio/aac`, `audio/x-aac`
+ *   - WAV    — `audio/wav`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`
+ *   - FLAC   — `audio/flac`, `audio/x-flac`
+ *   - OGG    — `audio/ogg`, `audio/vorbis`
+ *   - Opus   — `audio/opus`, `audio/x-opus`
+ *   - WebM   — `audio/webm`
+ *   - AIFF   — `audio/aiff`, `audio/x-aiff` (Logic / Pro Tools exports)
+ *
+ * Out of scope (not a music-delivery format): MIDI, 3GPP, AMR, RealAudio.
+ */
+const AUDIO_MIME_TYPES = [
+  // MP3
+  'audio/mpeg',
+  'audio/mp3',
+  // M4A
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/m4a',
+  // AAC
+  'audio/aac',
+  'audio/x-aac',
+  // WAV
+  'audio/wav',
+  'audio/x-wav',
+  'audio/wave',
+  'audio/vnd.wave',
+  // FLAC
+  'audio/flac',
+  'audio/x-flac',
+  // OGG / Vorbis
+  'audio/ogg',
+  'audio/vorbis',
+  // Opus
+  'audio/opus',
+  'audio/x-opus',
+  // WebM
+  'audio/webm',
+  // AIFF
+  'audio/aiff',
+  'audio/x-aiff',
+] as const;
+const ALLOWED_MIME_TYPES = [...IMAGE_MIME_TYPES, ...AUDIO_MIME_TYPES] as const;
+type AllowedMime = (typeof ALLOWED_MIME_TYPES)[number];
+
+const MAX_SIZE_BYTES_BY_CLASS = {
+  image: 10 * 1024 * 1024, // 10 MB
+  audio: 150 * 1024 * 1024, // 150 MB — covers ~10min lossless / ~30min 320 kbps MP3
+} as const;
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
+  // MP3
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  // M4A — all variants normalise to the canonical .m4a extension.
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  // AAC
+  'audio/aac': 'aac',
+  'audio/x-aac': 'aac',
+  // WAV
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/vnd.wave': 'wav',
+  // FLAC
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
+  // OGG / Vorbis
+  'audio/ogg': 'ogg',
+  'audio/vorbis': 'ogg',
+  // Opus
+  'audio/opus': 'opus',
+  'audio/x-opus': 'opus',
+  // WebM
+  'audio/webm': 'webm',
+  // AIFF
+  'audio/aiff': 'aiff',
+  'audio/x-aiff': 'aiff',
 };
+
+type AssetClass = 'image' | 'audio';
+
+function classifyMime(mime: string): AssetClass | null {
+  if (IMAGE_MIME_TYPES.includes(mime as (typeof IMAGE_MIME_TYPES)[number])) {
+    return 'image';
+  }
+  if (AUDIO_MIME_TYPES.includes(mime as (typeof AUDIO_MIME_TYPES)[number])) {
+    return 'audio';
+  }
+  return null;
+}
+
+function bucketForClass(cls: AssetClass): string {
+  return cls === 'audio' ? TENANT_AUDIO_BUCKET : TENANT_ASSETS_BUCKET;
+}
 
 /**
  * Compute the storage path for a new asset. Matches the path scheme
@@ -101,14 +218,16 @@ export const assetsRouter = {
       }),
     )
     .handler(async ({ context, input }) => {
-      if (!ALLOWED_MIME_TYPES.includes(input.mimeType as (typeof ALLOWED_MIME_TYPES)[number])) {
+      const assetClass = classifyMime(input.mimeType);
+      if (!assetClass) {
         throw badRequest(
           `Unsupported file type "${input.mimeType}". Allowed: ${ALLOWED_MIME_TYPES.join(', ')}`,
         );
       }
-      if (input.sizeBytes > MAX_SIZE_BYTES) {
+      const maxSize = MAX_SIZE_BYTES_BY_CLASS[assetClass];
+      if (input.sizeBytes > maxSize) {
         throw badRequest(
-          `File too large (${input.sizeBytes} bytes). Max ${MAX_SIZE_BYTES} bytes (${MAX_SIZE_BYTES / 1024 / 1024} MB).`,
+          `File too large (${input.sizeBytes} bytes). Max ${maxSize} bytes (${maxSize / 1024 / 1024} MB) for ${assetClass}.`,
         );
       }
 
@@ -118,10 +237,11 @@ export const assetsRouter = {
         assetId,
         input.mimeType,
       );
+      const bucket = bucketForClass(assetClass);
 
       const supabase = getStorageAdmin();
       const { data, error } = await supabase.storage
-        .from(TENANT_ASSETS_BUCKET)
+        .from(bucket)
         .createSignedUploadUrl(storageKey);
 
       if (error || !data) {
@@ -132,8 +252,14 @@ export const assetsRouter = {
 
       return {
         assetId,
+        assetClass,
+        bucket,
         storageKey,
-        uploadUrl: data.signedUrl,
+        // Dev-mobile tunnel rewrite: a phone reaching the platform via
+        // Tailscale Serve can't PUT to `127.0.0.1:54321` — that's its
+        // own loopback. Same rewrite as `signAudioReadUrl`. No-op in
+        // production (`STORAGE_TUNNEL_URL` unset).
+        uploadUrl: rewriteStorageOrigin(data.signedUrl),
         token: data.token,
       };
     }),
@@ -191,9 +317,8 @@ export const assetsRouter = {
       if (!asset) throw notFound('Asset not found');
 
       const supabase = getStorageAdmin();
-      await supabase.storage
-        .from(TENANT_ASSETS_BUCKET)
-        .remove([asset.storageKey]);
+      const cls = classifyMime(asset.mimeType) ?? 'image';
+      await supabase.storage.from(bucketForClass(cls)).remove([asset.storageKey]);
 
       await context.db
         .delete(assets)

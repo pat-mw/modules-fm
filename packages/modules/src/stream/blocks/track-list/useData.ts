@@ -10,14 +10,14 @@ import type { streamRouter } from '../../server/orpc';
 import type { TrackListRenderData } from './Render';
 import type { TrackListConfig } from './schema';
 
+// Module-authenticated tier — see `streamRouter` for the two-tier
+// read model. The `public.*` mirror would 404 in the dashboard.
 type StreamClient = RouterClient<{
   modules: {
     stream: {
-      public: {
-        tracksByIds: typeof streamRouter.public.tracksByIds;
-        latest: typeof streamRouter.public.latest;
-        album: typeof streamRouter.public.album;
-      };
+      tracksByIds: typeof streamRouter.tracksByIds;
+      latest: typeof streamRouter.latest;
+      album: typeof streamRouter.album;
     };
   };
 }>;
@@ -40,14 +40,14 @@ export function useTrackListData(
       // block is useful immediately when dropped onto a page. Matches
       // the server loader.
       if (config.trackIds.length === 0) {
-        const latest = await orpcClient.modules.stream.public.latest();
+        const latest = await orpcClient.modules.stream.latest();
         if (!latest) return { tracks: [], artist: tenant.name };
-        const detail = await orpcClient.modules.stream.public.album({
+        const detail = await orpcClient.modules.stream.album({
           slug: latest.slug,
         });
         return { tracks: detail?.tracks ?? [], artist: tenant.name };
       }
-      const tracks = await orpcClient.modules.stream.public.tracksByIds({
+      const tracks = await orpcClient.modules.stream.tracksByIds({
         ids: config.trackIds,
       });
       return { tracks, artist: tenant.name };

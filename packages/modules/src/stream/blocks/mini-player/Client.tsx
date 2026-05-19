@@ -34,6 +34,16 @@ export function MiniPlayerBlockClient({
   useEffect(() => {
     if (haveStarted.current) return;
     haveStarted.current = true;
+
+    // If the global store already has a track loaded — from a prior
+    // page in this session or from persisted state — don't hijack it.
+    // Otherwise navigating `home → /shows/[id] → home` would re-mount
+    // this block, fire the effect, and (a) reopen the now-playing
+    // drawer via setQueueAndPlay's auto-open, (b) clobber the user's
+    // current track by resetting `currentTrack` to this block's index
+    // 0 (both setQueueAndPlay and setQueue overwrite it).
+    if (useAudioStore.getState().currentTrack) return;
+
     const audioTracks = trackRowsToTracks(tracks, { album, artist });
     if (config.autoPlay) {
       void setQueueAndPlay(audioTracks, 0);

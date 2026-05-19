@@ -670,6 +670,58 @@ export const showsRouter = router({
 });
 ```
 
+### Choosing a procedure tier from a block `useData` hook
+
+Module reads sit on one of two tiers, and the choice is forced by
+where the *caller* runs — not by what the data is.
+
+|  | `moduleProcedure(slug)` | `publicTenantProcedure` |
+|---|---|---|
+| Tenant resolution | `x-tenant-id` request header | `Host` request header |
+| Caller must be… | Authenticated, header-set client | Anything reaching a tenant host |
+| Reachable from… | Dashboard *and* tenant microsite | Tenant microsite only |
+
+The dashboard's oRPC client (`<DashboardOrpcProvider>`) sets
+`x-tenant-id` on every call, but the *Host* header it sends is the
+platform host (`localhost:3000`, `app.modules.fm`). That makes
+`publicTenantProcedure` 404 in the dashboard — block `useData`
+hooks and Editors that hit `*.public.*` will receive empty data
+during page-builder canvas + preview, and only "come alive" when
+viewed on the live tenant site.
+
+**The rule for block `useData` hooks and Editors** (anything that
+runs inside `<DashboardOrpcProvider>`): always call the
+`moduleProcedure(slug)` tier. If the same data needs to be
+client-callable from the tenant microsite too — for infinite
+scroll, "load more", whatever — mirror it under `public.*` and
+keep the handler bodies shared:
+
+```ts
+// packages/modules/src/<slug>/server/orpc.ts
+export const myRouter = {
+  // Dashboard-callable. Block useData/Editor target this.
+  list: moduleProcedure('myModule')
+    .input(listInput)
+    .handler(async ({ input }) => listImpl(input)),
+
+  // Tenant-microsite-callable. SSR loaders bypass oRPC entirely.
+  public: {
+    list: publicTenantProcedure
+      .input(listInput)
+      .handler(async ({ input }) => listImpl(input)),
+  },
+};
+
+async function listImpl(input: ListInput) {
+  // ...one body, both tiers
+}
+```
+
+SSR rendering for the tenant microsite goes through the module's
+`server/loaders.ts` (or `server/queries.ts`) — direct Drizzle, no
+oRPC traversal — so the public tier is *only* needed when
+something on the tenant microsite makes a fresh client call.
+
 ### Public route renderers
 
 ```tsx

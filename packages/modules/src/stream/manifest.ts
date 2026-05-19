@@ -65,6 +65,17 @@ export const manifest = {
           loading: 'TrackDetailSkeleton',
         },
       ],
+      // Anonymous share-link resolver. Mounted at `/share/<id>` —
+      // outside `/music` so the URL stays short for pasting into
+      // messages. Codegen materialises a thin wrapper that gates on
+      // `enabledModules.includes('stream')` and adds `/share` to
+      // `RESERVED_MOUNT_PATHS` so tenant page slugs can't collide.
+      topLevelPages: [
+        {
+          pattern: 'share/[shareId]',
+          page: 'SharePage',
+        },
+      ],
     },
     server: { orpc: true },
     settings: true,

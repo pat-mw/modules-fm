@@ -114,8 +114,20 @@ export function NowPlayingSheet({ accentByTrackId }: NowPlayingSheetProps) {
         // `rounded-none` so the sheet is edge-to-edge; the visual
         // language for "expanded player" on iOS/Android is the whole
         // screen, not a card.
+        // shadcn DrawerContent applies variant-prefixed defaults
+        // (`data-[vaul-drawer-direction=bottom]:max-h-[80vh]`,
+        // `mt-24`, `rounded-t-lg`, `border-t`). tailwind-merge only
+        // resolves conflicts within the same variant scope, so the
+        // overrides below MUST carry the same `data-[...]` prefix to
+        // beat the base — plain `max-h-[100dvh]` would lose to the
+        // variant-prefixed cap.
         className={cn(
-          "h-[100dvh] max-h-[100dvh] rounded-none border-0 bg-background",
+          "data-[vaul-drawer-direction=bottom]:h-[100dvh]",
+          "data-[vaul-drawer-direction=bottom]:max-h-[100dvh]",
+          "data-[vaul-drawer-direction=bottom]:mt-0",
+          "data-[vaul-drawer-direction=bottom]:rounded-none",
+          "data-[vaul-drawer-direction=bottom]:border-0",
+          "bg-background",
         )}
         // a11y description; visible label is the album eyebrow below.
       >

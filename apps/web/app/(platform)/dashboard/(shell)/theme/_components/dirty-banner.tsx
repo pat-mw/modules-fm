@@ -73,18 +73,25 @@ export function DirtyBanner({
           showError ? 'text-destructive' : 'text-primary',
         )}
       />
-      <div className="flex flex-col">
-        <p className="text-sm font-medium leading-tight">
-          {showDirty
-            ? 'You have unsaved local changes.'
-            : 'Save failed — try again?'}
+      <div className="flex min-w-0 flex-col">
+        <p className="truncate text-sm font-medium leading-tight">
+          {showDirty ? (
+            <>
+              <span className="hidden sm:inline">
+                You have unsaved local changes.
+              </span>
+              <span className="sm:hidden">Unsaved changes</span>
+            </>
+          ) : (
+            'Save failed — try again?'
+          )}
         </p>
         {showError ? (
-          <p className="text-destructive text-xs leading-tight">
+          <p className="text-destructive truncate text-xs leading-tight">
             {state.kind === 'error' ? state.message : ''}
           </p>
         ) : (
-          <p className="text-muted-foreground text-xs leading-tight">
+          <p className="text-muted-foreground hidden text-xs leading-tight sm:block">
             Edits stay on this device until you save.
           </p>
         )}
@@ -109,7 +116,7 @@ function FloatingShell({ children }: { children: React.ReactNode }) {
     <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
       <div
         role="status"
-        className="border-border bg-popover text-popover-foreground pointer-events-auto flex items-center gap-3 rounded-full border px-4 py-2 shadow-lg"
+        className="border-border bg-popover text-popover-foreground pointer-events-auto flex max-w-full items-center gap-2 rounded-full border px-3 py-2 shadow-lg sm:gap-3 sm:px-4"
       >
         {children}
       </div>
