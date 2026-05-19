@@ -14,11 +14,47 @@ export type ParsedHost =
   | { kind: 'tenant'; host: string };
 
 /**
+ * Suffixes treated as **dev tunnels** (Tailscale Serve, Cloudflare,
+ * ngrok). Requests landing on these hosts have no real tenant binding
+ * — they exist so a developer can preview the app from another device.
+ * When `tunnelTenantSlug` is supplied, every tunnel host parses as that
+ * one tenant; otherwise tunnel hosts fall through to the custom-domain
+ * resolver and 404 (the prior behaviour).
+ *
+ * Public so callers (script, tests) can validate that a host they
+ * generated is in fact recognised.
+ */
+export const DEV_TUNNEL_HOST_SUFFIXES = [
+  '.ts.net',           // Tailscale Serve / Funnel
+  '.trycloudflare.com', // Cloudflare quick tunnels
+  '.ngrok-free.app',   // ngrok free tier
+  '.ngrok.app',        // ngrok paid
+  '.ngrok.io',         // legacy ngrok
+] as const;
+
+export function isDevTunnelHost(host: string): boolean {
+  return DEV_TUNNEL_HOST_SUFFIXES.some((s) => host.endsWith(s));
+}
+
+/**
+ * Optional config for `parseHost` beyond the bare root-domain mapping.
+ *
+ * - `tunnelTenantSlug` — when set, hosts on a known tunnel suffix
+ *   (Tailscale, Cloudflare, ngrok) parse as that tenant. Lets a
+ *   developer preview a tenant microsite from their phone over the
+ *   tailnet without having a real custom-domain row in the DB.
+ *   Should be unset in production — the env loader gates this.
+ */
+export type ParseHostConfig = {
+  tunnelTenantSlug?: string | null;
+};
+
+/**
  * Edge-safe host parser. Zero dependencies beyond `reserved.ts` — no DB,
  * no Node built-ins, no React — so it imports cleanly into
  * `apps/web/middleware.ts` under the Edge runtime.
  *
- * Normalises five input shapes to two outputs:
+ * Normalises six input shapes to two outputs:
  *
  * | Input                              | Output                                       |
  * |------------------------------------|----------------------------------------------|
@@ -27,17 +63,23 @@ export type ParsedHost =
  * | `artist1.modules.fm`               | `{ kind: 'tenant', host: 'artist1.modules.fm' }` |
  * | `artist1.localhost`                | `{ kind: 'tenant', host: 'artist1.<root>' }` |
  * | `artist1---branch.vercel.app`      | `{ kind: 'tenant', host: 'artist1.<root>' }` |
+ * | `pat.tailfdf1e6.ts.net` (+ slug)   | `{ kind: 'tenant', host: '<slug>.<root>' }`  |
  * | `artist1.com`                      | `{ kind: 'tenant', host: 'artist1.com' }`    |
  *
  * Anything that doesn't parse as a valid slug on a known platform suffix
- * (localhost, modules.fm, *.vercel.app) is treated as a **custom domain**
- * and passed through verbatim for the DB-backed resolver to validate.
+ * (localhost, modules.fm, *.vercel.app, dev-tunnel suffixes) is treated
+ * as a **custom domain** and passed through verbatim for the DB-backed
+ * resolver to validate.
  *
- * `rootDomain` is injected rather than read from env so the function
- * stays pure — easier to unit-test, and the Edge bundle doesn't pull in
- * the env loader.
+ * `rootDomain` and `config` are injected rather than read from env so
+ * the function stays pure — easier to unit-test, and the Edge bundle
+ * doesn't pull in the env loader.
  */
-export function parseHost(hostname: string, rootDomain: string): ParsedHost {
+export function parseHost(
+  hostname: string,
+  rootDomain: string,
+  config?: ParseHostConfig,
+): ParsedHost {
   // Strip any port suffix defensively (the middleware does it too, but
   // callers elsewhere may not).
   const host = hostname.split(':')[0]?.toLowerCase() ?? '';
@@ -68,6 +110,28 @@ export function parseHost(hostname: string, rootDomain: string): ParsedHost {
   // get rewritten to `/s/127.0.0.1/...`, which 404s and looks like the
   // platform is broken.
   if (host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+    return { kind: 'root' };
+  }
+
+  // ── Dev tunnel (Tailscale Serve / Cloudflare / ngrok) ────────────────
+  // Hosts on a recognised tunnel suffix have no canonical tenant — they
+  // exist so a developer can preview the app from another device.
+  //
+  // Default: behave as ROOT — `/`, `/dashboard`, `/login`, `/signup`,
+  // and the rest of the platform shell all work over the tunnel just
+  // like `localhost:3000`. Without this branch, tunnel hosts would
+  // fall through to the custom-domain resolver and 404 (no real
+  // `custom_domains` row matches a `*.ts.net` host).
+  //
+  // Override: when the caller passes a `tunnelTenantSlug` (typically
+  // resolved from a `?_tenant=<slug>` query + sticky cookie), the
+  // tunnel host parses as that one tenant for the request — lets
+  // a developer preview a tenant microsite without wiring a real
+  // custom-domain row.
+  if (isDevTunnelHost(host)) {
+    if (config?.tunnelTenantSlug) {
+      return classifySubdomain(config.tunnelTenantSlug, rootDomain);
+    }
     return { kind: 'root' };
   }
 
