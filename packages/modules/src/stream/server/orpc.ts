@@ -84,6 +84,12 @@ const albumUpdateInput = albumCreateInput.partial().extend({
   id: z.string().uuid(),
 });
 
+// Real waveform peaks: 140 floats in [0..1] from the
+// peak-extractor Web Worker. Optional — picker soft-fails to null
+// on decode error; legacy rows render via LCG fallback in
+// <Waveform>.
+const peaksInput = z.array(z.number().min(0).max(1)).length(140);
+
 const trackCreateInput = z.object({
   slug: z.string().min(1).max(120).regex(slugRegex),
   title: z.string().min(1).max(200),
@@ -92,6 +98,7 @@ const trackCreateInput = z.object({
   durationSec: z.number().int().min(1).max(99_999).optional(),
   audioAssetId: z.string().uuid().optional(),
   coverAssetId: z.string().uuid().optional(),
+  peaks: peaksInput.optional(),
   visibility: visibilityEnum.default('public'),
 });
 const trackUpdateInput = trackCreateInput.partial().extend({
@@ -206,6 +213,7 @@ export const streamRouter = {
           durationSec: input.durationSec ?? null,
           audioAssetId: input.audioAssetId ?? null,
           coverAssetId: input.coverAssetId ?? null,
+          peaksJson: input.peaks ?? null,
           visibility: input.visibility,
         })
         .returning();
@@ -219,10 +227,14 @@ export const streamRouter = {
   trackUpdate: moduleProcedure('stream')
     .input(trackUpdateInput)
     .handler(async ({ context, input }) => {
-      const { id, ...patch } = input;
+      const { id, peaks, ...patch } = input;
       const [row] = await context.db
         .update(streamTracks)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({
+          ...patch,
+          ...(peaks !== undefined ? { peaksJson: peaks } : {}),
+          updatedAt: new Date(),
+        })
         .where(
           and(
             eq(streamTracks.id, id),

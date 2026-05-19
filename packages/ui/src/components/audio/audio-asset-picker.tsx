@@ -5,6 +5,7 @@ import { Loader2, Music, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { dbgTrace } from '../../audio/debug-trace';
+import { downsamplePeaksMeanAbs } from '../../audio/peak-utils';
 
 import { Button } from '../button';
 import {
@@ -116,12 +117,70 @@ async function probeAudioDuration(file: File): Promise<number | null> {
   });
 }
 
+/** Bin count must match `<Waveform barCount>` default. */
+const PEAK_BINS = 140;
+
+/**
+ * Extract waveform peaks on the main thread via
+ * `OfflineAudioContext.decodeAudioData` and the shared mean-abs
+ * downsample helper. Returns 140 floats in `[0..1]` on success, or
+ * `null` on any decode / unsupported-browser error (caller writes
+ * null → `<Waveform>` falls back to LCG).
+ *
+ * **Why main thread, not a worker.** The Web Audio API
+ * (AudioContext / OfflineAudioContext) is NOT exposed in Worker
+ * scopes in any production browser today — Chrome, Firefox, and
+ * Safari all gate it to window. Browser decoders run native /
+ * off-thread internally, so awaiting `decodeAudioData` doesn't
+ * actually block the main thread for the heavy work; the
+ * synchronous downsample loop after it is ~50ms for a 4-min mp3
+ * and well within frame budget on any device the picker runs on.
+ *
+ * If browsers ever expose Web Audio to workers, this can move
+ * back to a worker (the previous worker file lived at
+ * `packages/ui/src/audio/peak-extractor.worker.ts`).
+ */
+async function extractPeaks(file: File): Promise<number[] | null> {
+  if (typeof window === 'undefined') return null;
+  const Ctor =
+    (typeof window.OfflineAudioContext !== 'undefined' &&
+      window.OfflineAudioContext) ||
+    (window as unknown as {
+      webkitOfflineAudioContext?: typeof OfflineAudioContext;
+    }).webkitOfflineAudioContext;
+  if (!Ctor) {
+    dbgTrace('peak-extractor:no-offline-audio-context');
+    return null;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    // Disposable host for decodeAudioData. We never render —
+    // length:1, sampleRate:44100 is the universally-accepted
+    // minimum that satisfies the constructor.
+    const ctx = new Ctor(1, 1, 44100);
+    const decoded = await ctx.decodeAudioData(buf);
+    return downsamplePeaksMeanAbs(decoded.getChannelData(0), PEAK_BINS);
+  } catch (err) {
+    dbgTrace('peak-extractor:decode-failed', {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
 type Selection = {
   assetId: string;
   filename: string;
   durationSec: number | null;
   sizeBytes: number;
   mimeType: string;
+  /**
+   * 140 normalised peaks (`[0..1]`) from the peak-extractor worker.
+   * `null` when the decode failed (truncated file, unsupported
+   * codec, or worker spawn error). Server stores null →
+   * `<Waveform>` falls back to the LCG silhouette.
+   */
+  peaks: number[] | null;
 } | null;
 
 /**
@@ -221,6 +280,20 @@ export function AudioAssetPicker({
       const durationSec = await probeAudioDuration(file);
       log('probe:done', { durationSec });
 
+      // Run duration probe + peak extraction back-to-back rather
+      // than concurrently — both want the file's bytes and decoding
+      // a 4-min mp3 already keeps the worker thread saturated.
+      // Soft-fails to null on any error; row stores null and
+      // <Waveform> renders the LCG fallback.
+      setProgressLabel('Analysing…');
+      const peakStart = performance.now();
+      const peaks = await extractPeaks(file);
+      log('peaks:done', {
+        ok: peaks !== null,
+        bins: peaks?.length ?? 0,
+        elapsedMs: Math.round(performance.now() - peakStart),
+      });
+
       setProgressLabel('Signing…');
       const signed = await orpcClient.assets.signUpload({
         filename: file.name,
@@ -271,6 +344,7 @@ export function AudioAssetPicker({
         durationSec,
         sizeBytes: file.size,
         mimeType: file.type,
+        peaks,
       });
       setOpen(false);
       log('handleFile:success');

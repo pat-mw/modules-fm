@@ -150,6 +150,7 @@ export async function resolveTrackShare(
       audioAssetId: row.track.audioAssetId,
       position: row.track.position,
       accent: row.accent ?? album?.accent ?? null,
+      peaks: row.track.peaksJson ?? null,
       visibility: row.track.visibility,
     },
   };

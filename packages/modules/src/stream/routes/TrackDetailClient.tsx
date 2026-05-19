@@ -171,6 +171,7 @@ export function TrackDetailClient({
               height={96}
               barCount={180}
               seed={trackSeed(String(track.id))}
+              peaks={track.peaks ?? undefined}
               onSeek={isCurrent ? seekFraction : undefined}
             />
             <div className="flex items-center justify-between text-[11.5px] tabular-nums text-muted-foreground/85 font-mono">

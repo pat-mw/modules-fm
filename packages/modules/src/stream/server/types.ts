@@ -85,6 +85,14 @@ export type TrackRow = {
    * album. `null` for singles (no album).
    */
   accent: string | null;
+  /**
+   * 140 normalised peaks (`[0..1]`) extracted browser-side at upload
+   * via the peak-extractor Web Worker. Drives the real `<Waveform>`
+   * silhouette. `null` for legacy rows (uploaded before this slice)
+   * or tracks whose decode failed at upload — those render via the
+   * existing LCG fallback in `<Waveform>`.
+   */
+  peaks: number[] | null;
   /** See `AlbumRow.visibility`. */
   visibility: 'public' | 'private';
 };

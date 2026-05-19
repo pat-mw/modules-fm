@@ -28,8 +28,14 @@ type MiniPlayerProps = {
   /** Formatted current/remaining time strings. */
   currentTime?: string;
   remaining?: string;
-  /** Hash for waveform deterministic bars (track id-derived). */
+  /** Hash for waveform deterministic bars (track id-derived). LCG fallback only. */
   seed?: number;
+  /**
+   * Real waveform peaks (140 floats in `[0..1]`) extracted at upload.
+   * When present, supersedes `seed` and renders a true silhouette;
+   * otherwise the LCG bars run via `seed`.
+   */
+  peaks?: number[];
   className?: string;
   /**
    * Optional click handler attached to the bar root. Used by
@@ -69,6 +75,7 @@ export function MiniPlayer({
   currentTime,
   remaining,
   seed = 1,
+  peaks,
   className,
   onBarClick,
 }: MiniPlayerProps) {
@@ -167,6 +174,7 @@ export function MiniPlayer({
               accent={accent}
               height={32}
               seed={seed}
+              peaks={peaks}
               onSeek={onSeek}
             />
           </div>
@@ -239,6 +247,7 @@ export function LiveMiniPlayer({
       currentTime={formatDuration(currentTime || 0)}
       remaining={`-${formatDuration(remainingSec)}`}
       seed={seed}
+      peaks={currentTrack.peaks}
       className={className}
       onBarClick={isMobile ? () => setNowPlayingOpen(true) : undefined}
     />

@@ -118,6 +118,13 @@ export const streamTracks = pgTable(
     title: text('title').notNull(),
     position: integer('position'), // nullable — singles have no in-album position
     durationSec: integer('duration_sec'), // null until probed (slice G writes on register)
+    /**
+     * 140 normalised peaks ([0..1]) extracted browser-side at upload
+     * via a Web Worker (decodeAudioData → mean-abs downsample). Drives
+     * the real <Waveform> silhouette. Nullable: legacy rows + tracks
+     * whose decode failed render via the LCG fallback in <Waveform>.
+     */
+    peaksJson: jsonb('peaks_json').$type<number[]>(),
     audioAssetId: uuid('audio_asset_id'), // null = shell row (no audio uploaded yet)
     coverAssetId: uuid('cover_asset_id'),
     visibility: streamVisibility('visibility').notNull().default('public'),

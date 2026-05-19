@@ -9,6 +9,13 @@ export type Track = {
   album?: string;
   genre?: string;
   live?: boolean;
+  /**
+   * 140 normalised peaks (`[0..1]`) for the real `<Waveform>`
+   * silhouette. Extracted at upload time by the peak-extractor Web
+   * Worker. `undefined` = legacy track or decode failure → caller
+   * falls back to the LCG-mocked bars in `<Waveform>`.
+   */
+  peaks?: number[];
   [key: string]: unknown;
 };
 

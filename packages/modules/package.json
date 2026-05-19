@@ -28,6 +28,7 @@
     "modules:check-mount-paths": "tsx --env-file-if-exists=../../.env.local scripts/check-mount-paths.ts",
     "modules:check-vercel-json": "tsx --env-file-if-exists=../../.env.local scripts/check-vercel-json.ts",
     "modules:check-module-routes": "tsx --env-file-if-exists=../../.env.local scripts/check-module-routes.ts",
+    "backfill:stream-peaks": "tsx --env-file-if-exists=../../.env.local scripts/backfill-stream-peaks.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -59,6 +60,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "audio-decode": "^3.10.1",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"
   }
