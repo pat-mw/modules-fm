@@ -84,7 +84,7 @@ export function SpotlightNavbar({
         type: 'spring',
         stiffness: 200,
         damping: 20,
-        onUpdate: (v) => {
+        onUpdate: (v: number) => {
           spotlightX.current = v;
           nav.style.setProperty('--spotlight-x', `${v}px`);
         },
@@ -112,7 +112,7 @@ export function SpotlightNavbar({
       type: 'spring',
       stiffness: 200,
       damping: 20,
-      onUpdate: (v) => {
+      onUpdate: (v: number) => {
         ambienceX.current = v;
         nav.style.setProperty('--ambience-x', `${v}px`);
       },
