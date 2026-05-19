@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<title>module:stream — Single Concepts (shadcn)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<script src="shadcn-tw-config.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shadcn-globals.css" />
+<link rel="stylesheet" href="module-stream-extras.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" src="design-canvas.jsx"></script>
+<script type="text/babel" src="shadcn-primitives.jsx"></script>
+<script type="text/babel" src="stream-kit-shadcn.jsx"></script>
+<script type="text/babel" src="stream-data.jsx"></script>
+<script type="text/babel" src="single-kit-shadcn.jsx"></script>
+<script type="text/babel" src="single-data.jsx"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+
+<script type="text/babel" data-presets="env,react">
+const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "showDescription": true,
+  "some-nightmare": "The lead single from For Kicks. Tracked live to tape in a single afternoon, then taken apart and put back together over six weeks.",
+  "ocean-drive": "An audio-only single. The video is in cuts — back to you next week."
+}/*EDITMODE-END*/;
+
+SINGLES.forEach(s => {
+  if (s.hasVideo && !s.videoPoster) {
+    s.videoPoster = makeVideoPoster({ label: `${s.name.toUpperCase()} — DIR. ${s.videoDirector?.toUpperCase() || ""}`, c1: "#000000", c2: s.c1, c3: s.accent });
+  }
+});
+
+function SingleScene({ single, description, mode }) {
+  const t = useTransport(0, 0.42);
+  const theme = makeTheme(single.accent);
+  return (
+    <div className="w-full h-full flex items-center gap-6 p-6">
+      <div style={{ width: 1040, height: 760, flexShrink: 0 }}>
+        <DesktopSingle single={single} theme={theme} transport={t} description={description} mode={mode} />
+      </div>
+      <div style={{ width: 340, height: 720, flexShrink: 0 }}>
+        <MobileSingle single={single} theme={theme} transport={t} mode={mode} />
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
+  const sn = SINGLES.find(s => s.id === "some-nightmare");
+  const od = SINGLES.find(s => s.id === "ocean-drive");
+  const desc = (id) => tweaks.showDescription ? (tweaks[id] || "") : "";
+
+  return (
+    <React.Fragment>
+      <DesignCanvas title="module:stream — Singles / shadcn" subtitle="Single-track player on shadcn primitives. Desktop + mobile.">
+        <DCSection id="with-video" title="Single with music video" subtitle="Default state, video card present in the page">
+          <DCArtboard id="cover-state" label={`${sn.name} · cover state`} width={1440} height={840}>
+            <SingleScene single={sn} description={desc(sn.id)} mode="cover" />
+          </DCArtboard>
+          <DCArtboard id="video-inline" label={`${sn.name} · video inline`} width={1440} height={840}>
+            <SingleScene single={sn} description={desc(sn.id)} mode="video-inline" />
+          </DCArtboard>
+          <DCArtboard id="video-fullscreen" label={`${sn.name} · video fullscreen`} width={1440} height={840}>
+            <SingleScene single={sn} description={desc(sn.id)} mode="video-fullscreen" />
+          </DCArtboard>
+        </DCSection>
+        <DCSection id="audio-only" title="Audio-only single" subtitle="No music video — Watch button hidden, layout adapts">
+          <DCArtboard id="cover-only" label={`${od.name} · audio only`} width={1440} height={840}>
+            <SingleScene single={od} description={desc(od.id)} mode="cover" />
+          </DCArtboard>
+        </DCSection>
+      </DesignCanvas>
+      <TweaksPanel title="Tweaks">
+        <TweakSection label="Description">
+          <TweakToggle
+            label="Show description"
+            value={!!tweaks.showDescription}
+            onChange={(v) => setTweak("showDescription", v)}
+          />
+        </TweakSection>
+        {SINGLES.map((s) => (
+          <TweakSection key={s.id} label={s.name}>
+            <TweakRow label="Description">
+              <textarea
+                className="twk-field"
+                rows={4}
+                placeholder={`Optional description for ${s.name}…`}
+                value={tweaks[s.id] || ""}
+                onChange={(e) => setTweak(s.id, e.target.value)}
+                style={{ resize: "vertical", minHeight: 72, lineHeight: 1.45, fontFamily: "inherit" }}
+              />
+            </TweakRow>
+          </TweakSection>
+        ))}
+      </TweaksPanel>
+    </React.Fragment>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

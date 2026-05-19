@@ -1,0 +1,86 @@
+/* module-stream-extras.css
+ * Custom CSS for module:stream that lives ON TOP of shadcn globals.
+ * Anything app-specific (waveform animations, scoped scrollbars,
+ * design-system-specific surface treatments) belongs here.
+ */
+
+/* ── Animations ───────────────────────────────────────── */
+@keyframes eq {
+  0%, 100% { height: 20%; }
+  50%      { height: 100%; }
+}
+
+/* ── Scrollbars (scoped) ──────────────────────────────── */
+.dc-artboard ::-webkit-scrollbar { display: none; }
+
+.scroll-area { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent; }
+.scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-area::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 4px; }
+.scroll-area::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.14); }
+
+/* ── App-specific tokens (NOT shadcn) ─────────────────── *
+ * These are tokens that don't have a natural shadcn home — they're
+ * about the music app surface treatment, not generic UI primitives.
+ */
+:root {
+  /* Window chrome (player + catalog frames) */
+  --ms-window-radius: 18px;
+  --ms-window-radius-mobile: 44px;
+  --ms-window-shadow:
+    0 30px 80px -20px rgba(0,0,0,0.6),
+    inset 0 0 0 1px rgba(255,255,255,0.04);
+  --ms-window-shadow-mobile:
+    0 30px 80px -20px rgba(0,0,0,0.6),
+    inset 0 0 0 1px rgba(255,255,255,0.05);
+
+  /* Top-bar / mini-player chrome */
+  --ms-chrome-bg: rgba(0,0,0,0.30);
+  --ms-chrome-blur: blur(6px);
+
+  /* Artwork / cover surface */
+  --ms-artwork-shadow: 0 12px 30px -10px rgba(0,0,0,0.55);
+  --ms-artwork-radius: 12px;
+
+  /* Waveform colors */
+  --ms-wave-played:  rgba(255,255,255,0.72);
+  --ms-wave-pending: rgba(255,255,255,0.18);
+}
+
+/* ── Frame primitives ────────────────────────────────── */
+.ms-window {
+  border-radius: var(--ms-window-radius);
+  box-shadow: var(--ms-window-shadow);
+  overflow: hidden;
+  position: relative;
+  color: var(--foreground);
+  display: flex;
+  flex-direction: column;
+}
+.ms-window--mobile {
+  border-radius: var(--ms-window-radius-mobile);
+  box-shadow: var(--ms-window-shadow-mobile);
+}
+
+/* Subtle accent glow used over the window backgrounds */
+.ms-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.55;
+}
+
+/* Chrome strip (top bar / mini player) */
+.ms-chrome {
+  background: var(--ms-chrome-bg);
+  backdrop-filter: var(--ms-chrome-blur);
+  -webkit-backdrop-filter: var(--ms-chrome-blur);
+  border-color: var(--border);
+}
+
+/* ── Mono caps (used for "RECENTLY ACTIVE", "ALBUM COVER" etc) ── */
+.ms-mono-caps {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}

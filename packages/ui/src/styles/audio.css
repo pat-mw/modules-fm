@@ -1,0 +1,103 @@
+/* @modules-fm/audio-ui/styles.css
+ *
+ * Shipped tokens + helper classes for the stream module's audio surfaces.
+ * Lifted from `scratchpads/stream/module_stream/module-stream-extras.css`
+ * during slice E.5 (update_08).
+ *
+ * Mounted globally via `apps/web/app/layout.tsx`. Every selector below is
+ * either CSS-variable-only (inert until referenced) or namespaced under
+ * `.ms-*` / `.dc-artboard` so it cannot accidentally bleed into other
+ * shadcn primitives.
+ *
+ * Note on `.scroll-area`: this class is a generic name. As of update_08
+ * no other component in this repo uses it, but if a non-stream surface
+ * later opts into a className `scroll-area` it WILL pick up these
+ * scrollbar styles. Rename to `.ms-scroll-area` if that becomes a real
+ * collision.
+ */
+
+/* ── Animations ───────────────────────────────────────── */
+@keyframes eq {
+  0%, 100% { height: 20%; }
+  50%      { height: 100%; }
+}
+
+/* ── Scrollbars (scoped) ──────────────────────────────── */
+.dc-artboard ::-webkit-scrollbar { display: none; }
+
+.scroll-area { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--foreground) 10%, transparent) transparent; }
+.scroll-area::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-area::-webkit-scrollbar-thumb { background: color-mix(in oklab, var(--foreground) 8%, transparent); border-radius: 4px; }
+.scroll-area::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--foreground) 14%, transparent); }
+
+/* ── App-specific tokens (NOT shadcn) ─────────────────── *
+ * These are tokens that don't have a natural shadcn home — they're
+ * about the music app surface treatment, not generic UI primitives.
+ */
+:root {
+  /* Window chrome (player + catalog frames).
+     IMPORTANT: tokens defined here resolve `var()` references at
+     `:root` and inherit the *resolved* value into `.dark`. Anything
+     that needs to swap with the active theme scope (light vs dark)
+     CANNOT use `var(--card)` / `var(--foreground)` etc. inside its
+     value — those would be baked against the `:root` defaults. Apply
+     theme-driven colours directly at the consumer (`bg-card/85`,
+     inline `color-mix(in oklab, var(--foreground) X%, transparent)`,
+     etc.) instead. Static values are fine here. */
+  --ms-window-radius: 18px;
+  --ms-window-radius-mobile: 44px;
+  --ms-chrome-blur: blur(6px);
+  --ms-artwork-radius: 12px;
+  /* Static rgba — safe to keep here because the value contains no
+     `var()` references that would resolve at `:root` and bake. */
+  --ms-artwork-shadow: 0 12px 30px -10px rgba(0,0,0,0.55);
+}
+
+/* ── Frame primitives ────────────────────────────────── */
+.ms-window {
+  border-radius: var(--ms-window-radius);
+  /* Inline colour-mix on `var(--foreground)` resolves at this element,
+     so it tracks the active theme scope. Drop-shadow keeps a hardcoded
+     near-black so the page lifts off the background regardless of
+     theme. */
+  box-shadow:
+    0 30px 80px -20px rgba(0,0,0,0.6),
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 4%, transparent);
+  overflow: hidden;
+  position: relative;
+  color: var(--foreground);
+  display: flex;
+  flex-direction: column;
+}
+.ms-window--mobile {
+  border-radius: var(--ms-window-radius-mobile);
+  box-shadow:
+    0 30px 80px -20px rgba(0,0,0,0.6),
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+/* Subtle accent glow used over the window backgrounds */
+.ms-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.55;
+}
+
+/* Chrome strip (top bar / mini player). Surface colour is applied via
+   the `bg-card/85` utility on `.ms-chrome` consumers (StreamChromeBar
+   + MiniPlayer) — see audio.css token block above for why we don't
+   bake the colour into `--ms-chrome-bg` here. */
+.ms-chrome {
+  backdrop-filter: var(--ms-chrome-blur);
+  -webkit-backdrop-filter: var(--ms-chrome-blur);
+  border-color: var(--border);
+}
+
+/* ── Mono caps (used for "RECENTLY ACTIVE", "ALBUM COVER" etc) ── */
+.ms-mono-caps {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
