@@ -400,8 +400,21 @@ pnpm db:seed                  # re-run seed
 
 # Modules
 pnpm modules:sync             # sync catalog rows + regen mount-paths.ts + regen apps/web/vercel.json
+pnpm modules:codegen          # regen the (modules) shim tree only (no DB writes)
 pnpm modules:check-mount-paths  # CI drift check — fails if mount-paths.ts is stale
 pnpm modules:check-vercel-json  # CI drift check — fails if apps/web/vercel.json is stale
+pnpm modules:check-module-routes # CI drift check — fails if the (modules) shim tree is stale
+
+# Stream module (music catalog)
+pnpm -F @modules-fm/modules backfill:stream-peaks   # backfill m_stream_tracks.peaks_json
+
+# Mobile dev preview (Tailscale Serve — see /docs/dev-mobile)
+pnpm dev:mobile               # forward :3000 to a tailnet HTTPS URL + print QR
+pnpm dev:mobile --tenant demo # forward + open onto `demo` tenant via ?_tenant
+pnpm dev:mobile:list          # show current Serve mappings
+pnpm dev:mobile:off           # tear down mapping for :3000
+pnpm dev:mobile:reset         # wipe all Serve mappings (tailscale serve reset)
+pnpm teardown                 # stop dev + tunnels for THIS worktree
 
 # Quality
 pnpm lint
@@ -438,9 +451,12 @@ Module schemas must be re-exported from `packages/db/src/schema/index.ts`. If yo
 
 ## What's Next
 
-The local stack currently runs the `hero` + `links` modules end-to-end, the full [Page Builder](/docs/page-builder) with local-first drafts (see [TanStack DB collections](/docs/tanstack-db-collections)), two-step signup with subdomain claim (`/signup` → `/welcome`), `/dashboard/modules`, `/dashboard/domains`, and the `/admin/*` surfaces. Next:
+The local stack currently runs the `hero`, `links`, `shows`, and `stream` modules end-to-end, the full [Page Builder](/docs/page-builder) with local-first drafts (see [TanStack DB collections](/docs/tanstack-db-collections)), two-step signup with subdomain claim (`/signup` → `/welcome`), `/dashboard/modules`, `/dashboard/domains`, and the `/admin/*` surfaces. The `stream` module exercises the most architectural surface of any module to date — private audio storage, signed-URL reads, share links, and an in-page audio engine. See [Stream module](/docs/stream-module).
 
-- Ship the full-feature `shows` module per [Modules](/docs/modules) — exercises module routes, an owned DB table, per-tenant settings, and a dashboard Manager UI
+For previewing the running app from a phone on your tailnet (with optional tenant-microsite override), see [Mobile dev previews](/docs/dev-mobile).
+
+Next:
+
 - Design the tenant theme editor
-- Implement `tenantModules.updateSettings` — deferred until the first module ships a `settingsSchema` (architectural call about the `orpc → modules` package boundary)
+- Implement `tenantModules.updateSettings` core path (the `stream` module currently has its own local Zod-validated procedure as a stand-in)
 - Then, and only then, start thinking about Vercel deployment. The architecture is already deployment-ready; what changes is swapping `DEV_STUB_VERCEL` off and adding real Vercel/Supabase cloud credentials.

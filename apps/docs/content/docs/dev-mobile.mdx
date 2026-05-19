@@ -1,0 +1,220 @@
+---
+title: Mobile dev previews
+description: The `pnpm dev:mobile` flow — exposing your local dev server to a phone over Tailscale Serve, with per-branch URLs, parallel-worktree support, and opt-in tenant-microsite preview.
+---
+
+
+This page covers everything needed to preview the local dev server
+from a phone (or any device on your tailnet) over HTTPS. Three parts:
+
+1. The `pnpm dev:mobile` helper script.
+2. Dev-tunnel host parsing — how `*.ts.net`, `*.trycloudflare.com`,
+   and `*.ngrok*` hostnames are recognised by middleware and routed.
+3. Tenant-microsite preview from a tunnel, via the `?_tenant=<slug>`
+   query + sticky cookie.
+
+For local-host dev (no phone), see [Getting started](./getting-started).
+
+---
+
+## What you get
+
+`pnpm dev:mobile` forwards your local dev server port (default
+`:3000`) to a stable HTTPS URL on the tailnet via
+[Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve)
+(not Funnel — Serve is tailnet-only, no public exposure). Multiple
+worktrees / agents can run in parallel on the same machine without
+clobbering each other: each branch hashes deterministically to a
+unique HTTPS port so re-running the same branch reuses the same URL
+and parallel branches coexist as separate `https://<host>:<port>`
+mappings under the same MagicDNS hostname.
+
+```bash
+pnpm dev:mobile                       # forward :3000 (default)
+pnpm dev:mobile 4000                  # forward a different local port
+pnpm dev:mobile --tenant demo         # forward + open onto `demo` tenant
+pnpm dev:mobile:list                  # show current Serve mappings
+pnpm dev:mobile:off                   # tear down mapping for :3000
+pnpm dev:mobile:off 4000              # tear down mapping for :4000
+pnpm dev:mobile:reset                 # wipe all Serve mappings (full reset)
+pnpm teardown                         # stop dev + tunnels for THIS worktree
+```
+
+The script prints the resulting URL and (if `qrencode` is installed)
+renders a scannable QR in the terminal.
+
+### Prerequisites (one-time)
+
+- Tailscale CLI installed + daemon running + this device authed to
+  the tailnet.
+- **HTTPS Certificates enabled on the tailnet** —
+  [admin DNS panel](https://login.tailscale.com/admin/dns).
+- `qrencode` for the QR rendering — optional but recommended.
+  `brew install qrencode` on macOS.
+
+The MagicDNS hostname is derived dynamically from
+`tailscale status --json` so the script works on any device on any
+tailnet without hardcoding.
+
+### Parallel worktrees
+
+`pnpm dev:mobile` is safe to run from multiple worktrees in parallel.
+Each branch hashes to its own port:
+
+```
+worktree A (branch foo)  → https://<host>:43210
+worktree B (branch bar)  → https://<host>:51234
+```
+
+The teardown helpers are scope-aware. `pnpm teardown` stops the dev
+server **and** the tunnels for the current worktree by matching on
+processes whose cwd is inside the worktree path — running it from
+worktree A never touches worktree B's tunnels. `pnpm dev:mobile:off`
+tears down only the mapping forwarding to one specific local port.
+Use `pnpm dev:mobile:reset` (= `tailscale serve reset`) only when you
+want to wipe everything on the node.
+
+---
+
+## Tunnel-host routing
+
+`parseHost` in
+[`packages/tenant/src/host.ts`](../../../packages/tenant/src/host.ts)
+recognises three tunnel-host families and treats them as **root** by
+default:
+
+| Suffix                  | Source                                |
+|-------------------------|---------------------------------------|
+| `.ts.net`               | Tailscale Serve / Funnel              |
+| `.trycloudflare.com`    | Cloudflare quick tunnels              |
+| `.ngrok-free.app`, `.ngrok.app`, `.ngrok.io` | ngrok (free, paid, legacy) |
+
+Default behaviour on a tunnel host:
+
+- `https://<tunnel>/` → marketing root.
+- `https://<tunnel>/dashboard` → dashboard.
+- `https://<tunnel>/login` → login.
+- `https://<tunnel>/signup` → signup.
+
+Without this branch, tunnel hosts would fall through to the
+custom-domain resolver and 404 (no `custom_domains` row matches a
+`*.ts.net` host).
+
+Production hosts (`modules.fm`, `*.modules.fm`, `*.vercel.app`,
+custom domains) are unaffected — the tunnel branch only fires on
+recognised tunnel suffixes.
+
+### Opting a tunnel into tenant-microsite preview
+
+For phone-testing the tenant microsite, opt in with a query param:
+
+```
+https://<tunnel>/?_tenant=demo         # render demo's microsite
+https://<tunnel>/about  (cookie set)   # demo's /about — sticky across nav
+https://<tunnel>/?_tenant=             # clear cookie, back to root
+```
+
+How it works:
+
+1. The middleware reads `?_tenant=<slug>` and a `_tunnel_tenant`
+   cookie. The query wins; the cookie persists the choice across
+   `<Link>` navigations so the next request without a query keeps
+   rendering the same tenant.
+2. The chosen slug is passed to `parseHost` as `tunnelTenantSlug`.
+   When set, the tunnel host parses as `{ kind: 'tenant', host:
+   '<slug>.<rootDomain>' }`.
+3. Empty value (`?_tenant=`) deletes the cookie and reverts to root.
+
+`pnpm dev:mobile --tenant demo` appends `?_tenant=demo` to the URL
+it prints and bakes it into the QR, so a phone scan lands directly
+on the chosen tenant's microsite with the cookie already set.
+
+The cookie is dev-only, scoped to the exact tunnel hostname, and
+`SameSite=Lax`. Production hosts ignore both the query and the
+cookie because `parseHost` only honours `tunnelTenantSlug` for hosts
+on a recognised tunnel suffix.
+
+---
+
+## Storage tunnel — making Supabase assets reachable from a phone
+
+The local Supabase stack binds storage to `127.0.0.1:54321`, which a
+phone on the tailnet can't reach. The platform supports an opt-in
+rewrite from `127.0.0.1:54321` to a second tunnel mapping pointed at
+your storage port:
+
+```bash
+# .env.local
+STORAGE_TUNNEL_URL=https://pat.tailfdf1e6.ts.net:8484
+NEXT_PUBLIC_STORAGE_TUNNEL_URL=https://pat.tailfdf1e6.ts.net:8484
+```
+
+When set, **every** Supabase URL the app generates — signed audio
+URLs from the `tenant-audio` bucket, image URLs from
+`tenant-assets`, etc. — is rewritten to point through the tunnel.
+Without it, your phone can hit the app HTML but every image and
+audio request 404s on the device.
+
+You bring this up alongside `pnpm dev:mobile` by serving the
+storage port (the Supabase API mapping `127.0.0.1:54321`) through
+Tailscale Serve on a second port (the example uses `:8484`). The
+client + server envs read the same URL — both bundles need it,
+hence the public twin.
+
+Both env vars are optional. Production deployments leave them unset
+and Supabase URLs are not rewritten.
+
+> **Heads up**: per the in-repo memory note, `pnpm dev:mobile` can
+> wipe sibling tunnel mappings if the storage tunnel was created
+> independently. Restoring storage tunnel `:8484 → :54321` is the
+> fix when audio + image fetches start failing mid-session.
+
+---
+
+## paseo worktree integration
+
+The repo's [`paseo.json`](../../../paseo.json) defines two hooks the
+[paseo](https://github.com/anthropics/paseo) tooling runs on
+worktree lifecycle:
+
+- `worktree.setup` →
+  `ln -sf $HOME/dev/modules-fm/.env.local .env.local && pnpm install && pnpm modules:codegen`
+- `worktree.teardown` → `./scripts/worktree-teardown.sh`
+
+The setup hook symlinks the canonical `.env.local` into the new
+worktree (the file is gitignored, so a fresh worktree starts with
+no env vars without this) and regenerates the gitignored
+`apps/web/app/s/[host]/(modules)/` shim tree.
+
+The teardown script scopes to processes whose cwd is inside this
+worktree, so parallel worktrees don't clobber each other's tunnels.
+
+---
+
+## Troubleshooting
+
+**"Failed to issue cert" from `tailscale serve`.**
+HTTPS Certificates aren't enabled on the tailnet. Enable in the
+[admin DNS panel](https://login.tailscale.com/admin/dns).
+
+**Phone scans the QR but the app doesn't load.**
+Check that `pnpm dev` is running locally on the port the script is
+forwarding. Run `pnpm dev:mobile:list` to confirm the mapping
+exists. `curl https://<host>:<port>/` from the dev box should hit
+the dev server.
+
+**Phone loads the marketing page when you expected the tenant
+microsite.** Either start the script with `--tenant <slug>` or
+append `?_tenant=<slug>` to the URL once on the phone. The cookie
+will stick from that point.
+
+**Images / audio 404 on the phone but the HTML loads.**
+The storage URL is still `127.0.0.1:54321`. Set
+`STORAGE_TUNNEL_URL` + `NEXT_PUBLIC_STORAGE_TUNNEL_URL` and restart
+`pnpm dev`. See [Restart `pnpm dev` after `db:migrate`](./getting-started)
+— the same caveat about restarting after env changes applies.
+
+**Switching worktrees broke the storage tunnel.**
+`pnpm dev:mobile` re-serves the dev-server port on each worktree.
+Re-run the manual `tailscale serve` command that brought up the
+storage mapping (`:8484 → http://127.0.0.1:54321`) to restore it.

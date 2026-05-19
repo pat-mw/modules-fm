@@ -29,6 +29,17 @@ Every request to a `<tenant>.modules.fm` host is rewritten by the
 edge middleware to `app/s/<host>/<original-path>`. From there,
 Next.js's filesystem-based App Router takes over.
 
+`parseHost` (in `packages/tenant/src/host.ts`) normalises every dev,
+preview, and production host shape — including the `*.localhost`,
+`*.vercel.app`, and **dev-tunnel** families (`*.ts.net`,
+`*.trycloudflare.com`, `*.ngrok-free.app`, `*.ngrok.app`,
+`*.ngrok.io`) — to either `{ kind: 'root' }` or
+`{ kind: 'tenant', host }`. Tunnel hosts default to root so the
+dashboard / login / signup work over a tailnet tunnel; they opt
+into tenant-microsite preview via the `?_tenant=<slug>` query +
+`_tunnel_tenant` sticky cookie that the middleware reads. See
+[Mobile dev previews](./dev-mobile) for the full flow.
+
 Two routing surfaces coexist under `app/s/[host]/`:
 
 - **`app/s/[host]/[[...slug]]/page.tsx`** — the optional catch-all.
@@ -170,6 +181,33 @@ export default async function ShowsModuleLayout({
 Disabling a module via the dashboard makes its routes 404 immediately
 (the `host:<host>` cache tag is busted by the
 `tenantModules.disable` handler).
+
+### Top-level pages (outside mountPath)
+
+Some module surfaces want a path that's intentionally _not_ under
+`mountPath`. The first consumer is the [Stream module](./stream-module)
+share-link resolver: the URL goes in chat messages and `/share/<id>`
+is shorter to paste than `/music/share/<id>`. Declare these via the
+`topLevelPages` capability:
+
+```ts
+routes: {
+  mountPath: '/music',
+  pages: [
+    { pattern: '',                   page: 'MusicIndex' },
+    { pattern: 'albums/[albumSlug]', page: 'AlbumDetail' },
+  ],
+  topLevelPages: [
+    { pattern: 'share/[shareId]', page: 'SharePage' },
+  ],
+},
+```
+
+The codegen materialises these under `apps/web/app/s/[host]/<pattern>/`
+(outside the `(modules)/<mountPath>/` subtree) and emits a thin
+wrapper that gates on `enabledModules.includes('<slug>')`. Each
+top-level pattern's leading segment is also added to
+`RESERVED_MOUNT_PATHS` so tenant page slugs can't collide.
 
 ### Optional layouts
 
