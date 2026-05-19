@@ -5,10 +5,19 @@ import { useAudio } from "./use-audio";
 import {
   type AudioStore,
   calculateNextIndex,
+  calculatePreviousIndex,
   canUseDOM,
   useAudioStore,
 } from "./store";
 import type { Track } from "./html-audio";
+import {
+  type MediaSessionDispatchers,
+  clearActionHandlers,
+  registerActionHandlers,
+  syncMediaSessionMetadata,
+  syncMediaSessionPlaybackState,
+  syncMediaSessionPositionState,
+} from "./media-session";
 
 const MAX_ERROR_RETRIES = 3;
 const ERROR_RETRY_DELAY = 1000;
@@ -576,5 +585,123 @@ export function useAudioProvider({ tracks = [] }: { tracks?: Track[] } = {}) {
       }
     );
     return unsubscribe;
+  }, []);
+
+  // ── Media Session API ────────────────────────────────────────────
+  // Bridge the audio store to `navigator.mediaSession` so the OS
+  // notification panel / lock screen / Bluetooth media keys see real
+  // metadata and call back into the store dispatchers. SSR-safe — the
+  // helpers feature-detect and no-op on unsupported environments.
+  useEffect(() => {
+    if (!canUseDOM()) {
+      return;
+    }
+
+    // Dispatchers always read the latest store state — no stale
+    // closures even if the user re-mounts the provider.
+    const dispatchers: MediaSessionDispatchers = {
+      play: () => useAudioStore.getState().play(),
+      pause: () => useAudioStore.getState().pause(),
+      next: () => useAudioStore.getState().next(),
+      previous: () => useAudioStore.getState().previous(),
+      seek: (time) => useAudioStore.getState().seek(time),
+    };
+
+    const computeRegisterOptions = () => {
+      const s = useAudioStore.getState();
+      const navParams = {
+        queue: s.queue,
+        currentQueueIndex: s.currentQueueIndex,
+        shuffleEnabled: s.shuffleEnabled,
+        repeatMode: s.repeatMode,
+      };
+      return {
+        hasNext: calculateNextIndex(navParams) !== -1,
+        hasPrevious: calculatePreviousIndex(navParams) !== -1,
+      };
+    };
+
+    // Initial sync from whatever's already in the store (rehydrated
+    // from `persist`, possibly with a track but `isPlaying === false`).
+    const initial = useAudioStore.getState();
+    syncMediaSessionMetadata(initial.currentTrack);
+    syncMediaSessionPlaybackState(
+      initial.currentTrack
+        ? initial.isPlaying
+          ? "playing"
+          : "paused"
+        : "none"
+    );
+    registerActionHandlers(dispatchers, computeRegisterOptions());
+
+    // Track change → re-sync metadata + re-evaluate prev/next
+    // availability. Fires on `null → track`, `track A → track B`, and
+    // `track → null` (queue cleared).
+    const unsubTrack = useAudioStore.subscribe(
+      (state) => state.currentTrack?.id,
+      () => {
+        const s = useAudioStore.getState();
+        syncMediaSessionMetadata(s.currentTrack);
+        registerActionHandlers(dispatchers, computeRegisterOptions());
+        if (!s.currentTrack) {
+          syncMediaSessionPlaybackState("none");
+        }
+      }
+    );
+
+    // Position-state ticker — fires once per second while playing.
+    // Per-frame `timeupdate` is too noisy for the OS scrubber.
+    let positionInterval: ReturnType<typeof setInterval> | null = null;
+    const tickPosition = () => {
+      const s = useAudioStore.getState();
+      syncMediaSessionPositionState({
+        currentTime: s.currentTime,
+        duration: s.duration,
+        playbackRate: s.playbackRate,
+      });
+    };
+    const startPositionTicker = () => {
+      if (positionInterval !== null) {
+        return;
+      }
+      tickPosition();
+      positionInterval = setInterval(tickPosition, 1000);
+    };
+    const stopPositionTicker = () => {
+      if (positionInterval !== null) {
+        clearInterval(positionInterval);
+        positionInterval = null;
+      }
+    };
+
+    if (initial.isPlaying) {
+      startPositionTicker();
+    }
+
+    // Play/pause → playback state + ticker on/off.
+    const unsubIsPlaying = useAudioStore.subscribe(
+      (state) => state.isPlaying,
+      (isPlaying) => {
+        const s = useAudioStore.getState();
+        if (!s.currentTrack) {
+          syncMediaSessionPlaybackState("none");
+          stopPositionTicker();
+          return;
+        }
+        syncMediaSessionPlaybackState(isPlaying ? "playing" : "paused");
+        if (isPlaying) {
+          startPositionTicker();
+        } else {
+          stopPositionTicker();
+        }
+      }
+    );
+
+    return () => {
+      unsubTrack();
+      unsubIsPlaying();
+      stopPositionTicker();
+      clearActionHandlers();
+    };
   }, []);
 }
