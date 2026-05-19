@@ -1,0 +1,507 @@
+---
+title: Stream module
+description: The full-feature music catalog module — uploads, albums, tracks, share links, and the in-page audio engine. The most architecturally exercised module shipped to date.
+---
+
+
+`stream` is the first full-feature module shipped beyond the `hero` /
+`links` / `shows` triad documented in [Modules](./modules). It is
+deliberately the largest module in the repo so far: it exercises every
+seam in the platform — block contributions, multiple module routes,
+module-owned tables with their own enum + composite indexes, private
+asset storage with signed-URL reads, anonymous share-link surfaces,
+per-tenant settings, browser-side asset processing (waveform peaks),
+and the cross-cutting audio engine that lives in `packages/ui`.
+
+This page is the authoritative reference for `stream`. Read
+[Modules](./modules) first for the simpler block-only patterns —
+this page assumes that vocabulary.
+
+---
+
+## Surface map
+
+```
+packages/modules/src/stream/
+├── manifest.ts              # slug, blocks, mountPath, topLevelPages
+├── schema.ts                # m_stream_albums / m_stream_tracks / m_stream_share_links
+├── settings.ts              # per-tenant settings (defaultVisibility, accentTint, …)
+├── index.ts                 # defineModule entry (no orpcRouter export — see below)
+│
+├── blocks/                  # five public blocks
+│   ├── latest-release/
+│   ├── featured-album/
+│   ├── discography-grid/
+│   ├── track-list/
+│   └── mini-player/
+│
+├── routes/                  # /music + /share routes (codegen targets)
+│   ├── MusicIndex.tsx       # /music
+│   ├── AlbumDetail.tsx      # /music/albums/[albumSlug]
+│   ├── TrackDetail.tsx      # /music/tracks/[trackSlug]
+│   ├── SharePage.tsx        # /share/[shareId]
+│   └── *Skeleton.tsx        # per-route loading shells
+│
+├── server/
+│   ├── orpc.ts              # two-tier router (dashboard + public)
+│   ├── queries.ts           # shared Drizzle reads (SSR + oRPC)
+│   ├── loaders.ts           # block server-side data loaders
+│   ├── share-links.ts       # share-link resolver
+│   ├── get-settings.ts      # settings reader (SSR)
+│   └── types.ts             # AlbumRow / TrackRow / share-link types
+│
+├── client/                  # browser-side helpers
+│   └── track-mapper.ts      # TrackRow → audio-engine Track shape
+│
+└── dashboard/               # artist CRUD UI (tabs: Albums / Tracks / Share links)
+    ├── Manager.tsx
+    ├── Settings.tsx
+    ├── AlbumEditorDialog.tsx
+    ├── TrackEditorDialog.tsx
+    ├── AddTrackDrawer.tsx
+    ├── AlbumTracksSection.tsx
+    └── CreateShareLinkDialog.tsx
+```
+
+The module is registered in
+[`packages/modules/src/registry.ts`](../../../packages/modules/src/registry.ts)
+and its router is wired in
+[`packages/modules/src/routers.ts`](../../../packages/modules/src/routers.ts).
+
+---
+
+## Manifest
+
+```ts
+// packages/modules/src/stream/manifest.ts
+export const manifest = {
+  slug: 'stream',
+  version: 1,
+  name: 'Stream',
+  description:
+    'Manage your music catalog — upload tracks and artwork, curate them into albums, and surface them on your site.',
+  category: 'music',
+  capabilities: {
+    blocks: [
+      'latest-release',
+      'featured-album',
+      'discography-grid',
+      'track-list',
+      'mini-player',
+    ],
+    routes: {
+      mountPath: '/music',
+      pages: [
+        { pattern: '',                    page: 'MusicIndex',  loading: 'MusicIndexSkeleton' },
+        { pattern: 'albums/[albumSlug]',  page: 'AlbumDetail', loading: 'AlbumDetailSkeleton' },
+        { pattern: 'tracks/[trackSlug]',  page: 'TrackDetail', loading: 'TrackDetailSkeleton' },
+      ],
+      topLevelPages: [
+        { pattern: 'share/[shareId]', page: 'SharePage' },
+      ],
+    },
+    server: { orpc: true },
+    settings: true,
+  },
+} as const satisfies Manifest;
+```
+
+### Two routing capabilities worth flagging
+
+- **`mountPath: '/music'`** — the slug names the platform capability,
+  the mount path is what visitors see. Matches typical artist-site
+  information architecture (a "Music" nav entry).
+- **`topLevelPages`** — pages mounted **outside** `mountPath`. The
+  share-link resolver lives at `/share/[shareId]` because URLs go in
+  messages and the shorter path is easier to copy. The codegen
+  materialises a wrapper that gates the route on
+  `enabledModules.includes('stream')` and adds `/share` to
+  `RESERVED_MOUNT_PATHS` so tenant page slugs cannot collide. This is
+  a new capability beyond the original `routes.pages` model — see
+  [Tenant routing](./tenant-routing).
+
+### Schema not declared in manifest
+
+The manifest deliberately omits `schema.prefix: 'm_stream_'`. The
+Drizzle tables are still declared (and migrated) — they just aren't
+advertised through the module manifest's `schema` capability, which
+the current platform doesn't consume. The convention is to declare it
+once the platform reads it (e.g. for installation hooks). Until then,
+re-exporting the schema from
+`packages/modules/src/schemas.ts` is what makes drizzle-kit pick the
+tables up.
+
+---
+
+## Module-owned tables
+
+Three tables, all in migration
+[`packages/db/drizzle/0006_*`](../../../packages/db/drizzle/), with
+later columns added in `0007` (share links) and `0008` (peaks).
+
+### `m_stream_albums`
+
+| Column           | Type             | Notes                                                       |
+|------------------|------------------|-------------------------------------------------------------|
+| `id`             | `uuid` PK        | `defaultRandom()`                                           |
+| `tenant_id`      | `uuid` NOT NULL  | FK → `tenants.id`, `ON DELETE CASCADE`                      |
+| `slug`           | `text` NOT NULL  | tenant-scoped unique; drives `/music/albums/<slug>`         |
+| `title`          | `text` NOT NULL  |                                                             |
+| `release_date`   | `date`           | nullable (drafts / undated)                                 |
+| `genre`          | `text`           |                                                             |
+| `description`    | `text`           | markdown allowed                                            |
+| `accent`         | `text` NOT NULL  | hex colour (`#RRGGBB`); drives waveform glow + card gradient |
+| `external_links` | `jsonb` NOT NULL | flat `Record<string, string>` (`spotify`, `bandcamp`, …)    |
+| `cover_asset_id` | `uuid`           | loose ref to `public.assets`                                 |
+| `position`       | `integer` NOT NULL DEFAULT 0 | drag-reorder override                            |
+| `visibility`     | `stream_visibility` NOT NULL DEFAULT `'public'` | `'public' \| 'private'`        |
+| `created_at` / `updated_at` | `timestamptz` |                                                |
+
+Indexes:
+
+- `UNIQUE (tenant_id, slug)` — URL routing lookup + scoped uniqueness.
+- `(tenant_id, release_date, position)` — covers "newest first with
+  artist override" used by `discography-grid` and `latest-release`.
+
+### `m_stream_tracks`
+
+| Column            | Type             | Notes                                                         |
+|-------------------|------------------|---------------------------------------------------------------|
+| `id`              | `uuid` PK        |                                                               |
+| `tenant_id`       | `uuid` NOT NULL  |                                                               |
+| `album_id`        | `uuid`           | nullable (singles); FK to `m_stream_albums`, `ON DELETE CASCADE` |
+| `slug`            | `text` NOT NULL  | `(tenant_id, slug)` UNIQUE                                    |
+| `title`           | `text` NOT NULL  |                                                               |
+| `position`        | `integer`        | nullable — singles have no album position                     |
+| `duration_sec`    | `integer`        | nullable until the duration probe runs in `<AudioAssetPicker>`|
+| `audio_asset_id`  | `uuid`           | nullable — track shell with no audio yet                      |
+| `peaks_json`      | `jsonb`          | `number[]` of 140 normalised bins ([0..1]); nullable          |
+| `visibility`      | `stream_visibility` NOT NULL DEFAULT `'public'` |                              |
+| `created_at` / `updated_at` | `timestamptz` |                                                 |
+
+The `peaks_json` column was added in migration `0008_dark_zarek.sql`
+(stream-waveforms PR). Rows with `NULL` peaks render the legacy
+deterministic LCG silhouette — the fallback is the same visual shape
+the platform shipped pre-peaks, so legacy + decode-failed tracks never
+go blank. See [Real waveforms](#real-waveforms) below.
+
+### `m_stream_share_links`
+
+Created by migration `0007` for the anonymous share surface. Each row
+maps a public `shareId` to either an album or a track, with optional
+`expiresAt`. The resolver at `/share/[shareId]` bypasses the row's
+`visibility` — possession of the link is the auth.
+
+### Visibility model
+
+Two states only — `'public'` and `'private'` — exposed via the
+`stream_visibility` Postgres enum.
+
+- **`public`** rows are returned by the public read tier
+  (`publicTenantProcedure` mirrors), and their canonical URL renders
+  for unauthenticated visitors.
+- **`private`** rows are not returned by the public tier and their
+  canonical URL 404s. They are still readable by the dashboard
+  (`moduleProcedure` tier) so the artist can manage them. They are
+  reachable to visitors only through an active share link.
+
+There is intentionally no `'unlisted'` state — the share-link surface
+subsumes it. See `update_16_streaming-spec.md` §5.2 for the design
+rationale.
+
+---
+
+## Private audio bucket
+
+Stream uses a **second Supabase storage bucket** (`tenant-audio`) on
+top of the existing tenant image bucket. Three differences worth
+calling out:
+
+1. **Private at rest.** No public read role; every read goes through
+   a signed URL minted server-side by `signAudioReadUrl()`.
+2. **TTL by caller tier.** The shared `queries.ts` accepts a
+   `tier: 'auth' | 'public'` argument. Dashboard reads pass `'auth'`
+   → 15-minute TTL; visitor reads pass `'public'` → 24-hour TTL.
+3. **Path-keyed RLS.** The bucket policy keys on the leading path
+   segment (the tenant id) so a signed-URL request can never escape
+   the requester's tenant. Audio mimes (`mp3`, `m4a`, `aac`, `wav`,
+   `flac`, `ogg`, `webm`) route here; image mimes still route to
+   `tenant-assets`. The mime-class routing lives in
+   `packages/orpc/src/routers/assets.ts`.
+
+The 150 MB upload cap is enforced at the `assetsRouter.signUpload`
+step before the storage round-trip.
+
+---
+
+## Two-tier oRPC router
+
+Module reads run on two tiers (the same pattern documented for
+`shows` in [Modules](./modules#choosing-a-procedure-tier-from-a-block-usedata-hook),
+applied across more procedures and with audio-URL TTL coupled to the
+tier):
+
+| | `moduleProcedure('stream')` | `publicTenantProcedure` |
+|---|---|---|
+| Header | `x-tenant-id` (set by `<DashboardOrpcProvider>`) | `Host` |
+| Caller | Dashboard, block `useData` hooks, Editors | Tenant microsite, share-link resolver |
+| Audio TTL | 15 min | 24 h |
+| Returns private rows | yes | no |
+
+The dashboard-tier surface (`albums`, `latest`, `album`, `track`,
+`tracksByIds`, plus CRUD procedures from slice H) is mirrored under
+`public.*` with the same input shapes. Both tiers share a single
+implementation in `server/queries.ts`. SSR loaders
+(`server/loaders.ts`) and route renderers go through the same
+`queries.ts` directly — they bypass oRPC entirely.
+
+The router is **not** re-exported off the module's `index.ts` default
+export. The same reason as `shows`: including a server-only router on
+the default export drags `postgres-js` into every client bundle that
+imports the registry. It is wired separately in
+[`packages/modules/src/routers.ts`](../../../packages/modules/src/routers.ts).
+
+---
+
+## Routes
+
+Three `/music/*` routes plus the `/share/[shareId]` resolver:
+
+| URL                              | Component                          | Loading shell             |
+|----------------------------------|------------------------------------|---------------------------|
+| `/music`                         | `MusicIndex.tsx`                   | `MusicIndexSkeleton.tsx`  |
+| `/music/albums/[albumSlug]`      | `AlbumDetail.tsx`                  | `AlbumDetailSkeleton.tsx` |
+| `/music/tracks/[trackSlug]`      | `TrackDetail.tsx`                  | `TrackDetailSkeleton.tsx` |
+| `/share/[shareId]`               | `SharePage.tsx`                    | —                         |
+
+Each `*.tsx` route is a server component that resolves the tenant,
+calls `loadAlbums` / `loadAlbumBySlug` / `loadTrackBySlug` from
+`server/queries.ts` with `tier: 'public'`, and renders a paired
+client component (`MusicIndexClient`, `AlbumDetailClient`,
+`TrackDetailClient`) that owns the audio interactions. The split
+keeps streaming data + signed URLs on the server and audio
+state on the client.
+
+---
+
+## Blocks
+
+Five blocks ship in the manifest:
+
+| Block               | Pattern                             | Notes                                                |
+|---------------------|-------------------------------------|------------------------------------------------------|
+| `latest-release`    | Pointer-style (auto-resolves)       | Renders the most recent public album as a hero card  |
+| `featured-album`    | Pointer-style (artist picks)        | `config.albumId` references one of the tenant's albums |
+| `discography-grid`  | List-style                          | Grid of every public album, optional `limit`         |
+| `track-list`        | Pointer-style (config picks album)  | Tracklist for one album with inline play buttons     |
+| `mini-player`       | Engine consumer                     | Persistent player bar; reads the audio store         |
+
+All five blocks use `useData` hooks against the `moduleProcedure`
+tier so they "come alive" in the dashboard canvas + preview (per the
+tier rule documented in [Modules](./modules#choosing-a-procedure-tier-from-a-block-usedata-hook)).
+
+---
+
+## The audio engine
+
+The stream module is the first consumer of an in-package audio
+engine living in [`packages/ui/src/audio/`](../../../packages/ui/src/audio/).
+It is module-agnostic — any future module that needs to play audio
+(podcasts, voice notes, sample packs) can mount the same engine.
+
+| File                  | Role                                                                      |
+|-----------------------|---------------------------------------------------------------------------|
+| `store.ts`            | Zustand store: queue, current track, play/pause/seek, `setQueueAndPlay`   |
+| `html-audio.ts`       | `HTMLAudioElement`-backed adapter (the default)                           |
+| `web-audio.ts`        | Web Audio API adapter (reserved for analyser-driven visuals)              |
+| `audio-provider.tsx`  | `<AudioProvider>` — mounts the audio element + store at the layout level  |
+| `use-audio.ts`        | Public hook surface (`useAudio`, `useAudioStore`)                         |
+| `use-audio-provider.ts` | Internal — wires the store to the underlying audio element              |
+| `media-session.ts`    | `navigator.mediaSession` bridge (OS-level media controls)                 |
+| `peak-utils.ts`       | `downsamplePeaksMeanAbs(channel, bins)` — pure peak math                  |
+| `debug-trace.ts`      | `dbgTrace` logger for the audio pipeline                                  |
+
+Companion presentational components in
+[`packages/ui/src/components/audio/`](../../../packages/ui/src/components/audio/)
+— `<Artwork>`, `<Waveform>`, `<TrackRow>`, `<AlbumHeader>`,
+`<AlbumCard>`, `<LiveMiniPlayer>`, `<NowPlayingSheet>`,
+`<StreamWindow>`, `<StreamChromeBar>`, `<Equalizer>`,
+`<AudioAssetPicker>` — are documented under
+[UI components → Audio primitives](./ui-components#audio-primitives).
+
+### Native OS media controls
+
+`use-audio-provider.ts` subscribes the audio store to
+`navigator.mediaSession` via the helpers in `media-session.ts`. While
+a tab is playing audio:
+
+- Android Chrome's notification panel shows title / artist / album
+  cover.
+- iOS Safari's Control Center + lock screen show the same metadata.
+- Bluetooth headphones, AirPods double-tap, and the OS-level
+  hardware media keys all dispatch `play / pause / nexttrack /
+  previoustrack / seekto` actions back into the store.
+
+The helper is feature-detected (`'mediaSession' in navigator`) and
+SSR-safe. `previoustrack` / `nexttrack` are conditionally `null` so
+the OS shows them disabled at queue edges. Live streams skip
+`setPositionState` because their non-finite duration would throw.
+Position state ticks at 1 Hz (per-frame would be 60 Hz spam). Full
+teardown on unmount makes the OS widget vanish when the audio tree
+leaves the page.
+
+### Real waveforms
+
+`<Waveform>` paints bars from a `peaks?: number[]` prop when supplied
+and falls back to a deterministic-per-track-id LCG silhouette when
+not (the legacy renderer pre-peaks). The 140-bin `[0..1]` peaks array
+is captured at upload time and persisted on `m_stream_tracks.peaks_json`.
+
+**Capture path** (browser, main thread — _not_ a worker, because the
+Web Audio API is `window`-only and not exposed in any browser's
+worker scope):
+
+1. `<AudioAssetPicker>` reads the local file via `FileReader`.
+2. `OfflineAudioContext.decodeAudioData` decodes to PCM.
+3. `downsamplePeaksMeanAbs(decoded.getChannelData(0), 140)` produces
+   the array. Channel 0 only — indistinguishable from L+R averaged
+   at 140 bins, saves an allocation.
+4. The picker emits `{ assetId, durationSec, peaks }` upward; the
+   editor includes `peaks` in the `trackCreate` / `trackUpdate`
+   call.
+5. Soft-fails to `null` on any decode error / unsupported browser →
+   row stores `null` → renderer falls through to LCG.
+
+**Backfill**: `pnpm -F @modules-fm/modules backfill:stream-peaks`
+walks rows where `peaks_json IS NULL AND audio_asset_id IS NOT NULL`,
+decodes via the pure-JS [`audio-decode`](https://www.npmjs.com/package/audio-decode)
+package, downsamples through the same `peak-utils.ts` helper, and
+writes back. Idempotent. Source:
+[`packages/modules/scripts/backfill-stream-peaks.ts`](../../../packages/modules/scripts/backfill-stream-peaks.ts).
+
+`fitPeaksToBars(peaks, barCount)` resamples nearest-neighbour when
+the renderer wants a different bar count from the stored bin count
+(default `barCount` is 140 → identity). `Math.max(0.04, …)` floors
+silence to a hairline so quiet sections stay visible.
+
+### Mobile now-playing sheet
+
+`<NowPlayingSheet>` is a mobile-only full-screen sheet that auto-
+expands when `useAudioStore.setQueueAndPlay` runs, and that can also
+be triggered by tapping the `<LiveMiniPlayer>` bar on mobile. It
+closes via the chevron button, native vaul drag-to-dismiss, and
+Escape. `useIsMobile()` gates render so desktop pays zero DOM cost.
+
+The trackId → accent map is lifted into a shared `track-accent.ts`
+so the mini bar and the sheet resolve waveform glow from a single
+source. The sheet composes only shadcn primitives (`<Drawer>`,
+`<Button>`) and the existing audio primitives (`<Artwork>`,
+`<Waveform>`).
+
+---
+
+## Dashboard Manager
+
+`/dashboard/modules/stream` mounts `StreamManager` from
+`dashboard/Manager.tsx`. Three tabs:
+
+- **Albums** — list + create + edit + drag-reorder + per-row
+  visibility toggle. Uses `<AlbumEditorDialog>` for create/edit. The
+  album editor includes its own nested track section
+  (`<AlbumTracksSection>`) so artists curate the tracklist alongside
+  the album metadata.
+- **Tracks** — flat view across albums (and singles), with a
+  `<TrackEditorDialog>` for inline edits, an `<AddTrackDrawer>` for
+  fresh uploads, and the per-row visibility toggle. The editor
+  drawer hosts the `<AudioAssetPicker>` and the optional
+  `<AssetPicker>` for cover art.
+- **Share links** — create-and-copy via
+  `<CreateShareLinkDialog>`, which returns a path; the full URL is
+  synthesised by combining the path with the tenant's canonical
+  host (`getTenantPublicUrl` from `@modules-fm/tenant`).
+
+Settings live behind a separate tab (`Settings.tsx`) — see the
+schema in [Per-tenant settings](#per-tenant-settings).
+
+---
+
+## Per-tenant settings
+
+`tenant_modules.settings` JSONB. Schema in
+[`packages/modules/src/stream/settings.ts`](../../../packages/modules/src/stream/settings.ts):
+
+```ts
+export const settingsSchema = z.object({
+  defaultVisibility: z.enum(['public', 'private']).default('private'),
+  allowDownloads: z.boolean().default(false),
+  footerCredit: z.string().max(200).optional(),
+  accentTint: z.boolean().default(false),
+});
+```
+
+- **`defaultVisibility`** — applied to newly uploaded tracks/albums.
+  Defaults to `'private'` so an artist who just enabled the module
+  doesn't accidentally publish.
+- **`allowDownloads`** — when `false`, only streaming URLs surface.
+- **`footerCredit`** — rendered at the bottom of `/music`.
+- **`accentTint`** — when `true`, `<StreamWindow>` paints a
+  cover-tinted gradient + radial accent glow behind the music
+  routes (the dramatic look from the design reference). Off by
+  default; theme-driven background otherwise.
+
+Writes happen through the module's local
+`stream.updateSettings` procedure (which is Zod-validated against
+the schema above) because the core `tenantModules.updateSettings`
+is still a stub.
+
+---
+
+## Visitor seed (demo tenant)
+
+The repo's `db:seed` task seeds three demo albums × six tracks for
+the demo tenant. The seed downloads SoundHelix MP3s + picsum cover
+art once into `packages/db/.seed-cache/` (gitignored), uploads to the
+buckets, and inserts rows. Demo home page gets five curated blocks
+(hero + featured-album + latest-release + discography-grid +
+upcoming-shows) so a fresh `pnpm db:seed` lands a working visitor
+experience for the `stream` module.
+
+---
+
+## How `stream` differs from `shows`
+
+`shows` (documented in [Modules](./modules)) is the simplest possible
+full-feature module. `stream` extends the pattern in five distinct
+ways:
+
+| Concern                | `shows`                                | `stream`                                                |
+|------------------------|----------------------------------------|---------------------------------------------------------|
+| Tables                 | 1 (`m_shows_shows`)                    | 3 (`m_stream_albums`, `m_stream_tracks`, `m_stream_share_links`) |
+| Asset pipeline         | Image only (cover)                     | Image + audio (private bucket, signed URLs, TTL by tier)|
+| Routes                 | 2 (`/shows`, `/shows/[showSlug]`)      | 4 (`/music`, `/music/albums/[albumSlug]`, `/music/tracks/[trackSlug]`, `/share/[shareId]`) |
+| Blocks                 | 2                                      | 5                                                       |
+| Top-level pages capability | not used                           | `/share/[shareId]` outside `mountPath`                  |
+| Per-tier audio TTL     | n/a                                    | 15 min (auth) vs 24 h (public)                          |
+| Browser-side processing| none                                   | Waveform peak extraction at upload                      |
+| Cross-cutting infra    | none                                   | Audio engine + media session + now-playing sheet (all in `packages/ui`) |
+
+Anything beyond `stream` (podcast feeds, sample packs, mix archives)
+will reuse the audio engine and the private-bucket pattern. The
+audio primitives in `packages/ui` are intentionally module-agnostic
+so that reuse is clean.
+
+---
+
+## Operational checks
+
+- `pnpm modules:check-mount-paths` — confirms `mount-paths.ts` is in
+  sync with the manifest.
+- `pnpm modules:check-module-routes` — confirms the generated
+  `apps/web/app/s/[host]/(modules)/music/*` shim tree is up to date.
+- `pnpm modules:check-vercel-json` — confirms `apps/web/vercel.json`
+  is in sync.
+- `pnpm -F @modules-fm/modules backfill:stream-peaks` — one-shot,
+  idempotent backfill for any rows missing `peaks_json`.
+
+The first three are wired into the CI gate in
+[`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml).

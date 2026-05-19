@@ -235,6 +235,74 @@ Render stays bundle-clean.
 
 ---
 
+## Audio primitives
+
+The audio surface introduced by the [Stream module](./stream-module)
+ships as a set of module-agnostic primitives under
+`packages/ui/src/audio/` (the engine) and
+`packages/ui/src/components/audio/` (the presentational components).
+Any future module that needs to play audio (podcasts, voice notes,
+sample packs) reuses the same surface — nothing here is
+stream-specific.
+
+### Audio engine
+
+| Export                             | From                                    | Role                                                                |
+|------------------------------------|-----------------------------------------|---------------------------------------------------------------------|
+| `<AudioProvider>`                  | `@modules-fm/ui/audio`                  | Mounts the `<audio>` element + store at the layout level            |
+| `useAudio`, `useAudioStore`        | `@modules-fm/ui/audio`                  | Zustand-store-backed hooks: current track, queue, play / pause / seek |
+| `useAudioStore.setQueueAndPlay`    | `@modules-fm/ui/audio`                  | Replace the queue and start playback (auto-expands `<NowPlayingSheet>` on mobile) |
+| `downsamplePeaksMeanAbs`           | `@modules-fm/ui/audio`                  | Pure peak-extraction math; 140-bin `[0..1]` array                   |
+| `dbgTrace`                         | `@modules-fm/ui/audio`                  | Lightweight pipeline logger keyed on audio events                   |
+
+`<AudioProvider>` also wires `navigator.mediaSession` so the OS shows
+title / artist / cover / transport controls (Android notification
+panel, iOS Control Center / lock screen, Bluetooth headphones,
+AirPods double-tap, hardware media keys). The bridge is feature-
+detected, SSR-safe, and tears down cleanly on unmount.
+
+### Audio components
+
+| Component               | Purpose                                                                |
+|-------------------------|------------------------------------------------------------------------|
+| `<Artwork>`             | Tenant-asset-backed album / track cover with optional accent ring      |
+| `<Waveform>`            | 140-bar silhouette. Reads `peaks?: number[]` from the track row; falls back to a deterministic-per-track-id LCG silhouette when peaks are unavailable |
+| `<TrackRow>`            | Compact row with play indicator + duration + per-track waveform        |
+| `<AlbumHeader>`         | Full-bleed album hero (cover + title + accent tint)                    |
+| `<AlbumCard>`           | Grid card used by `discography-grid`                                   |
+| `<LiveMiniPlayer>`      | Persistent bottom mini-player; auto-renders when a track is loaded     |
+| `<NowPlayingSheet>`     | Mobile-only full-screen sheet (vaul `<Drawer>`); drag-to-dismiss + Escape; auto-expands on `setQueueAndPlay` |
+| `<StreamWindow>`        | Full-bleed page shell for `/music/*` routes (optional accent gradient) |
+| `<StreamChromeBar>`     | Top chrome inside `<StreamWindow>`                                     |
+| `<Equalizer>`           | Animated bars for the "now playing" indicator                          |
+| `<AudioAssetPicker>`    | Audio variant of `<AssetPicker>` — uploads to `tenant-audio`, runs duration probe + peak extraction client-side, emits `{ assetId, durationSec, peaks }` |
+| `<VideoFrame>`          | Reserved primitive for future video surfaces                           |
+
+`<AudioAssetPicker>` runs `OfflineAudioContext.decodeAudioData` →
+`downsamplePeaksMeanAbs(decoded.getChannelData(0), 140)` on the main
+thread (the Web Audio API is not exposed in any browser's Worker
+scope despite what TS's `lib.webworker.d.ts` claims). Browsers offload
+`decodeAudioData` to a native thread internally so the JS loop isn't
+blocked, and the ~50ms downsample is well under frame budget. Soft-
+fails to `null` on decode error → consumer falls through to the LCG
+silhouette renderer.
+
+### When to mount what
+
+- **Tenant microsite layouts** that need an audio engine: wrap the
+  layout in `<AudioProvider>` once. Routes that don't need audio (the
+  marketing site, the docs site) skip the provider entirely.
+- **Blocks that read audio state** (e.g. `mini-player`): `useAudio`
+  / `useAudioStore` inside a client block.
+- **Editors that upload audio**: `<AudioAssetPicker>` instead of
+  `<AssetPicker>` — same `signUpload` → PUT → `register` lifecycle,
+  different bucket and an extra duration + peaks probe step.
+
+The full backfill story for peaks on legacy rows is documented in
+[Stream module → Real waveforms](./stream-module#real-waveforms).
+
+---
+
 ## When something here belongs in shadcn instead
 
 Most components in `packages/ui/src/components/` are unmodified

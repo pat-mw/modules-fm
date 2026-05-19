@@ -12,6 +12,14 @@ These are the modules to build first. They exercise the full architectural range
 
 Don't build all three at once. `hero` first (end-to-end, takes half a day), then `links`, then `shows` (a few days).
 
+> **A larger production module ships in the repo.** `stream` — the music
+> catalog module — exercises every seam above plus private asset
+> storage, signed-URL reads, share-link surfaces, browser-side
+> waveform peak extraction, native OS media controls, and the
+> cross-cutting audio engine in `packages/ui`. See
+> [Stream module](./stream-module) for that page. Read this page
+> first; it builds up the vocabulary the stream page assumes.
+
 ---
 
 ## 1. `hero` — block-only (simplest)
@@ -973,19 +981,27 @@ Future modules like `photo-gallery`, `track-player`, or `tickets` will reuse the
 import hero from './hero';
 import links from './links';
 import shows from './shows';
+import stream from './stream';
 
-export const MODULE_REGISTRY = { hero, links, shows } satisfies Record<string, ModuleExport>;
+export const MODULE_REGISTRY = { hero, links, shows, stream } satisfies Record<string, ModuleExport>;
 ```
 
 ```ts
 // packages/modules/src/routers.ts
-import shows from './shows';
+import { showsRouter } from './shows/server/orpc';
+import { streamRouter } from './stream/server/orpc';
 
 export const moduleRouters = {
-  shows: shows.orpcRouter,
+  shows: showsRouter,
+  stream: streamRouter,
   // hero and links have no server surface
-};
+} as const;
 ```
+
+> The router is wired here, **not** off the module's default export.
+> Re-exporting `orpcRouter` on `defineModule` drags `postgres-js` into
+> every client bundle that imports the registry. The same pattern
+> applies to `stream` — see [Stream module](./stream-module).
 
 ### What this module demonstrates end-to-end
 
@@ -1009,9 +1025,9 @@ export const moduleRouters = {
 
 Once `hero`, `links`, and `shows` are working, the next modules write themselves:
 
+- **`stream`** — already shipped. Music catalog: albums, tracks, share links, private audio storage with signed URLs, browser-side waveform peak extraction, an in-page audio engine, and native OS media controls. The biggest module in the repo by an order of magnitude. See [Stream module](./stream-module).
 - **`bio`** — block-only, rich text + photo (like `hero` but markdown-backed)
 - **`photo-gallery`** — block-only with multi-asset picker (reuses the asset picker from Hero's editor)
-- **`music-player`** — block-only with Spotify/Bandcamp embed support
 - **`tickets`** — like `shows` but adds checkout, Stripe Connect, QR codes, webhook handling. This is the first module to exercise the webhook and email surfaces. Build it after Stripe integration is scoped separately.
 
 Each new module is a folder under `packages/modules/src/` following the same shape. The architecture pays dividends here: every new module lights up without touching any other part of the codebase.
