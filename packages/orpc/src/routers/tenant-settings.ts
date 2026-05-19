@@ -33,7 +33,6 @@ import { bustTenantCaches } from './tenants';
  */
 const tenantPreferencesPatchSchema = z.object({
   dashboardChromeTheme: z.boolean().optional(),
-  navMode: z.enum(['sidebar', 'dock']).optional(),
 });
 
 export const tenantSettingsRouter = {

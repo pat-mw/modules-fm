@@ -156,14 +156,6 @@ export type Manifest = {
   category: string;
   /** Absolute path served from the platform (e.g. '/module-icons/hero.svg'). */
   iconUrl?: string;
-  /**
-   * Optional preview image surfaced on `/dashboard/modules` cards.
-   * Typically `/modules/<slug>.png` served from `apps/web/public`,
-   * but any absolute URL works. When unset, the dashboard renders
-   * a deterministic picsum.photos URL keyed off the module slug
-   * so cards always have a visual.
-   */
-  previewImage?: string;
   capabilities: Capabilities;
 };
 
