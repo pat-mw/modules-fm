@@ -44,6 +44,7 @@ See [`apps/docs/content/docs/monorepo.mdx`](apps/docs/content/docs/monorepo.mdx)
 - `packages/orpc` - procedures, core routers, clients
 - `packages/module-kit` - SDK/types for module authors
 - `packages/modules` - module catalog and registry
+- `packages/router` - composes `coreRouter` + module routers into the root `appRouter`
 - `packages/domains` - Vercel domain client + dev stub
 - `packages/email` - email templates/sender
 

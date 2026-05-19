@@ -8,10 +8,11 @@ Turborepo layout: apps, packages, dependency graph, conventions. Companion to [A
 
 ## TL;DR
 
-Two apps, ten packages, three tooling configs.
+Three apps, eleven packages, three tooling configs.
 
 - **`apps/web`** — the main Next.js platform app
 - **`apps/docs`** — fumadocs for artist documentation
+- **`apps/ui-smoke`** — Next.js sandbox for shadcn primitives + brand/blocks
 - **`packages/db`** — Drizzle client, core schema, migrations
 - **`packages/env`** — Zod-validated environment variables
 - **`packages/auth`** — Supabase Auth config + login/signup forms
@@ -20,6 +21,7 @@ Two apps, ten packages, three tooling configs.
 - **`packages/orpc`** — core oRPC procedures + core routers + client
 - **`packages/module-kit`** — the SDK modules build against (types + helpers)
 - **`packages/modules`** — the module catalog (one folder per module)
+- **`packages/router`** — composes `coreRouter` + module routers into the root `appRouter`
 - **`packages/domains`** — Vercel SDK wrapper (stubbed in dev)
 - **`packages/email`** — React Email templates + sender
 - **`tooling/{typescript-config,eslint-config,tailwind-config}`** — shared configs
@@ -39,10 +41,14 @@ modules-fm/
 │   │   ├── components.json           # shadcn config for this app
 │   │   └── package.json
 │   │
-│   └── docs/                         # fumadocs
+│   ├── docs/                         # fumadocs
+│   │   ├── app/
+│   │   ├── content/docs/
+│   │   ├── source.config.ts
+│   │   └── package.json
+│   │
+│   └── ui-smoke/                     # Next.js sandbox for shadcn primitives + brand/blocks
 │       ├── app/
-│       ├── content/docs/
-│       ├── source.config.ts
 │       └── package.json
 │
 ├── packages/
@@ -54,6 +60,7 @@ modules-fm/
 │   ├── orpc/                         # procedures, context, core routers, client & server helpers
 │   ├── module-kit/                   # types & helpers modules import to define themselves
 │   ├── modules/                      # the catalog (one folder per module, plus registry)
+│   ├── router/                       # composes coreRouter + module routers into appRouter
 │   ├── domains/                      # Vercel SDK wrapper (dev stub + prod real)
 │   └── email/                        # React Email templates + sender
 │
@@ -105,7 +112,7 @@ Package scope: `@modules-fm/*` (e.g. `@modules-fm/db`, `@modules-fm/module-kit`)
 Three invariants:
 
 1. **`db` and `env` depend on nothing internal.** Any package can pull them in.
-2. **`modules` sits above everything** — it composes `db`, `orpc`, `module-kit`, `ui`, `email`, `domains`, etc. Nothing consumes `modules` except `apps/web`.
+2. **`modules` sits above everything** — it composes `db`, `orpc`, `module-kit`, `ui`, `email`, `domains`, etc. The only consumer of `modules` is `packages/router`, which folds the per-module routers into the root `appRouter`; `apps/web` then imports `appRouter` from `router` rather than touching `modules` directly.
 3. **`module-kit` never imports from `modules`.** The kit defines the contract; modules implement it. Reverse that and the whole abstraction inverts.
 
 ---
@@ -433,6 +440,21 @@ packages/modules/
 **Exports (subpath):** `@modules-fm/modules/registry`, `/routers`, `/schemas`, `/mount-paths`, and each module under `/<slug>` + `/<slug>/routes` for `apps/web` to wire up dedicated routes.
 
 **Depends on:** `module-kit`, `db`, `ui`, `orpc`, `email`, `domains`.
+
+### `@modules-fm/router`
+
+Composition layer. Sits at the top of the package dep graph: imports `coreRouter` from `@modules-fm/orpc/router-core` and `moduleRouters` from `@modules-fm/modules/routers`, spreads them into a single `appRouter`, and exports the `AppRouter` type for clients.
+
+```
+packages/router/
+├── src/
+│   └── index.ts                      # appRouter = { ...coreRouter, modules: moduleRouters }
+└── package.json
+```
+
+`apps/web` is the only consumer today: it binds the fetch handler in `apps/web/app/api/orpc/[[...orpc]]/route.ts` and types its per-app oRPC client off `AppRouter`. Any future app that serves the same platform (preview runner, mobile companion, etc.) can import the same `appRouter` instead of re-deriving the composition.
+
+**Depends on:** `orpc` (for `coreRouter`), `modules` (for `moduleRouters`). Nothing else — and crucially, neither `orpc` nor `modules` depends back on `router`, keeping the graph acyclic.
 
 ### `@modules-fm/domains`
 
