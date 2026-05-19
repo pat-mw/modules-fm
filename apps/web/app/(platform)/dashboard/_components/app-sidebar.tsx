@@ -2,8 +2,20 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ExternalLink, LogOut } from 'lucide-react';
+import {
+  Blocks,
+  ExternalLink,
+  FileText,
+  Globe,
+  LayoutDashboard,
+  LogOut,
+  Palette,
+  Settings,
+  Shield,
+  type LucideIcon,
+} from 'lucide-react';
 
+import { clientEnv } from '@modules-fm/env/client';
 import {
   Sidebar,
   SidebarContent,
@@ -22,12 +34,6 @@ import {
 
 import { SidebarModeToggle } from '@modules-fm/ui/components/sidebar-mode-toggle';
 
-import {
-  ADMIN_ITEM,
-  NAV_ITEMS,
-  isNavItemActive,
-  viewSiteUrl,
-} from './nav-items';
 import { signOutAction } from './sign-out-action';
 
 type AppSidebarProps = {
@@ -36,6 +42,51 @@ type AppSidebarProps = {
   isPlatformAdmin: boolean;
   moduleCount: number;
 };
+
+type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  countKey?: 'modules';
+};
+
+const ITEMS: NavItem[] = [
+  { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Pages', href: '/dashboard/pages', icon: FileText },
+  {
+    label: 'Modules',
+    href: '/dashboard/modules',
+    icon: Blocks,
+    countKey: 'modules',
+  },
+  { label: 'Domains', href: '/dashboard/domains', icon: Globe },
+  { label: 'Theme', href: '/dashboard/theme', icon: Palette },
+  { label: 'Settings', href: '/dashboard/settings', icon: Settings },
+];
+
+const ADMIN_ITEM: NavItem = {
+  label: 'Admin',
+  href: '/admin',
+  icon: Shield,
+};
+
+function isActive(pathname: string, href: string) {
+  if (href === '/dashboard') return pathname === '/dashboard';
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function viewSiteUrl(tenant: { slug: string; primaryDomain: string | null }) {
+  const appUrl = new URL(clientEnv.NEXT_PUBLIC_APP_URL);
+  if (
+    appUrl.hostname === 'localhost' ||
+    appUrl.hostname.endsWith('.localhost')
+  ) {
+    const port = appUrl.port ? `:${appUrl.port}` : '';
+    return `${appUrl.protocol}//${tenant.slug}.localhost${port}`;
+  }
+  if (tenant.primaryDomain) return `https://${tenant.primaryDomain}`;
+  return `https://${tenant.slug}.${clientEnv.NEXT_PUBLIC_ROOT_DOMAIN}`;
+}
 
 export function AppSidebar({
   tenant,
@@ -99,8 +150,8 @@ export function AppSidebar({
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => {
-                const active = isNavItemActive(pathname, item.href);
+              {ITEMS.map((item) => {
+                const active = isActive(pathname, item.href);
                 const Icon = item.icon;
                 const count = item.countKey ? counts[item.countKey] : undefined;
                 return (

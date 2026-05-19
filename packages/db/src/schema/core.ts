@@ -247,17 +247,6 @@ export const tenantMembers = pgTable(
  * `packages/orpc/src/routers/tenant-settings.ts`. Same DB-wide /
  * Zod-narrow split as `TenantTheme` above.
  */
-/**
- * Navigation chrome variant for the dashboard. `sidebar` is the
- * shadcn `Sidebar` primitive (default); `dock` is a floating
- * Spotlight Navbar at the bottom of the viewport. Per-tenant —
- * all operators on a tenant share the choice. Extend this union
- * (and the matching `NAV_MODES` constant in
- * `apps/web/app/(platform)/dashboard/_lib/nav-mode.ts`) when
- * adding future modes (`topbar`, `command`, …).
- */
-export type NavMode = 'sidebar' | 'dock';
-
 export type TenantPreferences = {
   /**
    * When true, the dashboard chrome (sidebar, header, content
@@ -267,13 +256,6 @@ export type TenantPreferences = {
    * `tenants.theme.defaultMode` (which controls the public site).
    */
   dashboardChromeTheme?: boolean;
-  /**
-   * Which dashboard chrome variant to render. Read in
-   * `(platform)/dashboard/(shell)/layout.tsx` and dispatched to
-   * either `<DashboardSidebarChrome>` or `<DashboardDockChrome>`.
-   * Undefined / missing falls back to `'sidebar'`.
-   */
-  navMode?: NavMode;
 };
 
 export const tenantSettings = pgTable('tenant_settings', {
