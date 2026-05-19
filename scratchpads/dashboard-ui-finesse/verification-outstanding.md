@@ -2,7 +2,12 @@
 
 Live-stack checks owed on each open PR in this workstream.
 
-## PR #84 — Slice A nav-modes (`dashboard-ui-finesse-nav-modes`)
+## PR #84 — Slice A nav-modes + Slice B modules redesign (`dashboard-ui-finesse-nav-modes`)
+
+> Both slices ship in the same PR per the user's preference (avoid
+> branch context-switching while iterating).
+
+### Slice A — nav-modes
 
 **Done locally**
 
@@ -62,3 +67,61 @@ Live-stack checks owed on each open PR in this workstream.
   chrome theme opt-in) and once in `(shell)/layout.tsx` (for
   the navMode). Cheap, cached at the DB layer, but threading
   the data down via headers/context is a future micro-opt.
+
+### Slice B — modules page redesign
+
+**Done locally**
+
+- `pnpm typecheck` (full repo) — clean across 13 packages after
+  Slice B's manifest field + Skiper component imports.
+- `pnpm dev` (apps/web on port 3010) — Turbopack ready in 1.8s,
+  middleware compiled clean, no startup errors. Did NOT load
+  `/dashboard/modules` to validate the gallery interactions.
+
+**Owed before merge**
+
+- Hit `/dashboard/modules` at desktop width (≥ 1024px) — expect
+  the horizontal hover-expand gallery (Skiper52-derived) with
+  cards collapsed to narrow strips and the active card animated
+  wide. Hover should advance the active card; click also
+  selects.
+- Each active card should overlay actions top-right (Manage +
+  Disable for enabled, Enable for disabled-but-active,
+  Unavailable pill for deprecated/hidden/missing-from-catalog).
+- Resize to tablet (~900px) — expect Skiper53 vertical layout;
+  cards stack and expand on hover/touch.
+- Resize to mobile (~600px) — expect Swiper carousel
+  (Skiper48-derived) with one card centred and stack effect on
+  the sides. Footer below the swiper should reflect the active
+  card's actions.
+- Click Enable / Disable on a card → `revalidatePath` should
+  refresh the page; card state flips. Manage link goes to
+  `/dashboard/modules/<slug>`.
+- Manifests without `previewImage` should fall back to picsum
+  imagery (e.g. for `hero` and `shows`). Confirm picsum URLs
+  load (no CSP / network blockers).
+- Add a `previewImage: '/modules/foo.png'` to a manifest, drop
+  the asset under `apps/web/public/modules/foo.png`, reload —
+  curated image should override the picsum fallback.
+
+**Caveats / known limitations**
+
+- The Swiper carousel hard-codes `h-[420px] w-[280px]` from the
+  upstream Skiper48. May want to tune for the dashboard's actual
+  modules surface (which is wider than the demo viewport).
+- Picsum.photos serves placeholder imagery — fine for dev/demo,
+  but production should ship curated `previewImage` assets per
+  module. The fallback is intentionally noisy (different photo
+  per slug) so it's obviously a placeholder.
+- The breakpoint dispatcher's UA seed treats anything non-mobile
+  as desktop. Tablet UAs may briefly render the desktop variant
+  on first paint before `matchMedia` corrects on mount. The
+  framer-motion entry fade absorbs the transition visually.
+- The horizontal expand-on-hover scrolls horizontally on
+  overflow (`overflow-x-auto`). With the current 6 modules
+  (hero + shows) it doesn't trigger; will once the catalog
+  grows.
+- Skiper48 `effect="cards"` requires `loop` to be enabled with
+  ≥ 3 slides for the loop to work cleanly. Guarded by
+  `loop={rows.length > 2}` so two-module setups get a non-loop
+  carousel.
