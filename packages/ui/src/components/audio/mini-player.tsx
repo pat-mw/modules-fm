@@ -1,9 +1,10 @@
 "use client";
 
 import { Pause, Play, Repeat, SkipBack, SkipForward } from "lucide-react";
-import { useMemo } from "react";
+import { type MouseEvent, useMemo } from "react";
 import { cn } from "../../lib/utils";
 import { formatDuration, useAudioStore } from "../../audio";
+import { useIsMobile } from "../../hooks/use-mobile";
 import { Artwork } from "./artwork";
 import { Waveform } from "./waveform";
 
@@ -30,7 +31,24 @@ type MiniPlayerProps = {
   /** Hash for waveform deterministic bars (track id-derived). */
   seed?: number;
   className?: string;
+  /**
+   * Optional click handler attached to the bar root. Used by
+   * `<LiveMiniPlayer>` on mobile to expand the now-playing sheet.
+   * Inner buttons stop propagation so they don't double-fire.
+   */
+  onBarClick?: () => void;
 };
+
+/** Stops propagation so an inner control click doesn't bubble up to
+ *  the bar's `onBarClick` (which would expand the sheet). Wraps the
+ *  caller's handler. */
+function stop<E extends MouseEvent>(handler: (() => void) | undefined) {
+  if (!handler) return undefined;
+  return (e: E) => {
+    e.stopPropagation();
+    handler();
+  };
+}
 
 /**
  * Compact strip: artwork + meta + Rev/Play/Ffd + Repeat + Waveform.
@@ -52,9 +70,30 @@ export function MiniPlayer({
   remaining,
   seed = 1,
   className,
+  onBarClick,
 }: MiniPlayerProps) {
   return (
-    <div className={cn("relative ms-chrome bg-card/85 border-t", className)}>
+    <div
+      className={cn(
+        "relative ms-chrome bg-card/85 border-t",
+        onBarClick && "cursor-pointer select-none",
+        className,
+      )}
+      onClick={onBarClick}
+      role={onBarClick ? "button" : undefined}
+      tabIndex={onBarClick ? 0 : undefined}
+      onKeyDown={
+        onBarClick
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onBarClick();
+              }
+            }
+          : undefined
+      }
+      aria-label={onBarClick ? "Open now playing" : undefined}
+    >
       <div className="flex items-center gap-4 px-4 h-[66px]">
         <div className="flex items-center gap-3 min-w-[180px] max-w-[260px]">
           <Artwork
@@ -79,7 +118,7 @@ export function MiniPlayer({
         <div className="flex items-center gap-1.5 text-foreground/85">
           <button
             type="button"
-            onClick={onPrevious}
+            onClick={stop(onPrevious)}
             disabled={!onPrevious}
             className="h-8 w-8 flex items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
             aria-label="Previous"
@@ -88,7 +127,7 @@ export function MiniPlayer({
           </button>
           <button
             type="button"
-            onClick={onTogglePlay}
+            onClick={stop(onTogglePlay)}
             className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:scale-105 transition-transform"
             aria-label={playing ? "Pause" : "Play"}
           >
@@ -96,7 +135,7 @@ export function MiniPlayer({
           </button>
           <button
             type="button"
-            onClick={onNext}
+            onClick={stop(onNext)}
             disabled={!onNext}
             className="h-8 w-8 flex items-center justify-center hover:text-foreground disabled:text-muted-foreground/40 disabled:hover:text-muted-foreground/40"
             aria-label="Next"
@@ -105,13 +144,17 @@ export function MiniPlayer({
           </button>
           <button
             type="button"
+            onClick={(e) => e.stopPropagation()}
             className="h-8 w-8 flex items-center justify-center text-muted-foreground hover:text-foreground"
             aria-label="Repeat"
           >
             <Repeat className="size-3.5" />
           </button>
         </div>
-        <div className="flex-1 flex items-center gap-3 min-w-0">
+        <div
+          className="flex-1 flex items-center gap-3 min-w-0"
+          onClick={(e) => e.stopPropagation()}
+        >
           {currentTime ? (
             <span className="text-[11px] text-muted-foreground/85 tabular-nums">
               {currentTime}
@@ -163,6 +206,8 @@ export function LiveMiniPlayer({
   const seek = useAudioStore((s) => s.seek);
   const queue = useAudioStore((s) => s.queue);
   const queueIndex = useAudioStore((s) => s.currentQueueIndex);
+  const setNowPlayingOpen = useAudioStore((s) => s.setNowPlayingOpen);
+  const isMobile = useIsMobile();
 
   const trackIdStr = currentTrack?.id != null ? String(currentTrack.id) : null;
   const seed = useMemo(() => {
@@ -195,6 +240,7 @@ export function LiveMiniPlayer({
       remaining={`-${formatDuration(remainingSec)}`}
       seed={seed}
       className={className}
+      onBarClick={isMobile ? () => setNowPlayingOpen(true) : undefined}
     />
   );
 }

@@ -25,6 +25,18 @@ type AudioStore = {
   isError: boolean;
   errorMessage: string | null;
   currentQueueIndex: number;
+  /**
+   * Open state for the mobile full-screen now-playing sheet. Flipped
+   * to `true` automatically when `setQueueAndPlay` starts a queue
+   * (so tapping Play on a TrackRow / AlbumCard / SingleHeader expands
+   * the sheet on first dispatch). Desktop ignores this — the sheet
+   * is only mounted on mobile, gated by `useIsMobile()` at the
+   * primitive level.
+   *
+   * NOT persisted in `partialize` — open/closed is session-only UI
+   * state, shouldn't survive a page refresh.
+   */
+  nowPlayingOpen: boolean;
 
   // Playback Actions (these update state only, audio control is handled by provider)
   play: () => void;
@@ -61,6 +73,7 @@ type AudioStore = {
   // State Actions
   setCurrentTrack: (track: Track | null) => void;
   setError: (message: string | null) => void;
+  setNowPlayingOpen: (open: boolean) => void;
 };
 
 function canUseDOM() {
@@ -229,6 +242,7 @@ const useAudioStore = create<AudioStore>()(
       isError: false,
       errorMessage: null,
       currentQueueIndex: -1,
+      nowPlayingOpen: false,
 
       // Playback Actions (state only - provider handles actual audio control)
       play() {
@@ -340,6 +354,11 @@ const useAudioStore = create<AudioStore>()(
           set,
           get,
         });
+
+        // Auto-expand the mobile now-playing sheet on every queue
+        // dispatch. Desktop has no sheet mounted (gated by
+        // `useIsMobile()` at the primitive) so this is a no-op there.
+        set({ nowPlayingOpen: true });
       },
 
       handleTrackEnd() {
@@ -562,6 +581,10 @@ const useAudioStore = create<AudioStore>()(
           isLoading: false,
           isPlaying: false,
         });
+      },
+
+      setNowPlayingOpen(open: boolean) {
+        set({ nowPlayingOpen: open });
       },
     })),
     {

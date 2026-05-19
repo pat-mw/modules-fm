@@ -45,6 +45,7 @@ export {
   MiniPlayer,
   LiveMiniPlayer,
 } from "../components/audio/mini-player";
+export { NowPlayingSheet } from "../components/audio/now-playing-sheet";
 export { VideoFrame } from "../components/audio/video-frame";
 export {
   SingleHeader,
