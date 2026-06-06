@@ -89,11 +89,13 @@ export type TenantTheme = {
 
 Per-tenant settings unrelated to the theme live in a sibling
 table, `tenant_settings`, with a JSONB `preferences` column.
-That row currently carries `dashboardChromeTheme` (the chrome
-opt-in described in §1); future preference keys extend
-`TenantPreferences` without a migration. See
-[Architecture §6 Schema](/docs/architecture#6-schema) for the
-table snapshot.
+That row currently carries two keys: `dashboardChromeTheme`
+(the chrome opt-in described in §1) and `navMode` (the
+dashboard chrome layout variant — sidebar vs floating dock —
+covered in [§7](#7-dashboard-nav-mode-sidebar-vs-dock)).
+Future preference keys extend `TenantPreferences` without a
+migration. See [Architecture §6 Schema](/docs/architecture#6-schema)
+for the table snapshot.
 
 The full variable list + the Zod validator live in
 `@modules-fm/tenant/theme`. The DB schema intentionally types
@@ -523,7 +525,99 @@ custom properties.
 
 ---
 
-## 7. Custom domain routing
+## 7. Dashboard nav mode (sidebar vs dock)
+
+The dashboard chrome ships in two variants. Per-tenant choice;
+all operators on a tenant share the selection.
+
+- **Sidebar** (default) — the shadcn `Sidebar` primitive on the
+  left, collapsible to icons, with a `<ShellHeader>` host for
+  `<SidebarTrigger>`. The persisted `sidebar_state` cookie still
+  drives first-paint collapse state in this variant.
+- **Dock** — a floating Spotlight Navbar pinned to the bottom
+  of the viewport, paired with a `<DockUtilityPopover>` (email,
+  View Site, admin link, sign out) and the same `<ToggleTheme>`
+  light/dark/system radio used in the sidebar footer. No top
+  header — the dock is the chrome.
+
+### 7.1 Storage and union
+
+The preference lives at
+`tenant_settings.preferences.navMode`. The TS union and the
+matching `NAV_MODES` constant share one source of truth:
+
+```ts
+// packages/db/src/schema/core.ts
+export type NavMode = 'sidebar' | 'dock';
+
+export type TenantPreferences = {
+  dashboardChromeTheme?: boolean;
+  navMode?: NavMode;
+};
+```
+
+```ts
+// apps/web/app/(platform)/dashboard/_lib/nav-mode.ts
+export const NAV_MODES = ['sidebar', 'dock'] as const satisfies readonly NavMode[];
+export const DEFAULT_NAV_MODE: NavMode = 'sidebar';
+```
+
+Undefined / missing falls back to `'sidebar'` via
+`parseNavMode`. Adding a future mode (`topbar`, `command`, …)
+is three edits: append the literal to `NavMode`, append it to
+`NAV_MODES`, and add a chrome component + dispatcher branch.
+
+### 7.2 Dispatcher
+
+The shell layout at
+[`apps/web/app/(platform)/dashboard/(shell)/layout.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/%28shell%29/layout.tsx)
+reads the preference via `tenantSettings.get()` (same scoped
+caller round-trip as `tenantModules.list()`), parses it, and
+renders one of two chrome components:
+
+```tsx
+return navMode === 'dock' ? (
+  <DashboardDockChrome {...chromeProps} />
+) : (
+  <DashboardSidebarChrome {...chromeProps} />
+);
+```
+
+Both consume the same `DashboardChromeProps` shape
+(`tenant`, `userEmail`, `isPlatformAdmin`, `moduleCount`,
+`defaultSidebarOpen`, `children`). The dock variant ignores
+`defaultSidebarOpen` — there's no sidebar to collapse.
+
+Auth gating sits one layer up in `dashboard/layout.tsx` so the
+full-viewport page builder at `pages/[pageId]/*` (outside the
+`(shell)` group) still inherits `requireSession()` without
+being wrapped in this chrome.
+
+### 7.3 Settings UI and reload semantics
+
+The toggle lives at `/dashboard/settings` alongside the chrome
+theme opt-in. The form persists via the same
+`commitTenantPreferences` server action, then ends with a
+**hard `window.location.reload()`** rather than
+`router.refresh()`.
+
+Why: the chrome dispatch is a component-type swap
+(`<DashboardSidebarChrome>` ↔ `<DashboardDockChrome>`) inside
+the child `(shell)/layout.tsx`. `revalidatePath` plus
+`router.refresh()` reliably picks up new chrome theme
+`<style>` content (a sibling DOM change) but doesn't
+reconcile the component-type swap — empirically the chrome
+stays as-is until F5. A hard reload guarantees a fresh layout
+tree on the next paint, which is the intended UX anyway since
+the whole shell visibly changes.
+
+(Landed in [PR #96](https://github.com/pat-mw/modules-fm/pull/96).
+The companion modules-page Skiper gallery redesign is parked
+in draft [PR #97](https://github.com/pat-mw/modules-fm/pull/97).)
+
+---
+
+## 8. Custom domain routing
 
 Themes apply on every host that resolves to the tenant — the
 canonical `<slug>.modules.fm` subdomain AND every verified
@@ -533,7 +627,7 @@ via the shared `bustTenantCaches` pattern.
 
 ---
 
-## 8. Flagged follow-ups
+## 9. Flagged follow-ups
 
 The v1 surface covers most of the day-one editor needs.
 Remaining open extensions:
