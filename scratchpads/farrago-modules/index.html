@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Farrago on modules.fm — All-In-On-Modules Architecture</title>
+<style>
+  :root{
+    --ink:#11131a; --ink-soft:#363b49; --muted:#646b7d; --faint:#8a90a0;
+    --paper:#fbfbfd; --paper-2:#f1f2f7; --card:#ffffff; --line:#e5e7ef;
+    --accent:#5b5bf0;          /* indigo — platform */
+    --accent-deep:#3f3fce;
+    --cyan:#0ea5b7;
+    --green:#15924c; --green-bg:#e9f7ef;
+    --amber:#b9770a; --amber-bg:#fdf3e1;
+    --red:#d63d3d;   --red-bg:#fdecec;
+    --blue:#2563eb;  --blue-bg:#eaf0fe;
+    --shadow:0 1px 2px rgba(17,19,26,.04),0 8px 24px rgba(17,19,26,.06);
+    --radius:14px;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji",sans-serif;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.62;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent-deep);text-decoration:none}
+  a:hover{text-decoration:underline}
+  h1,h2,h3,h4{line-height:1.2;letter-spacing:-.01em;font-weight:760}
+  h2{font-size:1.7rem;margin:0 0 .5rem}
+  h3{font-size:1.18rem;margin:2rem 0 .4rem}
+  h4{font-size:1rem;margin:1.4rem 0 .3rem;color:var(--ink-soft)}
+  p{margin:.6rem 0}
+  code{font-family:var(--mono);font-size:.85em;background:var(--paper-2);padding:.1em .38em;border-radius:6px;border:1px solid var(--line)}
+  .wrap{display:grid;grid-template-columns:252px minmax(0,1fr);max-width:1300px;margin:0 auto}
+  /* Sidebar */
+  .toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:1.6rem 1.1rem 2rem;border-right:1px solid var(--line);background:var(--paper)}
+  .toc .brand{display:flex;align-items:center;gap:.55rem;margin-bottom:1.2rem}
+  .toc .dot{width:30px;height:30px;border-radius:9px;flex:none;background:linear-gradient(135deg,var(--accent),var(--cyan));box-shadow:0 4px 12px rgba(91,91,240,.32)}
+  .toc .brand b{font-size:.92rem;letter-spacing:.01em}
+  .toc nav a{display:block;color:var(--muted);font-size:.85rem;font-weight:560;padding:.3rem .6rem;border-radius:8px;border-left:2px solid transparent;margin:.05rem 0}
+  .toc nav a:hover{background:var(--paper-2);color:var(--ink);text-decoration:none}
+  .toc nav a.active{color:var(--accent-deep);background:#fff;border-left-color:var(--accent);box-shadow:var(--shadow)}
+  .toc .meta{margin-top:1.3rem;padding-top:1rem;border-top:1px solid var(--line);font-size:.73rem;color:var(--faint);line-height:1.5}
+  /* Main */
+  main{padding:0 clamp(1.1rem,4vw,3.4rem) 6rem;min-width:0}
+  section{padding-top:2.4rem;scroll-margin-top:1rem}
+  .eyebrow{font-size:.73rem;font-weight:740;letter-spacing:.12em;text-transform:uppercase;color:var(--accent-deep)}
+  /* Hero */
+  .hero{padding:3.2rem 0 1.4rem;border-bottom:1px solid var(--line)}
+  .hero .kicker{display:inline-flex;align-items:center;gap:.5rem;font-size:.71rem;font-weight:720;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);background:var(--paper-2);border:1px solid var(--line);padding:.32rem .7rem;border-radius:999px}
+  .hero h1{font-size:clamp(2rem,4.4vw,3.1rem);margin:1.1rem 0 .4rem;font-weight:820;letter-spacing:-.025em}
+  .hero h1 .hl{background:linear-gradient(120deg,var(--accent),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero .lead{font-size:1.15rem;color:var(--ink-soft);max-width:64ch;margin:.6rem 0 1.2rem}
+  .hero .facts{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.4rem}
+  .tag{font-size:.76rem;font-weight:600;color:var(--ink-soft);background:#fff;border:1px solid var(--line);padding:.3rem .66rem;border-radius:999px;box-shadow:var(--shadow)}
+  .tag b{color:var(--ink)}
+  /* Callouts */
+  .callout{border-radius:var(--radius);padding:1rem 1.15rem;margin:1.1rem 0;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
+  .callout .lbl{font-size:.7rem;font-weight:760;letter-spacing:.09em;text-transform:uppercase;display:inline-block;margin-bottom:.3rem}
+  .callout p{margin:.25rem 0}
+  .rec{background:var(--green-bg);border-color:#bfe6cd}.rec .lbl{color:var(--green)}
+  .caution{background:var(--amber-bg);border-color:#f1dbb0}.caution .lbl{color:var(--amber)}
+  .risk{background:var(--red-bg);border-color:#f3c9c9}.risk .lbl{color:var(--red)}
+  .decision{background:var(--blue-bg);border-color:#cbd9fb}.decision .lbl{color:var(--blue)}
+  .big-rec{border-left:5px solid var(--green)}
+  /* Cards */
+  .grid{display:grid;gap:1rem;margin:1.1rem 0}
+  .g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.05rem 1.15rem;box-shadow:var(--shadow)}
+  .card h4{margin:.1rem 0 .35rem;color:var(--ink)}
+  .card p{font-size:.92rem;color:var(--ink-soft);margin:.2rem 0}
+  .card .pill{font-size:.66rem;font-weight:740;letter-spacing:.05em;text-transform:uppercase;padding:.16rem .5rem;border-radius:6px}
+  .pNow{background:var(--green-bg);color:var(--green)}
+  .pLater{background:var(--blue-bg);color:var(--blue)}
+  .pCore{background:#ecebfe;color:var(--accent-deep)}
+  /* Tables */
+  .tbl-scroll{overflow-x:auto;margin:1.1rem 0;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;background:var(--card);font-size:.9rem}
+  th,td{text-align:left;padding:.62rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{background:var(--paper-2);font-size:.73rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:720;position:sticky;top:0}
+  tbody tr:last-child td{border-bottom:none}
+  td.rowh,th.rowh{font-weight:640;color:var(--ink)}
+  .yes{color:var(--green);font-weight:720}.no{color:var(--red);font-weight:720}.meh{color:var(--amber);font-weight:720}
+  /* Diagram */
+  pre.diagram{font-family:var(--mono);font-size:.74rem;line-height:1.45;background:var(--ink);color:#e7e8f5;padding:1.1rem 1.2rem;border-radius:var(--radius);overflow-x:auto;box-shadow:var(--shadow);border:1px solid #262b3a}
+  pre.diagram .c{color:#8fe3ee}.pre-wrap{margin:1.1rem 0}
+  /* Flow */
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:.4rem;margin:1.1rem 0}
+  .flow .step{flex:1 1 110px;min-width:104px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;box-shadow:var(--shadow);font-size:.78rem;line-height:1.33}
+  .flow .step b{display:block;font-size:.68rem;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-deep)}
+  .flow .arrow{align-self:center;color:var(--faint);font-weight:760}
+  /* Timeline */
+  .timeline{position:relative;margin:1.3rem 0;padding-left:1.3rem}
+  .timeline::before{content:"";position:absolute;left:6px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--accent),var(--cyan))}
+  .phase{position:relative;margin:0 0 .9rem;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.75rem .95rem .8rem 1rem;box-shadow:var(--shadow)}
+  .phase::before{content:"";position:absolute;left:-1.3rem;top:1rem;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2.5px solid var(--paper);box-shadow:0 0 0 2px var(--accent)}
+  .phase.key::before{background:var(--cyan);box-shadow:0 0 0 2px var(--cyan)}
+  .phase .top{display:flex;flex-wrap:wrap;align-items:baseline;gap:.5rem;justify-content:space-between}
+  .phase .pname{font-weight:740;font-size:.98rem}
+  .phase .size{font-size:.68rem;font-weight:720;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--paper-2);border:1px solid var(--line);padding:.14rem .5rem;border-radius:999px}
+  .phase p{font-size:.87rem;color:var(--ink-soft);margin:.3rem 0 0}
+  .keytag{font-size:.62rem;font-weight:760;letter-spacing:.05em;color:#fff;background:var(--cyan);padding:.1rem .42rem;border-radius:5px;margin-left:.3rem;vertical-align:middle}
+  ul.tight{margin:.5rem 0;padding-left:1.15rem}ul.tight li{margin:.28rem 0}
+  .lede{font-size:1.05rem;color:var(--ink-soft)}
+  .src{font-size:.77rem;color:var(--faint);font-family:var(--mono)}
+  .divider{height:1px;background:var(--line);margin:2.6rem 0 0}
+  footer{padding:2.2rem 0 0;color:var(--muted);font-size:.84rem}
+  .footlinks{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.6rem}
+  .footlinks a{font-size:.79rem;background:#fff;border:1px solid var(--line);padding:.3rem .6rem;border-radius:8px;box-shadow:var(--shadow);color:var(--ink-soft);font-family:var(--mono)}
+  @media (max-width:920px){
+    .wrap{grid-template-columns:1fr}
+    .toc{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}
+    .toc nav{display:flex;flex-wrap:wrap;gap:.2rem}
+    .toc nav a{border-left:none;border-bottom:2px solid transparent}
+    .toc nav a.active{border-left:none;border-bottom-color:var(--accent)}
+    .g2,.g3{grid-template-columns:1fr}
+  }
+  @media print{
+    body{background:#fff;font-size:11.4pt}
+    .wrap{display:block;max-width:none}.toc{display:none}main{padding:0}
+    .card,.callout,.phase,.tbl-scroll{box-shadow:none}
+    pre.diagram{background:#fff;color:#000;border:1px solid #999}pre.diagram .c{color:#444}
+    section{page-break-inside:avoid;padding-top:1.2rem}h2{page-break-after:avoid}table{font-size:9.5pt}a{color:var(--ink)}
+    .hero{padding-top:.4rem}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <aside class="toc">
+    <div class="brand"><span class="dot"></span><b>Farrago × modules.fm</b></div>
+    <nav id="toc">
+      <a href="#summary">Executive summary</a>
+      <a href="#fit">The platform fit</a>
+      <a href="#modules">The three modules</a>
+      <a href="#upgrades">Platform upgrades</a>
+      <a href="#appsweb">The apps/web boundary</a>
+      <a href="#roads">Modules vs native</a>
+      <a href="#roadmap">Phased roadmap</a>
+      <a href="#risks">Risk register</a>
+      <a href="#questions">Open questions</a>
+    </nav>
+    <div class="meta"><b>Research / proposal only.</b><br>No code, schema, or deploys.<br>Needs human sign-off before Slice 0.<br><br>modules.fm @ <code>834bd44</code> · 2026-06-16<br>Docs: <code>scratchpads/farrago-modules/</code></div>
+  </aside>
+
+  <main>
+    <header class="hero" id="top">
+      <span class="kicker">● All-in-on-modules architecture · 2026-06-16</span>
+      <h1>Build Farrago as <span class="hl">modules</span> on modules.fm</h1>
+      <p class="lead">Three modules — an <b>events</b> module (evolving <code>shows</code>), a <b>ticketing</b> module, and a <b>memberships</b> module — plus the platform upgrades they need, with Farrago onboarded as a tenant on <code>events.farrago.club</code>. Eliminates Webflow for the events/commerce layer.</p>
+      <div class="callout rec big-rec">
+        <span class="lbl">★ Recommendation</span>
+        <p><b>Go all-in on modules.</b> The module contract is a near-perfect fit (<code>shows</code> is the evolve→events template; modules mount via codegen with zero <code>apps/web</code> edits). The cost is real but contained: every commerce/identity primitive is greenfield, so a <b>platform-foundations phase</b> (inter-module dependencies, a payments package, an email package, webhook/cron dispatchers, an anonymous-buyer tier) precedes the modules. Ship <b>ticketing now</b> on anonymous buyers; defer <b>memberships</b> until the one substantial platform change — an end-user identity layer — is scoped.</p>
+      </div>
+      <div class="facts">
+        <span class="tag"><b>Now:</b> events + ticketing (QR, PDF, email, scanner)</span>
+        <span class="tag"><b>Later:</b> memberships + recurring billing</span>
+        <span class="tag"><b>Farrago:</b> a tenant on events.farrago.club</span>
+        <span class="tag"><b>Webflow:</b> eliminated for commerce</span>
+      </div>
+    </header>
+
+    <section id="summary">
+      <span class="eyebrow">01 · The bottom line</span>
+      <h2>Executive summary</h2>
+      <p class="lede">modules.fm already gives Farrago everything *structural* for free — multi-tenant routing, a module system, Drizzle, oRPC, storage with signed URLs, custom domains. What it lacks is everything *commercial and identity-related*. That gap is the whole job.</p>
+      <div class="grid g2">
+        <div class="card"><h4>✅ The fit is excellent</h4>
+          <p>A module ships blocks + routes + oRPC + <code>m_&lt;slug&gt;_*</code> tables + settings + dashboard, wired by <b>one line in the registry</b> and <code>pnpm modules:sync</code> — which codegens the route shims, <code>vercel.json</code>, and catalog rows <b>without touching <code>apps/web</code></b>. <code>shows</code> is the full-feature exemplar the events module evolves from; <code>stream</code> supplies the private-bucket / signed-URL / share-link patterns ticketing reuses.</p></div>
+        <div class="card"><h4>⚠ The gaps are the work</h4>
+          <p>Greenfield: <b>no payments, no email, no QR/PDF, no webhook/cron runtime, no inter-module dependencies, no anonymous-buyer write tier, and — critically — no end-user/member identity at all</b> (every account is a tenant operator; microsites are deliberately public). These become a platform-foundations phase before any module is useful.</p></div>
+      </div>
+      <p>This splits the work cleanly along Farrago's own timeline:</p>
+      <ul class="tight">
+        <li><b>Ticketing (now)</b> needs no member accounts — anonymous buyers + a new public-mutation tier + a Stripe webhook + the QR/PDF/email pipeline. Achievable with contained, generic platform additions.</li>
+        <li><b>Memberships (later)</b> need a genuine <b>end-user identity layer</b> — members logging into the tenant site — which is the one piece that substantially touches <code>apps/web</code> (middleware + the microsite layout). Isolated to the final phase.</li>
+      </ul>
+    </section>
+
+    <section id="fit">
+      <span class="eyebrow">02 · What exists today (verified)</span>
+      <h2>The platform fit</h2>
+      <p>How a module plugs in, and the exact "don't touch <code>apps/web</code>" boundary (all confirmed against code — citations in <code>01-current-architecture.md</code> + <code>_findings/</code>):</p>
+      <div class="pre-wrap"><pre class="diagram">
+  packages/modules/src/&lt;slug&gt;/
+    manifest.ts   capabilities: blocks · routes(mountPath,pages,topLevelPages) · server.orpc · schema.prefix · settings
+    schema.ts     <span class="c">m_&lt;slug&gt;_*</span> drizzle tables (tenant_id uuid → tenants.id ON DELETE CASCADE)
+    server/orpc.ts  moduleProcedure(slug) CRUD  +  publicTenantProcedure public.* (anonymous reads)
+    routes/       ShowsIndex / ShowPage … (SSR via unstable_cache)        blocks/   Render(server)+Editor(client)
+    dashboard/    Manager (CRUD) + Settings (per-tenant JSONB)
+        │  +1 line registry.ts · +1 routers.ts · +N schemas.ts · package.json exports
+        ▼  pnpm modules:sync  →  codegens (GITIGNORED, header-guarded):
+  apps/web/app/s/[host]/(modules)/&lt;mount&gt;/{layout,page,loading,error}.tsx   +  vercel.json  +  catalog row
+        │  runtime guard: resolveTenant(host) → enabledModules.includes(slug) || notFound()
+        ▼
+  events.farrago.club  →  parseHost → resolveTenant → the tenant's enabled modules render
+      </pre></div>
+      <div class="grid g3">
+        <div class="card"><h4>Reuse as-is</h4><p>Drizzle (<code>m_*</code> + <code>tenant_id</code>), Supabase storage (<code>getStorageAdmin</code>, private buckets, signed URLs, 3-step upload), oRPC tiers, codegen, custom domains (<code>addDomain</code>/<code>verifyDomain</code> + dev stub), the <code>shows</code> Manager/blocks pattern.</p></div>
+        <div class="card"><h4>Farrago onboards free</h4><p>Insert a <code>tenants</code> row → serves at <code>farrago.&lt;root&gt;</code>; <code>addDomain('events.farrago.club')</code> → custom-domain serve; insert <code>tenant_modules</code> rows → modules light up. <b>Zero platform code to make Farrago a tenant.</b></p></div>
+        <div class="card"><h4>The boundary</h4><p>Codegen owns <code>app/s/[host]/(modules)/</code> (gitignored). Hand-authored perimeter — middleware, the <code>s/[host]</code> layout, the oRPC route — is "don't touch". The plan crosses it in exactly <b>two</b> generic places (see §The apps/web boundary).</p></div>
+      </div>
+    </section>
+
+    <section id="modules">
+      <span class="eyebrow">03 · The build</span>
+      <h2>The three modules</h2>
+      <div class="grid g3">
+        <div class="card"><span class="pill pCore">events · evolve shows</span><h4>events</h4>
+          <p>Evolve <code>shows</code> in place (slug/mount/table rename + migrate). Keep the whole pattern; <b>add</b> <code>capacity</code>, <code>status</code> (draft/published/cancelled/sold_out), <code>visibility</code> (public/members_only/exclusive); <b>drop</b> the external <code>ticketUrl</code> — expose <code>event.id</code> for ticketing to hang tiers off. Public reads via <code>public.listUpcoming/getBySlug</code>. → <code>02-events-module.md</code></p></div>
+        <div class="card" style="border-color:#bfe6cd"><span class="pill pNow">ticketing · NOW</span><h4>ticketing</h4>
+          <p>Depends on events. Tiers/orders/tickets tables; <b>anonymous checkout</b> → Stripe → webhook → mint QR + PDF (private bucket) → email; ticket retrieval via a signed token (<code>/t/[token]</code>, no login); door <b>scanner</b> at <code>/scan</code>; <b>guestlist</b> (paid + manual union). This is Farrago's full Webflow replacement. → <code>03-ticketing-module.md</code></p></div>
+        <div class="card"><span class="pill pLater">memberships · LATER</span><h4>memberships</h4>
+          <p>Depends on ticketing + events. <b>Recurring Stripe Billing</b> + lifecycle webhooks → status; member portal (upcoming events, <b>free QR per event</b> reusing the mint pipeline, "My Tickets", manage subscription); members-only event gating. Requires the new <b>end-user identity layer</b>. → <code>04-memberships-module.md</code></p></div>
+      </div>
+      <div class="callout decision"><span class="lbl">◆ Inter-module dependencies (a new platform capability)</span>
+        <p>ticketing→events and memberships→ticketing+events are real dependencies the platform <b>cannot express today</b>. The plan adds a <code>dependsOn</code> field to the module manifest + sync-time validation + enable-time enforcement — the user-flagged "clear win." Cross-module reads start as a governed direct import (all modules ship in one package) and can evolve to a typed service API. → <code>05-platform-upgrades.md</code></p></div>
+    </section>
+
+    <section id="upgrades">
+      <span class="eyebrow">04 · The heart of the plan</span>
+      <h2>Platform upgrades</h2>
+      <p>What's greenfield, where it lives, whether it touches <code>apps/web</code>, when it's needed, and whether it needs sign-off. Detail in <code>05-platform-upgrades.md</code>.</p>
+      <div class="tbl-scroll"><table>
+        <thead><tr><th class="rowh">Upgrade</th><th>What it adds</th><th>Touches apps/web?</th><th>Needed for</th><th>Sign-off</th></tr></thead>
+        <tbody>
+          <tr><td class="rowh">Inter-module deps</td><td><code>dependsOn</code> on manifest; sync cycle/existence checks; enable-time enforce; cross-module read path</td><td class="yes">No</td><td>both</td><td class="meh">Yes</td></tr>
+          <tr><td class="rowh">packages/payments</td><td>Stripe singleton + <code>DEV_STUB_STRIPE</code>; checkout/Connect/Billing helpers; <code>tenant_stripe_accounts</code> + <code>secrets</code> table</td><td class="yes">No</td><td>both</td><td class="meh">Yes</td></tr>
+          <tr><td class="rowh">packages/email</td><td>React Email + <code>sendEmail</code> (Resend/Mailpit); per-module templates</td><td class="yes">No</td><td>both</td><td class="meh">Yes</td></tr>
+          <tr><td class="rowh">Webhook + cron dispatchers</td><td>generic <code>/api/modules/[slug]/webhooks/[hook]</code> + <code>/api/cron/[jobSlug]</code> + webhook codegen</td><td class="no">Yes — one-time, generic</td><td>both</td><td class="meh">Yes</td></tr>
+          <tr><td class="rowh">Anonymous-buyer tier</td><td><code>publicTenantMutationProcedure</code> (host-resolved writes + idempotency + rate-limit); private <code>tenant-tickets</code> bucket</td><td class="yes">No</td><td>now</td><td>minor</td></tr>
+          <tr><td class="rowh">QR / PDF</td><td>module-local (qr lib + pdf-lib, Node) in the webhook flow; reuse signed-URL storage</td><td class="yes">No</td><td>now</td><td>No</td></tr>
+          <tr><td class="rowh">End-user identity layer</td><td>member accounts (≠ operators); member auth on tenant hosts; middleware refresh + auth-aware microsite layout; member procedure tier</td><td class="no">Yes — substantial</td><td>later</td><td class="meh">Yes</td></tr>
+          <tr><td class="rowh">RLS + rate-limiting</td><td>real RLS on money/PII tables; abuse guards on public endpoints</td><td class="yes">No</td><td>both</td><td>recommend</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout caution"><span class="lbl">⚠ "Don't invent architecture"</span>
+        <p>Per the platform's ground rules, new packages and top-level concepts need explicit approval. <b>packages/payments, packages/email, the <code>dependsOn</code> field, the new procedure tiers, and the member-identity layer all need human sign-off</b> — this is a proposal, not a fait accompli. The merchant-of-record model is deliberately left open (see Open questions).</p></div>
+    </section>
+
+    <section id="appsweb">
+      <span class="eyebrow">05 · The guardrail</span>
+      <h2>The <code>apps/web</code> boundary</h2>
+      <p>Per-module surfaces touch <b>zero</b> <code>apps/web</code> (codegen owns the route tree). The plan crosses the boundary in exactly two places — both generic platform capabilities, not Farrago-specific edits:</p>
+      <div class="grid g2">
+        <div class="card"><h4>1 · Webhook + cron dispatchers <span class="pill pNow">now</span></h4>
+          <p>Stripe needs a raw-body route outside oRPC (route handlers are a deferred codegen capability). Add <b>one</b> generic dispatcher per concern — already in the documented design — after which modules register handlers via the registry with no further edits. <b>Alternative:</b> extend the route codegen to emit <code>route.ts</code>, keeping <code>apps/web</code> pristine (cleaner, more work).</p></div>
+        <div class="card"><h4>2 · Member auth on tenant hosts <span class="pill pLater">later</span></h4>
+          <p>Members log in <b>on the tenant site</b>, which is deliberately public today (auth cookies only on the root host; middleware blocks login on tenant hosts; the layout reads no auth). The memberships phase adds member-session refresh + an auth-aware microsite layout — a generic capability any tenant gains, isolated to the final phase.</p></div>
+      </div>
+    </section>
+
+    <section id="roads">
+      <span class="eyebrow">06 · Even-handed</span>
+      <h2>Modules vs Farrago-native</h2>
+      <p>The alternative (researched in <code>farrago-app/scratchpads/membership/</code>) builds membership/ticketing into the existing Farrago Next.js app and keeps Webflow as the events CMS.</p>
+      <div class="tbl-scroll"><table>
+        <thead><tr><th class="rowh">Axis</th><th>All-in on modules (this plan)</th><th>Farrago-native</th></tr></thead>
+        <tbody>
+          <tr><td class="rowh">Webflow</td><td class="yes">Eliminated for events/commerce</td><td class="meh">Kept as events CMS + front door</td></tr>
+          <tr><td class="rowh">Reusability</td><td class="yes">Reusable across communities/artists</td><td class="no">Farrago-only, single-tenant</td></tr>
+          <tr><td class="rowh">Stack</td><td class="yes">Drizzle + oRPC + module contract, one deploy</td><td class="meh">Existing Next 14 + Supabase edge + Connect</td></tr>
+          <tr><td class="rowh">Tech reuse</td><td class="meh">Port QR/PDF/email/scanner + Billing model, rewritten to the new stack</td><td class="yes">Reuse the existing edge pipeline ~as-is</td></tr>
+          <tr><td class="rowh">Upfront cost</td><td class="no">Higher — platform foundations are greenfield</td><td class="yes">Lower — most infra already exists</td></tr>
+          <tr><td class="rowh">Strategic value</td><td class="yes">A commerce platform other tenants use</td><td class="meh">Tactical Farrago-only fix</td></tr>
+          <tr><td class="rowh">Biggest risk</td><td class="meh">The end-user identity layer (apps/web)</td><td class="meh">Webflow coupling + unverified Stripe webhooks</td></tr>
+        </tbody>
+      </table></div>
+      <p><b>Framing:</b> modules = the strategic platform investment and the only path that truly kills Webflow; native = the fastest Farrago-only ship. The ticketing half of this plan is achievable with contained additions; the memberships half carries the one substantial platform change.</p>
+    </section>
+
+    <section id="roadmap">
+      <span class="eyebrow">07 · How to ship it</span>
+      <h2>Phased roadmap</h2>
+      <p>Ordered by unblocking, mirroring <code>stream</code>'s mocked-first cadence for payment slices. <b>Slice 0 is the keystone</b>; Slices 0–4 deliver the Webflow replacement; 5–6 add memberships. Detail + effort in <code>06-roadmap-risks.md</code>.</p>
+      <div class="timeline">
+        <div class="phase key"><div class="top"><span class="pname">Slice 0 — Platform foundations <span class="keytag">KEYSTONE</span></span><span class="size">M–L · ~3–5 wk</span></div>
+          <p>Inter-module <code>dependsOn</code>; <code>packages/payments</code> (+<code>DEV_STUB_STRIPE</code>, <code>tenant_stripe_accounts</code>, <code>secrets</code>); <code>packages/email</code>; generic webhook + cron dispatchers; <code>publicTenantMutationProcedure</code> + private <code>tenant-tickets</code> bucket. The price of "all-in on modules".</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 1 — events module</span><span class="size">M</span></div>
+          <p>Evolve <code>shows</code>→<code>events</code> (rename + migrate; add capacity/status/visibility; drop ticketUrl). Onboard Farrago as a tenant; attach <code>events.farrago.club</code>; enable events.</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 2 — ticketing: checkout + mint <span class="keytag">NOW</span></span><span class="size">L</span></div>
+          <p>Tiers/orders/tickets; buy-tickets → Stripe Checkout → webhook → mint QR + PDF → email; <code>/t/[token]</code> retrieval. The core Webflow replacement.</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 3 — ticketing: scanner + guestlist</span><span class="size">M</span></div>
+          <p><code>/scan</code> door scanner (operator + signed scanner-cookie roles); per-event guestlist (paid + manual); inventory holds + expiry cron.</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 4 — ticketing: polish</span><span class="size">M</span></div>
+          <p>Refunds, sold-out/capacity states, orders/tiers dashboard Manager, receipts. Production-ready ticketing.</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 5 — member identity layer <span class="keytag">apps/web</span></span><span class="size">L</span></div>
+          <p>Member accounts (≠ operators); member auth on tenant hosts; middleware refresh on tenant hosts; auth-aware microsite layout; member procedure tier. The one substantial platform change.</p></div>
+        <div class="phase"><div class="top"><span class="pname">Slice 6 — memberships module <span class="keytag">LATER</span></span><span class="size">L</span></div>
+          <p>Subscriptions (Stripe Billing) + lifecycle webhooks→status; member portal (events, free QR per event, My Tickets, manage subscription); members-only gating.</p></div>
+      </div>
+      <div class="pre-wrap"><pre class="diagram">
+  ANONYMOUS TICKET PURCHASE (Slice 2) — no account needed
+  visitor → <span class="c">buy-tickets</span> block → publicTenantMutationProcedure → packages/payments.createCheckoutSession
+        → Stripe Checkout → <span class="c">webhook</span> (generic dispatcher, sig-verified, tenant from metadata)
+        → mint tickets (idempotent) → QR + PDF → private tenant-tickets bucket (signed URL)
+        → packages/email sendTicketEmail → visitor opens <span class="c">/t/[token]</span> (token = auth, no login)
+        → door staff <span class="c">/scan</span> validates the QR token
+      </pre></div>
+    </section>
+
+    <section id="risks">
+      <span class="eyebrow">08 · What could bite</span>
+      <h2>Risk register</h2>
+      <div class="tbl-scroll"><table>
+        <thead><tr><th>Risk</th><th>Likelihood</th><th>Impact</th><th>Mitigation</th></tr></thead>
+        <tbody>
+          <tr><td class="rowh">Member identity layer bigger than expected (middleware + layout + cookie domains)</td><td class="no">High</td><td class="no">High</td><td>Isolate to Slice 5; ship all ticketing first; spike cookie strategy before committing</td></tr>
+          <tr><td class="rowh">Webhook reliability (Stripe → mint → QR/PDF → email): retries, duplicates</td><td class="meh">Med</td><td class="no">High</td><td>Idempotency on Stripe event id; persist fast, do heavy work after 200; cron-sweep retry on a status column</td></tr>
+          <tr><td class="rowh">Merchant model undecided blocks schema</td><td class="no">High</td><td class="meh">Med</td><td>Design payments + <code>tenant_stripe_accounts</code> for all three; force the decision at Slice 0 sign-off</td></tr>
+          <tr><td class="rowh">No RLS on app tables — money/PII now at stake</td><td class="meh">Med</td><td class="no">High</td><td>Add real RLS for new tables; review every query; consider a JWT-scoped connection</td></tr>
+          <tr><td class="rowh">Inter-module coupling gets messy</td><td class="meh">Med</td><td class="meh">Med</td><td><code>dependsOn</code> mechanism + governed direct import; evolve to a typed service API</td></tr>
+          <tr><td class="rowh">Anonymous public writes abused (no rate-limiting exists)</td><td class="meh">Med</td><td class="meh">Med</td><td>Idempotency + rate-limit on the buyer tier; Stripe is the money boundary</td></tr>
+          <tr><td class="rowh">"Don't invent architecture" friction (sign-offs)</td><td class="no">High</td><td class="meh">Low-Med</td><td>This is a proposal; Open questions front-loads the sign-offs before code</td></tr>
+          <tr><td class="rowh"><code>shows</code>→<code>events</code> rename breaks existing data/tenants</td><td class="yes">Low</td><td class="meh">Med</td><td>Migration script; flag prod migration for the human; verify no live <code>/shows</code> dependency</td></tr>
+          <tr><td class="rowh">Doc/code drift in modules.fm docs misleads implementers</td><td class="meh">Med</td><td class="yes">Low</td><td>All drift catalogued in <code>_findings/</code>; code is source of truth; fix docs as we go</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="questions">
+      <span class="eyebrow">09 · Before Slice 0</span>
+      <h2>Open questions for the human</h2>
+      <p>Each has a recommended default. Full list + checklist in <code>07-open-questions.md</code>.</p>
+      <div class="grid g2">
+        <div class="callout decision" style="margin:0"><span class="lbl">◆ Approach &amp; sign-offs</span>
+          <p>Approve all-in-on-modules over the native plan? <b>(default: yes)</b><br>Sign off on <code>packages/payments</code> + <code>packages/email</code>? <b>(default: yes)</b><br>Sign off on the <code>dependsOn</code> manifest extension? <b>(default: yes)</b></p></div>
+        <div class="callout decision" style="margin:0"><span class="lbl">◆ Payments</span>
+          <p>Merchant model — per-tenant Connect / platform-as-MoR / hybrid? <b>(default: architect for Connect, start on a platform account)</b><br>Build the <code>secrets</code> table now? Billing: one price, no trial, grace through <code>past_due</code>? <b>(defaults yes/yes)</b></p></div>
+        <div class="callout decision" style="margin:0"><span class="lbl">◆ apps/web &amp; modules</span>
+          <p>Webhook/cron: generic dispatcher routes vs codegen-emitted <code>route.ts</code>? <b>(default: dispatchers v1)</b><br>Accept the one-time generic <code>apps/web</code> edit? <b>(default: yes)</b><br>Cross-module reads: direct import v1? <b>(default: yes, governed by <code>dependsOn</code>)</b></p></div>
+        <div class="callout decision" style="margin:0"><span class="lbl">◆ Identity &amp; events</span>
+          <p>Tickets keyed to email + signed token (no account)? <b>(default: yes)</b><br>Member cookies: root-hosted login + cross-subdomain? <b>(default: spike at Slice 5)</b><br>Confirm evolve <code>shows</code>→<code>events</code>; RLS on new money tables? <b>(defaults yes/yes)</b></p></div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+    <footer>
+      <b>Farrago × modules.fm</b> — all-in-on-modules architecture · 2026-06-16 · <b>research / proposal</b> (no code, schema, or deploys; needs sign-off before Slice 0). Verified against modules.fm @ <code>834bd44</code>.
+      <div class="footlinks">
+        <a href="./update_01.md">update_01 (kickoff)</a>
+        <a href="./00-overview.md">00-overview</a>
+        <a href="./01-current-architecture.md">01-current-architecture</a>
+        <a href="./02-events-module.md">02-events</a>
+        <a href="./03-ticketing-module.md">03-ticketing</a>
+        <a href="./04-memberships-module.md">04-memberships</a>
+        <a href="./05-platform-upgrades.md">05-platform-upgrades</a>
+        <a href="./06-roadmap-risks.md">06-roadmap-risks</a>
+        <a href="./07-open-questions.md">07-open-questions</a>
+      </div>
+    </footer>
+  </main>
+</div>
+<script>
+  (function(){
+    var links=Array.prototype.slice.call(document.querySelectorAll('#toc a')),map={};
+    links.forEach(function(a){var id=a.getAttribute('href').slice(1),el=document.getElementById(id);if(el)map[id]=a;});
+    if(!('IntersectionObserver' in window))return;
+    var obs=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.remove('active');});var a=map[e.target.id];if(a)a.classList.add('active');}});},{rootMargin:'-12% 0px -78% 0px',threshold:0});
+    Object.keys(map).forEach(function(id){var el=document.getElementById(id);if(el)obs.observe(el);});
+  })();
+</script>
+</body>
+</html>
