@@ -1,0 +1,106 @@
+[
+  {
+    "area": "AUTH + tenant ownership (packages/auth + apps/web auth surfaces)",
+    "file": "auth-tenant-ownership-packages-auth-apps.md",
+    "detail": 9022,
+    "cites": 24,
+    "gaps": 10,
+    "src": "agent-a96a934a6232da021.jsonl"
+  },
+  {
+    "area": "Database layer (packages/db) \u2014 Drizzle conventions, module-owned tables, tenant_id isolation, RLS posture, migration workflow, seed",
+    "file": "database-layer-packages-db-drizzle-conve.md",
+    "detail": 12491,
+    "cites": 19,
+    "gaps": 8,
+    "src": "agent-a7517470b3f531d57.jsonl"
+  },
+  {
+    "area": "Module Registry + Codegen \u2014 how a module gets wired into the shell automatically (modules:sync / modules:codegen / check scripts)",
+    "file": "module-registry-codegen-how-a-module-get.md",
+    "detail": 11439,
+    "cites": 29,
+    "gaps": 8,
+    "src": "agent-a830159a6e00ccd9a.jsonl"
+  },
+  {
+    "area": "PLATFORM GAPS \u2014 payments, email, QR/PDF, background jobs/webhooks, env, storage",
+    "file": "platform-gaps-payments-email-qr-pdf-back.md",
+    "detail": 10622,
+    "cites": 33,
+    "gaps": 9,
+    "src": "agent-a4d6f950fdd993dce.jsonl"
+  },
+  {
+    "area": "TENANT model + ROUTING + custom DOMAINS (packages/tenant, packages/domains, apps/web middleware)",
+    "file": "tenant-model-routing-custom-domains-pack.md",
+    "detail": 11737,
+    "cites": 30,
+    "gaps": 8,
+    "src": "agent-a70e179f957e7042c.jsonl"
+  },
+  {
+    "area": "The Module Abstraction \u2014 what a module is and how it's declared (packages/module-kit + the manifest)",
+    "file": "the-module-abstraction-what-a-module-is-.md",
+    "detail": 12184,
+    "cites": 22,
+    "gaps": 10,
+    "src": "agent-a81f0649d84941261.jsonl"
+  },
+  {
+    "area": "The `shows` module in full (EVOLVE-TARGET for the future `events` module) \u2014 packages/modules/src/shows/*, plus its platform wiring (module-kit procedures/define, registry, routers, codegen) and the canonical docs in apps/docs/content/docs/modules.mdx + architecture.mdx.",
+    "file": "the-shows-module-in-full-evolve-target-f.md",
+    "detail": 12712,
+    "cites": 27,
+    "gaps": 10,
+    "src": "agent-a10e8e095bf430c2a.jsonl"
+  },
+  {
+    "area": "apps/web shell + page builder + module dashboard/settings surfaces",
+    "file": "apps-web-shell-page-builder-module-dashb.md",
+    "detail": 3753,
+    "cites": 17,
+    "gaps": 9,
+    "src": "agent-aa195299698768e73.jsonl"
+  },
+  {
+    "area": "modules-fm scratchpad workstream conventions + architecture blueprint (commerce/payments/membership intent)",
+    "file": "modules-fm-scratchpad-workstream-convent.md",
+    "detail": 15317,
+    "cites": 26,
+    "gaps": 9,
+    "src": "agent-afa0d18fae89a56b2.jsonl"
+  },
+  {
+    "area": "modules-fm scratchpad workstream conventions + ground rules + commerce/membership precedents (research for standing up a new farrago-modules workstream)",
+    "file": "modules-fm-scratchpad-workstream-convent.md",
+    "detail": 18148,
+    "cites": 27,
+    "gaps": 10,
+    "src": "agent-a6e5aac19cd9fd6b6.jsonl"
+  },
+  {
+    "area": "oRPC layer + router composition (packages/orpc + packages/router)",
+    "file": "orpc-layer-router-composition-packages-o.md",
+    "detail": 9736,
+    "cites": 21,
+    "gaps": 8,
+    "src": "agent-a6cd03f989089c23c.jsonl"
+  },
+  {
+    "area": "stream module",
+    "file": "stream-module.md",
+    "detail": 10124,
+    "cites": 22,
+    "gaps": 8,
+    "src": "agent-a49d65d07fc0debe9.jsonl"
+  },
+  {
+    "area": "test",
+    "file": "test.md",
+    "detail": 4,
+    "cites": 0,
+    "gaps": 0,
+    "src": "agent-a10e8e095bf430c2a.jsonl"
+  }
+]
