@@ -89,8 +89,9 @@ The canonical docs live in the Fumadocs app under [`apps/docs/content/docs/`](ap
 6. [`tenant-routing.mdx`](apps/docs/content/docs/tenant-routing.mdx) - how tenant URLs resolve, dev-tunnel host parsing, module-route codegen, `topLevelPages` capability, manifest schema for `routes`/`layouts`/`loading`/`error`, and deferred Next.js capabilities
 7. [`page-builder.mdx`](apps/docs/content/docs/page-builder.mdx) - artist page builder (list, blocks, save / publish, preview, mobile shell)
 8. [`theme.mdx`](apps/docs/content/docs/theme.mdx) - tenant theme editor (shadcn variable overrides, inline preview)
-9. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
-10. [`ui-components.mdx`](apps/docs/content/docs/ui-components.mdx) - cross-cutting `packages/ui` patterns (`DialogDrawer` responsive modal incl. `drawerDesktop`; `AssetPicker` / `AssetImage` / `AssetImageBare`; the audio engine + audio primitives)
-11. [`dev-mobile.mdx`](apps/docs/content/docs/dev-mobile.mdx) - `pnpm dev:mobile` Tailscale Serve flow, dev-tunnel host routing, `?_tenant=<slug>` opt-in, `STORAGE_TUNNEL_URL` storage rewrites, paseo worktree hooks
-12. [`ci-cd.mdx`](apps/docs/content/docs/ci-cd.mdx) - GitHub Actions workflows (`ci.yml` PR gate; `migrate-prod.yml` push-on-`main` schema sync; `migrate-preview.yml` manual preview-DB migrations) + required secrets and rationale
-13. [`patches.mdx`](apps/docs/content/docs/patches.mdx) - local patches applied to upstream npm packages (current: `vaul@1.1.2` Android keyboard fix)
+9. [`dashboard-chrome.mdx`](apps/docs/content/docs/dashboard-chrome.mdx) - per-tenant dashboard chrome preferences: `navMode` (sidebar vs floating Spotlight dock) and `dashboardChromeTheme` (colour opt-in)
+10. [`tanstack-db-collections.mdx`](apps/docs/content/docs/tanstack-db-collections.mdx) - local-first reactive state pattern shared by the page builder and theme editor
+11. [`ui-components.mdx`](apps/docs/content/docs/ui-components.mdx) - cross-cutting `packages/ui` patterns (`DialogDrawer` responsive modal incl. `drawerDesktop`; `AssetPicker` / `AssetImage` / `AssetImageBare`; the audio engine + audio primitives)
+12. [`dev-mobile.mdx`](apps/docs/content/docs/dev-mobile.mdx) - `pnpm dev:mobile` Tailscale Serve flow, dev-tunnel host routing, `?_tenant=<slug>` opt-in, `STORAGE_TUNNEL_URL` storage rewrites, paseo worktree hooks
+13. [`ci-cd.mdx`](apps/docs/content/docs/ci-cd.mdx) - GitHub Actions workflows (`ci.yml` PR gate; `migrate-prod.yml` push-on-`main` schema sync; `migrate-preview.yml` manual preview-DB migrations) + required secrets and rationale
+14. [`patches.mdx`](apps/docs/content/docs/patches.mdx) - local patches applied to upstream npm packages (current: `vaul@1.1.2` Android keyboard fix)

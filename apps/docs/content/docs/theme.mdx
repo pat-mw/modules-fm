@@ -90,8 +90,10 @@ export type TenantTheme = {
 Per-tenant settings unrelated to the theme live in a sibling
 table, `tenant_settings`, with a JSONB `preferences` column.
 That row currently carries `dashboardChromeTheme` (the chrome
-opt-in described in §1); future preference keys extend
-`TenantPreferences` without a migration. See
+opt-in described in §1) and `navMode` (which dashboard chrome
+variant renders — sidebar or floating dock; see
+[Dashboard chrome](/docs/dashboard-chrome)); future preference
+keys extend `TenantPreferences` without a migration. See
 [Architecture §6 Schema](/docs/architecture#6-schema) for the
 table snapshot.
 
