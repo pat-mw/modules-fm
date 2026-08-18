@@ -1,0 +1,162 @@
+---
+title: Dashboard chrome
+description: Per-tenant dashboard chrome preferences — the navigation-mode variant (sidebar vs dock) and the chrome-theme opt-in — both stored in `tenant_settings.preferences`.
+---
+
+The dashboard shell at `apps/web/app/(platform)/dashboard/(shell)/layout.tsx`
+carries two independent per-tenant preferences that shape how the
+dashboard looks:
+
+- **`navMode`** — which chrome *variant* renders: a sidebar (default)
+  or a floating Spotlight dock.
+- **`dashboardChromeTheme`** — whether the tenant's saved colour theme
+  applies to the chrome itself. Covered in depth in
+  [Theme §6](/docs/theme#6-theme-on-dashboard-previews).
+
+Both live in `tenant_settings.preferences` (JSONB) so adding a new key
+takes no migration — see
+[Architecture §5](/docs/architecture#5-database-schema) for the table
+shape.
+
+---
+
+## 1. `navMode` — sidebar vs dock
+
+Tenants pick their preferred chrome variant on `/dashboard/settings`.
+The choice is per-tenant — every operator on a tenant shares it.
+
+| Value       | Chrome component            | Behaviour |
+| ----------- | --------------------------- | --------- |
+| `'sidebar'` | `<DashboardSidebarChrome>`  | shadcn `Sidebar` primitive on the left. Collapsible to icons. First-paint collapse state persisted in the `sidebar_state` cookie. **Default when the preference is unset.** |
+| `'dock'`    | `<DashboardDockChrome>`     | Floating Spotlight Navbar pinned to the bottom of the viewport. Ignores `sidebar_state`. |
+
+Both variants receive the same
+[`DashboardChromeProps`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/%28shell%29/_components/chrome-types.ts)
+shape (tenant, user, `moduleCount` badge, `defaultSidebarOpen`,
+children) from the shared dispatcher, so both stay in feature parity
+without duplicating props threading.
+
+### 1.1 Shared nav item registry
+
+Both chromes read from the same nav item list at
+[`apps/web/app/(platform)/dashboard/_components/nav-items.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/_components/nav-items.ts).
+Adding a nav entry (label + href + Lucide icon, plus optional
+`countKey` for a badge) is a one-line append; both sidebar and dock
+pick it up. The registry also exports `isNavItemActive(pathname, href)`
+(shared active-route check — exact match for `/dashboard`, prefix for
+deeper routes) and `viewSiteUrl(tenant)` (resolves the "View site" URL
+across localhost dev, primary custom domain, and `<slug>.modules.fm`).
+
+### 1.2 Dispatch path
+
+The (shell) layout resolves the signed-in user's primary tenant,
+reads the preference alongside the module count in a single scoped
+oRPC round-trip, and dispatches:
+
+```tsx
+// apps/web/app/(platform)/dashboard/(shell)/layout.tsx — excerpt
+const [modules, settings] = await Promise.all([
+  scopedCaller.tenantModules.list(),
+  scopedCaller.tenantSettings.get(),
+]);
+const navMode = parseNavMode(settings.preferences?.navMode);
+
+return navMode === 'dock' ? (
+  <DashboardDockChrome {...chromeProps} />
+) : (
+  <DashboardSidebarChrome {...chromeProps} />
+);
+```
+
+`parseNavMode` from
+[`apps/web/app/(platform)/dashboard/_lib/nav-mode.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/_lib/nav-mode.ts)
+falls back to `'sidebar'` on any unknown value, so a stale preference
+after a schema roll-back never breaks the layout.
+
+Auth gating stays one layer up in `dashboard/layout.tsx` — the page
+builder at `pages/[pageId]/*` sits outside the `(shell)` route group
+and therefore renders full-viewport without chrome, but still inherits
+`requireSession()`.
+
+### 1.3 Setting UI
+
+`/dashboard/settings` shows a `<RadioGroup>` (`<NavModeSetting>`) with
+one row per member of `NAV_MODES`. Changing the selection:
+
+1. Optimistically updates local state.
+2. Calls the `commitTenantPreferences` server action, which wraps the
+   `tenantSettings.commit` oRPC procedure — a **JSONB merge** so the
+   sibling `dashboardChromeTheme` key is preserved.
+3. On success, triggers a full `window.location.reload()`.
+
+The hard reload (rather than `router.refresh()`) is deliberate: the
+chrome dispatch is a *component-type swap* in a child layout, which
+`revalidatePath` + `router.refresh()` does not reliably reconcile —
+the shell would stay as-is until the user hit F5. See the file-level
+comment on
+[`nav-mode-setting.tsx`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/%28shell%29/settings/_components/nav-mode-setting.tsx)
+for the full rationale.
+
+### 1.4 Extending the union
+
+Adding a future variant (`topbar`, `command`, …) is three edits:
+
+1. Append the literal to `NavMode` in
+   [`packages/db/src/schema/core.ts`](https://github.com/pat-mw/modules-fm/blob/main/packages/db/src/schema/core.ts)
+   (union + the `TenantPreferences.navMode` docblock).
+2. Append the same literal to `NAV_MODES` in
+   [`apps/web/app/(platform)/dashboard/_lib/nav-mode.ts`](https://github.com/pat-mw/modules-fm/blob/main/apps/web/app/%28platform%29/dashboard/_lib/nav-mode.ts)
+   and to the `z.enum([...])` in
+   [`packages/orpc/src/routers/tenant-settings.ts`](https://github.com/pat-mw/modules-fm/blob/main/packages/orpc/src/routers/tenant-settings.ts).
+3. Ship a new `<DashboardXxxChrome>` component consuming
+   `DashboardChromeProps` and add its branch to the dispatcher.
+
+The settings UI picks it up automatically from `NAV_MODES` — the only
+thing to author there is a copy entry in the `LABELS` map inside
+`<NavModeSetting>`.
+
+No DB migration is needed for value changes to the union: the storage
+column is `jsonb` and the parser tolerates unknown strings.
+
+---
+
+## 2. `dashboardChromeTheme` — colour opt-in
+
+This preference is orthogonal to `navMode`: it opts the chrome (of
+whichever variant is active) into the tenant's saved colour theme
+rather than the shadcn defaults. Light/dark within the chrome
+continues to follow the operator's sidebar `next-themes` toggle, so
+the operator's UI preference stays decoupled from the tenant's public
+`theme.defaultMode`.
+
+The full contract, cascade behaviour, and preview-scope interaction
+lives in [Theme §6](/docs/theme#6-theme-on-dashboard-previews).
+
+---
+
+## 3. Storage shape
+
+```ts
+// packages/db/src/schema/core.ts (excerpt)
+export type NavMode = 'sidebar' | 'dock';
+
+export type TenantPreferences = {
+  dashboardChromeTheme?: boolean;
+  navMode?: NavMode;
+};
+
+export const tenantSettings = pgTable('tenant_settings', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
+  preferences: jsonb('preferences').$type<TenantPreferences>().default({}).notNull(),
+  // …
+});
+```
+
+Validation on write happens at the oRPC boundary in
+[`tenant-settings.ts`](https://github.com/pat-mw/modules-fm/blob/main/packages/orpc/src/routers/tenant-settings.ts)
+via a Zod schema that mirrors `TenantPreferences`. The `commit`
+procedure performs a shallow merge into the existing row (so
+independently toggling `navMode` and `dashboardChromeTheme` from
+different UI controls doesn't clobber each other's state) and upserts
+back — same wide-DB / narrow-Zod split described in
+[Theme §2](/docs/theme#2-storage-shape).

@@ -373,7 +373,7 @@ apps/web/app/
 │   ├── auth/                       # supabase auth callback / reset-password
 │   ├── dashboard/                  # artist
 │   │   ├── layout.tsx              # auth gate + no-tenant redirect → /welcome
-│   │   ├── (shell)/                # sidebar chrome (modules, domains, theme, settings)
+│   │   ├── (shell)/                # dashboard chrome (sidebar OR floating dock, per tenant `navMode`)
 │   │   ├── pages/                  # list + builder (full-viewport, outside (shell))
 │   │   │   └── [pageId]/page.tsx
 │   │   └── modules/[slug]/         # per-module manager UIs
@@ -464,8 +464,10 @@ export const tenantMembers = pgTable('tenant_members', {
 // a migration; validation happens at the oRPC boundary
 // (`packages/orpc/src/routers/tenant-settings.ts`). Same
 // wide-DB / narrow-Zod split as `tenants.theme`. Currently
-// carries `dashboardChromeTheme` (chrome opt-in driving the
-// /dashboard/settings → "Theme on dashboard" toggle).
+// carries `dashboardChromeTheme` (chrome colour opt-in) and
+// `navMode` (chrome variant: sidebar vs floating dock). Both
+// are toggled from `/dashboard/settings`. See
+// [Dashboard chrome](/docs/dashboard-chrome).
 export const tenantSettings = pgTable('tenant_settings', {
   tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
   preferences: jsonb('preferences').$type<TenantPreferences>().default({}).notNull(),
@@ -591,7 +593,10 @@ export type TenantTheme = {
 
 // Per-tenant preferences unrelated to theme vars themselves.
 // Lives in `tenant_settings.preferences`. Extend by adding
-// keys here; no migration needed (JSONB).
+// keys here; no migration needed (JSONB). See
+// [Dashboard chrome](/docs/dashboard-chrome) for the full contract.
+export type NavMode = 'sidebar' | 'dock';
+
 export type TenantPreferences = {
   // Opt the dashboard chrome (sidebar, header, content
   // backgrounds, primary buttons) into the tenant's saved
@@ -600,6 +605,13 @@ export type TenantPreferences = {
   // `tenants.theme.defaultMode` (which controls the public site).
   // Toggled from `/dashboard/settings`.
   dashboardChromeTheme?: boolean;
+  // Which dashboard chrome variant to render. `'sidebar'`
+  // (default) is the shadcn Sidebar primitive; `'dock'` is a
+  // floating Spotlight Navbar pinned to the bottom of the
+  // viewport. Read in `(shell)/layout.tsx` and dispatched to
+  // `<DashboardSidebarChrome>` or `<DashboardDockChrome>`.
+  // Toggled from `/dashboard/settings`.
+  navMode?: NavMode;
 };
 ```
 

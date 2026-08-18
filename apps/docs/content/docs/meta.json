@@ -10,6 +10,7 @@
     "tenant-routing",
     "page-builder",
     "theme",
+    "dashboard-chrome",
     "tanstack-db-collections",
     "ui-components",
     "dev-mobile",
