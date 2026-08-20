@@ -46,7 +46,7 @@ See [`apps/docs/content/docs/monorepo.mdx`](apps/docs/content/docs/monorepo.mdx)
 - `packages/modules` - module catalog and registry
 - `packages/router` - composes `coreRouter` + module routers into the root `appRouter`
 - `packages/domains` - Vercel domain client + dev stub
-- `packages/email` - email templates/sender
+- `packages/email` - email templates/sender *(planned; not yet on disk — see [`monorepo.mdx §@modules-fm/email`](apps/docs/content/docs/monorepo.mdx))*
 
 ## Modules
 
