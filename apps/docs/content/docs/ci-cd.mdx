@@ -59,7 +59,7 @@ keeps Actions minutes lean on push-heavy branches.
    [Tenant routing](./tenant-routing) for the manifest schema.
 7. **Check google-fonts.ts drift** (`pnpm tenant:check-fonts-drift`) —
    fails if `packages/tenant/src/google-fonts.ts` was hand-edited or
-   the formatter changed without re-running `pnpm fonts:refresh`.
+   the formatter changed without re-running `pnpm tenant:fonts-refresh`.
    Also fails if a `CURATED_GOOGLE_FONTS` family is no longer present
    in the snapshot (e.g. a Google rename). **Offline by design** —
    does not re-fetch from Google, so it doesn't churn every time

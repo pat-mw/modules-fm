@@ -24,7 +24,7 @@ Install these if you don't have them:
 |-------------------|------------|-----------------------------------------------------------------------------|
 | **Docker**        | latest     | [docker.com/get-started](https://docker.com/get-started) — you already have this |
 | **Node.js**       | 20.x or 22.x | [nodejs.org](https://nodejs.org) or via `fnm` / `nvm`                        |
-| **pnpm**          | 9.x+       | `corepack enable pnpm` or `npm i -g pnpm`                                   |
+| **pnpm**          | 10.x+      | `corepack enable pnpm` or `npm i -g pnpm` (repo pins `pnpm@10.32.1`)         |
 | **Supabase CLI**  | latest     | `brew install supabase/tap/supabase` (mac) or see [supabase docs](https://supabase.com/docs/guides/local-development/cli/getting-started) |
 | **Git**           | any recent | [git-scm.com](https://git-scm.com)                                          |
 
@@ -33,7 +33,7 @@ Verify:
 ```bash
 docker --version        # Docker version 24+
 node --version          # v20.x or v22.x
-pnpm --version          # 9.x+
+pnpm --version          # 10.x+ (repo pins 10.32.1)
 supabase --version      # 1.x+
 ```
 
@@ -62,7 +62,7 @@ cat > package.json <<'EOF'
 {
   "name": "modules-fm",
   "private": true,
-  "packageManager": "pnpm@9.15.0",
+  "packageManager": "pnpm@10.32.1",
   "scripts": {
     "build":       "turbo build",
     "dev":         "turbo dev",

@@ -600,6 +600,13 @@ export type TenantPreferences = {
   // `tenants.theme.defaultMode` (which controls the public site).
   // Toggled from `/dashboard/settings`.
   dashboardChromeTheme?: boolean;
+  // Which dashboard chrome variant to render. Read in
+  // `(platform)/dashboard/(shell)/layout.tsx` and dispatched
+  // to either `<DashboardSidebarChrome>` or
+  // `<DashboardDockChrome>` (a Spotlight-style dock).
+  // Undefined / missing falls back to `'sidebar'`.
+  // Toggled from `/dashboard/settings` (Nav mode control).
+  navMode?: 'sidebar' | 'dock';
 };
 ```
 

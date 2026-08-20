@@ -8,7 +8,7 @@ Turborepo layout: apps, packages, dependency graph, conventions. Companion to [A
 
 ## TL;DR
 
-Three apps, eleven packages, three tooling configs.
+Three apps, ten packages on disk (plus one planned — `email`, see §`@modules-fm/email`), three tooling configs.
 
 - **`apps/web`** — the main Next.js platform app
 - **`apps/docs`** — fumadocs for artist documentation
@@ -23,7 +23,7 @@ Three apps, eleven packages, three tooling configs.
 - **`packages/modules`** — the module catalog (one folder per module)
 - **`packages/router`** — composes `coreRouter` + module routers into the root `appRouter`
 - **`packages/domains`** — Vercel SDK wrapper (stubbed in dev)
-- **`packages/email`** — React Email templates + sender
+- **`packages/email`** — React Email templates + sender *(planned; not yet on disk — see §`@modules-fm/email`)*
 - **`tooling/{typescript-config,eslint-config,tailwind-config}`** — shared configs
 
 ---
@@ -439,7 +439,7 @@ packages/modules/
 
 **Exports (subpath):** `@modules-fm/modules/registry`, `/routers`, `/schemas`, `/mount-paths`, and each module under `/<slug>` + `/<slug>/routes` for `apps/web` to wire up dedicated routes.
 
-**Depends on:** `module-kit`, `db`, `ui`, `orpc`, `email`, `domains`.
+**Depends on:** `module-kit`, `db`, `env`, `orpc`, `tenant`, `ui`. (Will pick up `email` once that package lands — the members-invite procedure already stubs it as a prerequisite.)
 
 ### `@modules-fm/router`
 
@@ -591,10 +591,10 @@ packages:
   "dependencies": {
     "@modules-fm/db":         "workspace:*",
     "@modules-fm/env":        "workspace:*",
-    "@modules-fm/orpc":       "workspace:*",
     "@modules-fm/module-kit": "workspace:*",
+    "@modules-fm/orpc":       "workspace:*",
+    "@modules-fm/tenant":     "workspace:*",
     "@modules-fm/ui":         "workspace:*",
-    "@modules-fm/email":      "workspace:*",
     "zod": "^3.23.0"
   },
   "devDependencies": {
