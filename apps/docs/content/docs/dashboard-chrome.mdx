@@ -1,0 +1,241 @@
+---
+title: Dashboard chrome
+description: The two navigation chromes (sidebar vs floating Spotlight dock), where the per-tenant `navMode` preference lives, how the dispatcher picks between them, and how to add a new mode.
+---
+
+The `/dashboard/*` surface renders one of two navigation chromes:
+
+- **Sidebar** (default) — the shadcn `Sidebar` primitive. Persistent
+  on the left, collapsible to icons on desktop, off-canvas Sheet on
+  mobile.
+- **Dock** — a floating Spotlight Navbar pinned to the bottom of the
+  viewport. No top header; the dock is the chrome.
+
+Which one renders is a **per-tenant** preference (`navMode`), toggled
+from `/dashboard/settings`. Every operator on a tenant shares the
+same choice — it is a property of the tenant workspace, not of the
+operator's own profile.
+
+---
+
+## 1. Where the choice lives
+
+`navMode` is one key inside the JSONB `tenant_settings.preferences`
+column. The shape is defined in `packages/db/src/schema/core.ts`:
+
+```ts
+export type NavMode = 'sidebar' | 'dock';
+
+export type TenantPreferences = {
+  dashboardChromeTheme?: boolean;
+  navMode?: NavMode;
+};
+
+export const tenantSettings = pgTable('tenant_settings', {
+  tenantId: uuid('tenant_id').primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  preferences: jsonb('preferences')
+    .$type<TenantPreferences>()
+    .default({})
+    .notNull(),
+  // ...
+});
+```
+
+JSONB means adding `navMode` needed no schema migration — it slotted
+next to `dashboardChromeTheme` on the same row. Validation of the
+narrow union happens at the oRPC boundary in
+`packages/orpc/src/routers/tenant-settings.ts`, matching the
+wide-DB / narrow-Zod split documented in
+[Theme §1](/docs/theme#1-the-load-bearing-premise).
+
+The dashboard UI never reads the raw string from the DB. It goes
+through `parseNavMode()` in
+`apps/web/app/(platform)/dashboard/_lib/nav-mode.ts`, which coerces
+anything unexpected back to the default:
+
+```ts
+import type { NavMode } from '@modules-fm/db/schema/core';
+
+export const NAV_MODES = ['sidebar', 'dock'] as const
+  satisfies readonly NavMode[];
+
+export const DEFAULT_NAV_MODE: NavMode = 'sidebar';
+
+export function parseNavMode(raw: string | null | undefined): NavMode {
+  return (NAV_MODES as readonly string[]).includes(raw ?? '')
+    ? (raw as NavMode)
+    : DEFAULT_NAV_MODE;
+}
+```
+
+Keeping the literal in the DB schema package and re-exporting it from
+`_lib/nav-mode.ts` means the dispatcher and the DB column share a
+single source of truth. A tenant with no preference (fresh signup,
+or any row written before the feature shipped) falls through to
+`sidebar`.
+
+---
+
+## 2. The dispatcher
+
+The chrome split lives in the `(shell)` route group:
+
+```
+apps/web/app/(platform)/dashboard/
+├── layout.tsx                      # auth gate, no-tenant → /welcome
+├── (shell)/
+│   ├── layout.tsx                  # loads navMode, dispatches to a chrome
+│   └── _components/
+│       ├── chrome-types.ts         # shared `DashboardChromeProps`
+│       ├── dashboard-sidebar-chrome.tsx
+│       └── dashboard-dock-chrome.tsx
+└── _components/                    # chrome-agnostic bits
+    ├── app-sidebar.tsx             # used by sidebar chrome
+    ├── spotlight-navbar.tsx        # used by dock chrome
+    ├── dock-utility-popover.tsx    # used by dock chrome
+    ├── dock.css                    # scoped under `.dashboard-dock`
+    └── nav-items.ts                # shared nav registry
+```
+
+`(shell)/layout.tsx` is an RSC. It loads the signed-in user's tenant,
+the enabled-module count (for the sidebar badge), and the tenant's
+`navMode` preference in one round-trip, then picks the chrome
+component:
+
+```tsx
+const [modules, settings] = await Promise.all([
+  scopedCaller.tenantModules.list(),
+  scopedCaller.tenantSettings.get(),
+]);
+moduleCount = modules.length;
+navMode = parseNavMode(settings.preferences?.navMode);
+
+// ...
+
+return navMode === 'dock' ? (
+  <DashboardDockChrome {...chromeProps} />
+) : (
+  <DashboardSidebarChrome {...chromeProps} />
+);
+```
+
+Both chromes consume the same `DashboardChromeProps` shape
+(`tenant`, `userEmail`, `isPlatformAdmin`, `moduleCount`,
+`defaultSidebarOpen`, `children`). The dock chrome ignores
+`defaultSidebarOpen`; the sidebar chrome ignores nothing but has
+no dock-specific props.
+
+Auth gating lives one layer up in `dashboard/layout.tsx` so that
+routes outside the `(shell)` group — specifically the full-viewport
+page builder at `pages/[pageId]/*` — still inherit
+`requireSession()` without being wrapped in either chrome.
+
+---
+
+## 3. The shared nav registry
+
+Both chromes read their nav cells from
+`apps/web/app/(platform)/dashboard/_components/nav-items.ts`:
+
+```ts
+export const NAV_ITEMS: NavItem[] = [
+  { label: 'Overview', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Pages', href: '/dashboard/pages', icon: FileText },
+  {
+    label: 'Modules',
+    href: '/dashboard/modules',
+    icon: Blocks,
+    countKey: 'modules',
+  },
+  { label: 'Domains', href: '/dashboard/domains', icon: Globe },
+  { label: 'Theme', href: '/dashboard/theme', icon: Palette },
+  { label: 'Settings', href: '/dashboard/settings', icon: Settings },
+];
+
+export const ADMIN_ITEM: NavItem = {
+  label: 'Admin',
+  href: '/admin',
+  icon: Shield,
+};
+```
+
+Adding a nav item is a one-line append. Both chromes update
+automatically because `<AppSidebar>` and `<SpotlightNavbar>` import
+the same registry. `ADMIN_ITEM` is conditionally appended by each
+chrome when `isPlatformAdmin === true`, matching the existing
+behaviour of hiding the Admin link from non-admins.
+
+`isNavItemActive(pathname, href)` is the shared active-route check:
+`/dashboard` matches only an exact pathname (so it isn't always
+active under any nested route); deeper routes match either exactly
+or as a path prefix.
+
+`viewSiteUrl({ slug, primaryDomain })` builds the "View site" link
+and matches the host router's own routing precedence — `.localhost`
+in dev, `primaryDomain` when set, otherwise
+`<slug>.<NEXT_PUBLIC_ROOT_DOMAIN>`.
+
+---
+
+## 4. The Spotlight dock
+
+The dock chrome composes three primitives inside a fixed-position
+container:
+
+- **`<SpotlightNavbar>`** — the primary nav cells. Adapted from
+  vengenceui's registry component. Icons + labels (labels hidden on
+  < sm so the mobile dock is icons-only), an animated spotlight
+  that tracks the active cell, and a hover-driven ambience ring.
+  The spotlight animations use framer-motion's imperative `animate()`
+  on refs, not state, so no React re-renders fire per frame.
+- **`<DockUtilityPopover>`** — overflow surface for the affordances
+  the sidebar hosts in its `SidebarHeader` (View Site) and
+  `SidebarFooter` (email, sign out) plus the Admin link. Anchored
+  to the right of the dock cluster, opens upward.
+- **`<ToggleTheme>`** — the same system/light/dark radio the sidebar
+  variant uses in its footer. Shared primitive from
+  `@modules-fm/ui/components/toggle-theme`.
+
+Scoped CSS lives in
+`apps/web/app/(platform)/dashboard/_components/dock.css` under a
+`.dashboard-dock` class, so the dock's custom CSS variables and the
+spotlight/ambience utilities can't leak into other surfaces.
+`framer-motion` is a direct dependency of `apps/web` (declared in
+its `package.json`) rather than a transitive one — the Spotlight
+component is the only consumer today.
+
+### Why a hard reload on change
+
+`<NavModeSetting>` at `/dashboard/settings` ends the mutation with
+`window.location.reload()` rather than `router.refresh()`. The
+mutation itself goes through the standard oRPC path and
+`revalidatePath('/dashboard', 'layout')`, which is enough for the
+chrome-theme toggle (it only changes a `<style>` tag). Nav-mode is
+a **component-type swap** inside the child `(shell)` layout —
+`<DashboardSidebarChrome>` ↔ `<DashboardDockChrome>` — and
+empirically `router.refresh()` doesn't reliably reconcile that;
+the previous chrome stays mounted until the next full navigation.
+A hard reload guarantees a fresh layout tree on the next paint,
+which is the desired behaviour anyway since the whole shell
+visibly changes.
+
+---
+
+## 5. Adding a new mode
+
+Adding a third mode (`topbar`, `command`, …) is four edits:
+
+1. Extend the `NavMode` union in `packages/db/src/schema/core.ts`.
+2. Append the same literal to `NAV_MODES` in
+   `apps/web/app/(platform)/dashboard/_lib/nav-mode.ts`.
+3. Add a new chrome component under
+   `(shell)/_components/` that consumes `DashboardChromeProps`.
+4. Add a branch in `(shell)/layout.tsx`'s return statement.
+
+The oRPC validator in `tenant-settings.ts` reads the literal union
+from the schema package, so no change is required there — the
+narrow Zod shape follows automatically. Existing tenants carrying
+`sidebar` or `dock` keep rendering the chrome they already had;
+`parseNavMode()` only coerces truly unknown values back to the
+default.

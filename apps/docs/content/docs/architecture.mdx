@@ -373,7 +373,8 @@ apps/web/app/
 │   ├── auth/                       # supabase auth callback / reset-password
 │   ├── dashboard/                  # artist
 │   │   ├── layout.tsx              # auth gate + no-tenant redirect → /welcome
-│   │   ├── (shell)/                # sidebar chrome (modules, domains, theme, settings)
+│   │   ├── (shell)/                # nav-mode chrome dispatch — sidebar (default) or
+│   │   │                           # floating Spotlight dock; see [Dashboard chrome](/docs/dashboard-chrome)
 │   │   ├── pages/                  # list + builder (full-viewport, outside (shell))
 │   │   │   └── [pageId]/page.tsx
 │   │   └── modules/[slug]/         # per-module manager UIs
@@ -465,7 +466,9 @@ export const tenantMembers = pgTable('tenant_members', {
 // (`packages/orpc/src/routers/tenant-settings.ts`). Same
 // wide-DB / narrow-Zod split as `tenants.theme`. Currently
 // carries `dashboardChromeTheme` (chrome opt-in driving the
-// /dashboard/settings → "Theme on dashboard" toggle).
+// /dashboard/settings → "Theme on dashboard" toggle) and
+// `navMode` (sidebar vs floating dock chrome — see
+// [Dashboard chrome](/docs/dashboard-chrome)).
 export const tenantSettings = pgTable('tenant_settings', {
   tenantId: uuid('tenant_id').primaryKey().references(() => tenants.id, { onDelete: 'cascade' }),
   preferences: jsonb('preferences').$type<TenantPreferences>().default({}).notNull(),
@@ -600,7 +603,22 @@ export type TenantPreferences = {
   // `tenants.theme.defaultMode` (which controls the public site).
   // Toggled from `/dashboard/settings`.
   dashboardChromeTheme?: boolean;
+  // Which navigation chrome the dashboard renders. `sidebar`
+  // (default) is the shadcn Sidebar primitive; `dock` is a
+  // floating Spotlight Navbar at the bottom of the viewport.
+  // Per-tenant — every operator on a tenant shares the choice.
+  // See [Dashboard chrome](/docs/dashboard-chrome).
+  navMode?: NavMode;
 };
+
+// Navigation chrome variant for `/dashboard/*`. The literal
+// union lives in `packages/db/src/schema/core.ts`; the
+// dispatcher in `apps/web/.../(shell)/layout.tsx` keys off it
+// to pick between `<DashboardSidebarChrome>` and
+// `<DashboardDockChrome>`. Adding a future mode is one literal
+// append here + one chrome component + one branch in the
+// dispatcher.
+export type NavMode = 'sidebar' | 'dock';
 ```
 
 ### Module-owned tables — convention

@@ -9,6 +9,7 @@
     "stream-module",
     "tenant-routing",
     "page-builder",
+    "dashboard-chrome",
     "theme",
     "tanstack-db-collections",
     "ui-components",
